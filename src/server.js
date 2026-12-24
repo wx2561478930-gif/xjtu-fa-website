@@ -1,4 +1,5 @@
 const path = require('path');
+const fs = require('fs');
 const express = require('express');
 const helmet = require('helmet');
 const compression = require('compression');
@@ -82,11 +83,61 @@ async function bootstrap() {
     })
   );
 
-  // 静态托管前端文件（对 html/css/js 禁止 Cloudflare CDN 缓存旧版本，防止代码更新后出现新旧文件错配）
+  // 静态托管前端文件（对 html/css/js 禁止 Cloudflare CDN 缓存旧版本；对 HTML 实时注入数据库最新品牌 Logo 与名称图，彻底消灭弱网闪现默认占位图！）
   const publicDir = path.join(config.ROOT_DIR, 'public');
+
+  function escapeAttr(str) {
+    return String(str || '')
+      .replace(/&/g, '&amp;')
+      .replace(/"/g, '&quot;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;');
+  }
+
+  function sendBrandedHtml(res, fileName) {
+    const filePath = path.join(publicDir, fileName);
+    let html = fs.readFileSync(filePath, 'utf8');
+    const rows = db.all(
+      "SELECT key, value FROM site_settings WHERE key IN ('logo_url', 'name_image_url', 'footer_name_invert', 'site_subtitle', 'footer_copyright')"
+    );
+    const map = {};
+    for (const r of rows) map[r.key] = r.value;
+
+    const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
+    const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
+    const invertFooter = map.footer_name_invert !== 'false';
+
+    html = html
+      .replace(/\/assets\/logo-default\.svg/g, logoUrl)
+      .replace(/\/assets\/name-default\.svg/g, nameImgUrl);
+
+    if (!invertFooter) {
+      html = html.replace('footer-name-img invert-on-dark', 'footer-name-img');
+    }
+
+    res.setHeader('Content-Type', 'text/html; charset=utf-8');
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('CDN-Cache-Control', 'no-store');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    return res.send(html);
+  }
+
+  // 动态映射 /favicon.ico 到当前正式会徽，防止浏览器标签页和书签缩略图显示默认图标
+  app.get('/favicon.ico', (_req, res) => {
+    const row = db.get("SELECT value FROM site_settings WHERE key = 'logo_url'");
+    const logoUrl = (row && row.value) || '/assets/logo-default.svg';
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+    return res.redirect(302, logoUrl);
+  });
+
+  // 官网与后台 HTML 均走实时品牌注入，确保首屏与标签页缩略图直接渲染正式会徽与名称图
+  app.get(['/', '/index.html'], (_req, res) => sendBrandedHtml(res, 'index.html'));
+  app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => sendBrandedHtml(res, 'admin.html'));
+
   app.use(
     express.static(publicDir, {
-      index: 'index.html',
+      index: false,
       setHeaders: (res, filePath) => {
         if (/\.(html|js|css)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
@@ -99,24 +150,13 @@ async function bootstrap() {
     })
   );
 
-  // 便捷入口：/admin 直接打开管理后台页面
-  app.get(['/admin', '/admin/'], (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
-    res.sendFile(path.join(publicDir, 'admin.html'));
-  });
-
   // 未匹配的 API 路径统一返回 JSON 404
   app.use('/api', (_req, res) => {
     res.status(404).json({ error: '请求的接口不存在' });
   });
 
-  // 其余前端路径回退到官网首页
-  app.get('*', (_req, res) => {
-    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
-    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
-    res.sendFile(path.join(publicDir, 'index.html'));
-  });
+  // 其余前端路径回退到带实时品牌注入的官网首页
+  app.get('*', (_req, res) => sendBrandedHtml(res, 'index.html'));
 
   // 统一错误处理中间件（含 Multer 上传超限/格式拦截）
   // eslint-disable-next-line no-unused-vars

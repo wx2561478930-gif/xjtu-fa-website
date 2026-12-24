@@ -48,6 +48,8 @@
 
     const faviconEl = document.getElementById('siteFavicon');
     if (faviconEl && logoUrl) faviconEl.href = logoUrl;
+    const appleIconEl = document.getElementById('siteAppleIcon');
+    if (appleIconEl && logoUrl) appleIconEl.href = logoUrl;
 
     setText('topSlogan', subtitle);
     setText('footerSubtitle', subtitle);
@@ -107,13 +109,21 @@
     return 'badge-gray';
   }
 
+  function getNewsCatClass(cat) {
+    if (cat === '协会要闻') return 'news-cat-yaowen';
+    if (cat === '赛事战报') return 'news-cat-zhanbao';
+    if (cat === '绿茵人物') return 'news-cat-renwu';
+    if (cat === '校园交流') return 'news-cat-jiaoliu';
+    return 'news-cat-other';
+  }
+
   function renderNewsCard(item) {
     const cover = item.cover_image || '/assets/hero-default.svg';
     return `
       <a class="news-card" href="#/news/${item.id}">
         <div class="news-card-cover">
           <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" loading="lazy">
-          <span class="news-card-cat-badge">${escapeHtml(item.category)}</span>
+          <span class="news-card-cat-badge ${getNewsCatClass(item.category)}">${escapeHtml(item.category)}</span>
         </div>
         <div class="news-card-body">
           <h3 class="news-card-title">${escapeHtml(item.title)}</h3>
@@ -346,7 +356,7 @@
                 <div class="news-carousel-content">
                   <div class="container">
                     <div class="news-carousel-meta">
-                      <span class="news-carousel-cat">${escapeHtml(item.category)}</span>
+                      <span class="news-carousel-cat ${getNewsCatClass(item.category)}">${escapeHtml(item.category)}</span>
                       <span class="news-carousel-date">${formatDate(item.published_at)}</span>
                     </div>
                     <h1 class="news-carousel-title">${escapeHtml(item.title)}</h1>
@@ -406,7 +416,6 @@
           <div class="section-header">
             <div class="section-title-wrap">
               <h2 class="section-title">新闻动态</h2>
-              <span class="section-sub">聚焦交大绿茵赛场战报、协会要闻与校园足球交流</span>
             </div>
             <a href="#/news" class="section-more">全部新闻 →</a>
           </div>
@@ -422,7 +431,6 @@
           <div class="section-header">
             <div class="section-title-wrap">
               <h2 class="section-title">通知公告</h2>
-              <span class="section-sub">协会最新通知、招新公告、培训安排与重要公示</span>
             </div>
             <a href="#/notices" class="section-more">全部公告 →</a>
           </div>
@@ -438,7 +446,6 @@
           <div class="section-header">
             <div class="section-title-wrap">
               <h2 class="section-title">赛事记录</h2>
-              <span class="section-sub">定格交大绿茵荣耀，留存历届赛事战绩与精彩瞬间</span>
             </div>
             <a href="#/archives" class="section-more">全部赛事记录 →</a>
           </div>
@@ -454,7 +461,6 @@
           <div class="section-header">
             <div class="section-title-wrap">
               <h2 class="section-title">资料下载</h2>
-              <span class="section-sub">协会章程、竞赛规程、常用表格与裁判资料</span>
             </div>
             <a href="#/resources" class="section-more">全部资料 →</a>
           </div>
@@ -623,7 +629,6 @@
       <div class="page-banner">
         <div class="container">
           <h1>新闻动态</h1>
-          <p>聚焦西安交通大学校园足球最新战报、协会要闻与绿茵文化风采</p>
         </div>
       </div>
 
@@ -681,7 +686,7 @@
 
         <article class="detail-card">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-green">${escapeHtml(item.category)}</span>
+            <span class="badge ${getNewsCatClass(item.category)}">${escapeHtml(item.category)}</span>
           </div>
           <h1 class="detail-title">${escapeHtml(item.title)}</h1>
           <div class="detail-meta-bar">
@@ -730,7 +735,6 @@
       <div class="page-banner">
         <div class="container">
           <h1>通知公告</h1>
-          <p>发布校内足球联赛通知、协会招新、裁判培训与重要公示</p>
         </div>
       </div>
 
@@ -852,7 +856,6 @@
       <div class="page-banner">
         <div class="container">
           <h1>资料下载</h1>
-          <p>协会章程、校内足球联赛规程、报名表格、裁判手册及常用文档一站式获取</p>
         </div>
       </div>
 
@@ -913,7 +916,6 @@
       <div class="page-banner">
         <div class="container">
           <h1>赛事记录</h1>
-          <p>按学年与赛事归档西交大历届足球比赛战绩、荣誉榜与精彩绿茵图文回顾</p>
         </div>
       </div>
 

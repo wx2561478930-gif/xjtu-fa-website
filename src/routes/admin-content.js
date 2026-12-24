@@ -174,6 +174,8 @@ router.get('/news', (req, res) => {
     params
   );
 
+  const catRows = db.all('SELECT DISTINCT category FROM news ORDER BY category ASC');
+
   res.json({
     items: rows.map((row) => ({
       ...row,
@@ -183,7 +185,36 @@ router.get('/news', (req, res) => {
       is_published: Number(row.is_published) === 1,
       views: Number(row.views || 0),
     })),
+    categories: catRows.map((c) => c.category),
   });
+});
+
+// 批量保存首页新闻轮播拖拽顺序（按传入 ID 数组从前到后递减赋权）
+router.put('/news/carousel-order', (req, res) => {
+  const ids = req.body && Array.isArray(req.body.ids) ? req.body.ids : [];
+  const cleanIds = ids
+    .map((x) => parseInt(x, 10))
+    .filter((n) => Number.isInteger(n) && n > 0);
+
+  if (cleanIds.length === 0) {
+    return res.status(400).json({ error: '缺少有效的轮播顺序列表' });
+  }
+
+  const now = db.nowIso();
+  const baseWeight = cleanIds.length * 10;
+  db.transaction(() => {
+    cleanIds.forEach((id, idx) => {
+      const weight = baseWeight - idx * 10;
+      db.run(
+        'UPDATE news SET carousel_order = ?, is_carousel = 1, updated_at = ? WHERE id = ?',
+        [weight, now, id],
+        { persist: false }
+      );
+    });
+  });
+
+  db.recordAudit(req.user, 'REORDER_CAROUSEL', `调整首页新闻滚动顺序（共 ${cleanIds.length} 条）`);
+  return res.json({ ok: true, message: '首页新闻滚动顺序已保存' });
 });
 
 router.get('/news/:id', (req, res) => {
@@ -336,6 +367,8 @@ router.get('/notices', (req, res) => {
     params
   );
 
+  const catRows = db.all('SELECT DISTINCT category FROM notices ORDER BY category ASC');
+
   res.json({
     items: rows.map((row) => ({
       ...row,
@@ -345,6 +378,7 @@ router.get('/notices', (req, res) => {
       views: Number(row.views || 0),
       attachments: safeJsonParse(row.attachments_json || '[]', []),
     })),
+    categories: catRows.map((c) => c.category),
   });
 });
 
@@ -478,6 +512,8 @@ router.get('/resources', (req, res) => {
     params
   );
 
+  const catRows = db.all('SELECT DISTINCT category FROM resources ORDER BY category ASC');
+
   res.json({
     items: rows.map((row) => ({
       ...row,
@@ -486,6 +522,7 @@ router.get('/resources', (req, res) => {
       download_count: Number(row.download_count || 0),
       is_featured: Number(row.is_featured) === 1,
     })),
+    categories: catRows.map((c) => c.category),
   });
 });
 
@@ -609,16 +646,21 @@ router.delete('/resources/:id', (req, res) => {
   return res.json({ ok: true, message: '资料已删除' });
 });
 
-// ================= 记录存档 CRUD =================
+// ================= 赛事记录 CRUD =================
 router.get('/archives', (req, res) => {
   const q = String(req.query.q || '').trim();
   const year = String(req.query.year || '').trim();
+  const eventType = String(req.query.event_type || '').trim();
   const where = [];
   const params = [];
 
   if (year && year !== '全部') {
     where.push('academic_year = ?');
     params.push(year);
+  }
+  if (eventType && eventType !== '全部') {
+    where.push('event_type = ?');
+    params.push(eventType);
   }
   if (q) {
     where.push('(title LIKE ? OR champion LIKE ? OR awards_summary LIKE ?)');
@@ -630,6 +672,9 @@ router.get('/archives', (req, res) => {
     params
   );
 
+  const yearRows = db.all('SELECT DISTINCT academic_year FROM archives ORDER BY academic_year DESC');
+  const typeRows = db.all('SELECT DISTINCT event_type FROM archives ORDER BY event_type ASC');
+
   res.json({
     items: rows.map((row) => ({
       ...row,
@@ -637,6 +682,8 @@ router.get('/archives', (req, res) => {
       is_featured: Number(row.is_featured) === 1,
       gallery: safeJsonParse(row.gallery_json || '[]', []),
     })),
+    years: yearRows.map((y) => y.academic_year),
+    eventTypes: typeRows.map((t) => t.event_type),
   });
 });
 

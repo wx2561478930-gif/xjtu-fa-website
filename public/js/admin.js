@@ -13,9 +13,23 @@
     uploadRawFile,
   } = window.AppApi;
 
+  const DEFAULT_TAB_TITLES = {
+    dashboard: '工作台概览',
+    news: '新闻动态与轮播',
+    notices: '通知公告管理',
+    archives: '赛事记录管理',
+    resources: '资料下载管理',
+    settings: '协会与站点设置',
+    menu_labels: '页面名称设置',
+    users: '干事账号与换届',
+    backup: '整站备份与恢复',
+    logs: '操作留痕日志',
+  };
+
   const state = {
     user: null,
     activeTab: 'dashboard',
+    navLabels: { ...DEFAULT_TAB_TITLES },
     news: [],
     notices: [],
     resources: [],
@@ -38,17 +52,28 @@
   const modalBody = document.getElementById('modalBody');
   const modalFooter = document.getElementById('modalFooter');
 
-  const TAB_TITLES = {
-    dashboard: '工作台概览',
-    news: '新闻动态与首页滚动管理',
-    notices: '通知公告管理',
-    archives: '赛事记录管理',
-    resources: '资料下载管理',
-    settings: '协会与站点设置',
-    users: '干事账号与换届管理',
-    backup: '整站数据备份与恢复',
-    logs: '后台操作留痕日志',
-  };
+  function getNewsBadgeClass(cat) {
+    if (cat === '协会要闻') return 'badge-cat-yaowen';
+    if (cat === '赛事战报') return 'badge-cat-zhanbao';
+    if (cat === '绿茵人物') return 'badge-cat-renwu';
+    if (cat === '校园交流') return 'badge-cat-jiaoliu';
+    return 'badge-cat-other';
+  }
+
+  function applyAdminNavLabels(labels) {
+    if (labels && typeof labels === 'object') {
+      state.navLabels = { ...DEFAULT_TAB_TITLES, ...labels };
+    }
+    document.querySelectorAll('.sidebar-item[data-tab]').forEach((el) => {
+      const tabKey = el.getAttribute('data-tab');
+      if (state.navLabels[tabKey]) {
+        el.textContent = state.navLabels[tabKey];
+      }
+    });
+    if (state.activeTab && state.navLabels[state.activeTab]) {
+      adminPageTitle.textContent = state.navLabels[state.activeTab];
+    }
+  }
 
   /* ==================== 弹窗辅助 ==================== */
   function openModal({ title, bodyHtml, footerHtml, size = 'normal' }) {
@@ -87,9 +112,11 @@
     const loginLogo = document.getElementById('adminLoginLogo');
     const sidebarLogo = document.getElementById('adminSidebarLogo');
     const favicon = document.getElementById('adminFavicon');
+    const appleIcon = document.getElementById('adminAppleIcon');
     if (loginLogo) loginLogo.src = safeUrl;
     if (sidebarLogo) sidebarLogo.src = safeUrl;
     if (favicon) favicon.href = safeUrl;
+    if (appleIcon) appleIcon.href = safeUrl;
   }
 
   async function loadAdminBranding() {
@@ -109,6 +136,7 @@
     try {
       const res = await apiFetch('/api/auth/me');
       if (res.authenticated && res.user) {
+        if (res.adminNavLabels) applyAdminNavLabels(res.adminNavLabels);
         enterDashboard(res.user);
       } else {
         showLoginView();
@@ -162,6 +190,7 @@
         body: { username, password },
       });
       document.getElementById('loginPassword').value = '';
+      if (res.adminNavLabels) applyAdminNavLabels(res.adminNavLabels);
       showToast(`欢迎回来，${res.user.display_name}`, 'success');
       enterDashboard(res.user);
     } catch (err) {
@@ -251,7 +280,7 @@
 
   async function switchTab(tab) {
     state.activeTab = tab;
-    adminPageTitle.textContent = TAB_TITLES[tab] || '管理后台';
+    adminPageTitle.textContent = state.navLabels[tab] || DEFAULT_TAB_TITLES[tab] || '管理后台';
     document.querySelectorAll('.sidebar-item[data-tab]').forEach((el) => {
       el.classList.toggle('active', el.getAttribute('data-tab') === tab);
     });
@@ -260,14 +289,15 @@
 
     try {
       if (tab === 'dashboard') await renderDashboard();
-      else if (tab === 'news') await renderNewsPanel();
-      else if (tab === 'notices') await renderNoticesPanel();
-      else if (tab === 'resources') await renderResourcesPanel();
-      else if (tab === 'archives') await renderArchivesPanel();
+      else if (tab === 'news') await renderNewsPanel('', '全部');
+      else if (tab === 'notices') await renderNoticesPanel('', '全部');
+      else if (tab === 'resources') await renderResourcesPanel('', '全部');
+      else if (tab === 'archives') await renderArchivesPanel('', '全部', '全部');
       else if (tab === 'settings') await renderSettingsPanel();
+      else if (tab === 'menu_labels') await renderMenuLabelsPanel();
       else if (tab === 'users') await renderUsersPanel();
       else if (tab === 'backup') renderBackupPanel();
-      else if (tab === 'logs') await renderLogsPanel();
+      else if (tab === 'logs') await renderLogsPanel('全部');
     } catch (err) {
       if (err.status === 401) {
         showToast('登录已过期，请重新登录', 'warning');
@@ -367,26 +397,52 @@
     if (bkBtn) bkBtn.addEventListener('click', () => switchTab('backup'));
   }
 
-  /* ==================== 1.5 新闻动态与首页轮播管理 ==================== */
-  async function renderNewsPanel(q = '') {
-    const query = q ? `?q=${encodeURIComponent(q)}` : '';
-    const data = await apiFetch(`/api/admin/news${query}`);
-    state.news = data.items || [];
-    const carouselCount = state.news.filter((n) => n.is_carousel && n.is_published).length;
+  /* ==================== 1.5 新闻动态与首页轮播拖拽管理 ==================== */
+  async function renderNewsPanel(q = '', category = '全部') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (category && category !== '全部') params.set('category', category);
+    const queryStr = params.toString() ? `?${params.toString()}` : '';
+
+    // 若当前启用了筛选条件，并行获取完整新闻列表，保证上方「首页滚动卡片拖拽排序区」始终完整
+    const [filteredData, fullData] = await Promise.all([
+      apiFetch(`/api/admin/news${queryStr}`),
+      queryStr ? apiFetch('/api/admin/news') : Promise.resolve(null),
+    ]);
+
+    state.news = filteredData.items || [];
+    const allNews = fullData ? (fullData.items || []) : state.news;
+    const defaultCats = ['协会要闻', '赛事战报', '绿茵人物', '校园交流'];
+    const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(filteredData.categories || [])]))];
+
+    let carouselItems = allNews.filter((n) => n.is_carousel && n.is_published);
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <div class="toolbar-inline">
-            <h2 class="panel-title">新闻动态列表（${state.news.length} · 当前首页滚动 ${carouselCount} 篇）</h2>
-            <input type="search" class="form-input" id="adminNewsSearch" value="${escapeHtml(q)}" placeholder="搜索新闻标题..." style="width:220px;">
-            <button type="button" class="btn btn-outline btn-sm" id="adminNewsSearchBtn">搜索</button>
+          <div>
+            <h2 class="panel-title">首页新闻滚动大展板 · 卡片拖拽排序（当前 ${carouselItems.length} 篇）</h2>
+            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">直接按住下方卡片左右拖动即可调整主页大展板的播放顺序，松手自动保存（手机端可用「← / →」按钮调序）。</div>
           </div>
           <button type="button" class="btn btn-primary" id="addNewsBtn">+ 发布新闻动态</button>
         </div>
+        <div class="panel-body">
+          <div id="carouselSortMount"></div>
+        </div>
+      </div>
 
-        <div style="padding:10px 20px;background:#f8fbff;border-bottom:1px solid var(--border-color);font-size:13px;color:var(--text-secondary);">
-          提示：点击下方表格中的「<strong>加入滚动 / 取消滚动</strong>」按钮，即可随时控制哪些新闻动态出现在主页上方的新闻滚动大展板中（建议配合清晰的横向封面大图，效果最佳）。
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="toolbar-inline">
+            <h2 class="panel-title">全部新闻动态（${state.news.length}）</h2>
+            <select class="form-select" id="adminNewsCatFilter" style="width:140px;">
+              ${allCats
+                .map((c) => `<option value="${escapeHtml(c)}" ${c === category ? 'selected' : ''}>${c === '全部' ? '全部分类' : escapeHtml(c)}</option>`)
+                .join('')}
+            </select>
+            <input type="search" class="form-input" id="adminNewsSearch" value="${escapeHtml(q)}" placeholder="搜索新闻标题..." style="width:210px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminNewsSearchBtn">筛选</button>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -416,9 +472,9 @@
                       <td style="max-width:290px;">
                         <strong>${escapeHtml(item.title)}</strong>
                       </td>
-                      <td><span class="badge badge-blue">${escapeHtml(item.category)}</span></td>
+                      <td><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
                       <td style="white-space:nowrap;">
-                        ${item.is_carousel ? `<span class="badge badge-gold">首页滚动${item.carousel_order ? ` (#${item.carousel_order})` : ''}</span>` : '<span class="badge badge-gray">未滚动</span>'}
+                        ${item.is_carousel ? '<span class="badge badge-gold">首页滚动</span>' : '<span class="badge badge-gray">未滚动</span>'}
                         <button type="button" class="btn btn-ghost btn-sm" data-toggle-carousel="${item.id}" style="margin-left:4px;padding:3px 7px;font-size:12px;">
                           ${item.is_carousel ? '移出' : '加入滚动'}
                         </button>
@@ -436,7 +492,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">暂无新闻动态，点击右上角发布第一篇新闻</td></tr>'
+                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的新闻动态</td></tr>'
               }
             </tbody>
           </table>
@@ -444,12 +500,152 @@
       </div>
     `;
 
+    function getFilterValues() {
+      return {
+        q: document.getElementById('adminNewsSearch').value.trim(),
+        cat: document.getElementById('adminNewsCatFilter').value,
+      };
+    }
+
+    async function persistCarouselOrder() {
+      const ids = carouselItems.map((it) => it.id);
+      if (!ids.length) return;
+      try {
+        await apiFetch('/api/admin/news/carousel-order', {
+          method: 'PUT',
+          body: { ids },
+        });
+        showToast('首页新闻滚动顺序已保存', 'success', 2200);
+      } catch (err) {
+        showToast(err.message || '保存排序失败', 'error');
+      }
+    }
+
+    function renderCarouselSortCards() {
+      const mount = document.getElementById('carouselSortMount');
+      if (!mount) return;
+      if (!carouselItems.length) {
+        mount.innerHTML = '<div style="text-align:center;padding:24px;color:var(--text-muted);font-size:13.5px;border:1px dashed var(--border-strong);border-radius:var(--radius-md);">暂无正在首页滚动的新闻，可在下方表格点击「加入滚动」添加到此处后自由拖动排序。</div>';
+        return;
+      }
+
+      mount.innerHTML = `
+        <div class="carousel-sort-grid" id="carouselSortGrid">
+          ${carouselItems
+            .map(
+              (item, idx) => `
+            <div class="carousel-sort-card" draggable="true" data-sort-idx="${idx}" data-news-id="${item.id}">
+              <div class="carousel-sort-cover">
+                <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="${escapeHtml(item.title)}">
+                <span class="carousel-sort-order-badge">第 ${idx + 1} 张</span>
+                <span class="carousel-sort-grip" title="按住拖动排序">⋮⋮ 拖动</span>
+              </div>
+              <div class="carousel-sort-body">
+                <div><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></div>
+                <div class="carousel-sort-title">${escapeHtml(item.title)}</div>
+                <div class="carousel-sort-actions">
+                  <div style="display:flex;gap:4px;">
+                    <button type="button" class="btn btn-outline btn-sm" data-move-prev="${idx}" ${idx === 0 ? 'disabled' : ''} title="向前移动" style="padding:3px 7px;">←</button>
+                    <button type="button" class="btn btn-outline btn-sm" data-move-next="${idx}" ${idx === carouselItems.length - 1 ? 'disabled' : ''} title="向后移动" style="padding:3px 7px;">→</button>
+                  </div>
+                  <button type="button" class="btn btn-danger-outline btn-sm" data-remove-carousel="${item.id}" style="padding:3px 8px;font-size:12px;">移出</button>
+                </div>
+              </div>
+            </div>
+          `
+            )
+            .join('')}
+        </div>
+      `;
+
+      let dragFromIdx = null;
+      const cards = mount.querySelectorAll('.carousel-sort-card');
+      cards.forEach((card) => {
+        card.addEventListener('dragstart', (e) => {
+          dragFromIdx = Number(card.getAttribute('data-sort-idx'));
+          card.classList.add('dragging');
+          if (e.dataTransfer) {
+            e.dataTransfer.effectAllowed = 'move';
+            e.dataTransfer.setData('text/plain', String(dragFromIdx));
+          }
+        });
+        card.addEventListener('dragend', () => {
+          card.classList.remove('dragging');
+          cards.forEach((c) => c.classList.remove('drag-over'));
+        });
+        card.addEventListener('dragover', (e) => {
+          e.preventDefault();
+          if (e.dataTransfer) e.dataTransfer.dropEffect = 'move';
+          card.classList.add('drag-over');
+        });
+        card.addEventListener('dragleave', () => {
+          card.classList.remove('drag-over');
+        });
+        card.addEventListener('drop', async (e) => {
+          e.preventDefault();
+          card.classList.remove('drag-over');
+          const toIdx = Number(card.getAttribute('data-sort-idx'));
+          if (dragFromIdx === null || dragFromIdx === toIdx) return;
+          const [moved] = carouselItems.splice(dragFromIdx, 1);
+          carouselItems.splice(toIdx, 0, moved);
+          dragFromIdx = null;
+          renderCarouselSortCards();
+          await persistCarouselOrder();
+        });
+      });
+
+      mount.querySelectorAll('[data-move-prev]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const i = Number(b.getAttribute('data-move-prev'));
+          if (i <= 0) return;
+          [carouselItems[i - 1], carouselItems[i]] = [carouselItems[i], carouselItems[i - 1]];
+          renderCarouselSortCards();
+          await persistCarouselOrder();
+        });
+      });
+      mount.querySelectorAll('[data-move-next]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const i = Number(b.getAttribute('data-move-next'));
+          if (i >= carouselItems.length - 1) return;
+          [carouselItems[i], carouselItems[i + 1]] = [carouselItems[i + 1], carouselItems[i]];
+          renderCarouselSortCards();
+          await persistCarouselOrder();
+        });
+      });
+      mount.querySelectorAll('[data-remove-carousel]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const id = b.getAttribute('data-remove-carousel');
+          try {
+            const res = await apiFetch(`/api/admin/news/${id}/carousel`, {
+              method: 'PATCH',
+              body: { is_carousel: false },
+            });
+            showToast(res.message, 'success');
+            const f = getFilterValues();
+            renderNewsPanel(f.q, f.cat);
+          } catch (err) {
+            showToast(err.message || '操作失败', 'error');
+          }
+        });
+      });
+    }
+
+    renderCarouselSortCards();
+
     document.getElementById('addNewsBtn').addEventListener('click', () => openNewsModal(null));
+    document.getElementById('adminNewsCatFilter').addEventListener('change', () => {
+      const f = getFilterValues();
+      renderNewsPanel(f.q, f.cat);
+    });
     document.getElementById('adminNewsSearchBtn').addEventListener('click', () => {
-      renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+      const f = getFilterValues();
+      renderNewsPanel(f.q, f.cat);
     });
     document.getElementById('adminNewsSearch').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') renderNewsPanel(e.target.value.trim());
+      if (e.key === 'Enter') {
+        const f = getFilterValues();
+        renderNewsPanel(f.q, f.cat);
+      }
     });
 
     adminContent.querySelectorAll('[data-toggle-carousel]').forEach((btn) => {
@@ -458,7 +654,8 @@
         try {
           const res = await apiFetch(`/api/admin/news/${id}/carousel`, { method: 'PATCH' });
           showToast(res.message, 'success');
-          renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+          const f = getFilterValues();
+          renderNewsPanel(f.q, f.cat);
         } catch (err) {
           showToast(err.message || '切换失败', 'error');
         }
@@ -484,7 +681,8 @@
         try {
           await apiFetch(`/api/admin/news/${id}`, { method: 'DELETE' });
           showToast('新闻动态已删除', 'success');
-          renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+          const f = getFilterValues();
+          renderNewsPanel(f.q, f.cat);
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -503,7 +701,7 @@
           <input type="text" class="form-input" id="nwTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年「交大杯」校园足球联赛精彩落幕" required>
         </div>
 
-        <div class="form-row-3">
+        <div class="form-row-2">
           <div class="form-group">
             <label class="form-label" for="nwCategory">新闻分类</label>
             <select class="form-select" id="nwCategory">
@@ -516,15 +714,11 @@
             <label class="form-label" for="nwDate">发布日期</label>
             <input type="date" class="form-input" id="nwDate" value="${formatDate(existing ? existing.published_at : new Date().toISOString())}">
           </div>
-          <div class="form-group">
-            <label class="form-label" for="nwOrder">轮播排序权重（越大越靠前）</label>
-            <input type="number" class="form-input" id="nwOrder" value="${existing ? Number(existing.carousel_order || 0) : 0}" placeholder="0">
-          </div>
         </div>
 
         <div class="form-group" style="display:flex;gap:22px;flex-wrap:wrap;padding:10px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
           <label class="checkbox-inline">
-            <input type="checkbox" id="nwCarousel" ${existing && existing.is_carousel ? 'checked' : ''}> 在主页上方「新闻滚动栏」大展板展示
+            <input type="checkbox" id="nwCarousel" ${existing && existing.is_carousel ? 'checked' : ''}> 在主页上方「新闻滚动栏」大展板展示（保存后可在列表页直接拖动卡片调顺序）
           </label>
           <label class="checkbox-inline">
             <input type="checkbox" id="nwPublished" ${!existing || existing.is_published ? 'checked' : ''}> 立即公开发布（取消则存为草稿）
@@ -599,7 +793,7 @@
         cover_image: document.getElementById('nwCoverUrl').value.trim(),
         content_html: editor.getHtml(),
         is_carousel: document.getElementById('nwCarousel').checked,
-        carousel_order: parseInt(document.getElementById('nwOrder').value || '0', 10) || 0,
+        carousel_order: existing ? Number(existing.carousel_order || 0) : 0,
         is_published: document.getElementById('nwPublished').checked,
         published_at: dateStr ? `${dateStr}T09:00:00.000Z` : new Date().toISOString(),
       };
@@ -614,7 +808,7 @@
           showToast('新闻动态发布成功', 'success');
         }
         closeModal();
-        if (state.activeTab === 'news') renderNewsPanel();
+        if (state.activeTab === 'news') renderNewsPanel('', '全部');
         else renderDashboard();
       } catch (err) {
         showToast(err.message || '保存失败', 'error');
@@ -625,18 +819,28 @@
   }
 
   /* ==================== 2. 通知公告管理 ==================== */
-  async function renderNoticesPanel(q = '') {
-    const query = q ? `?q=${encodeURIComponent(q)}` : '';
+  async function renderNoticesPanel(q = '', category = '全部') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (category && category !== '全部') params.set('category', category);
+    const query = params.toString() ? `?${params.toString()}` : '';
     const data = await apiFetch(`/api/admin/notices${query}`);
     state.notices = data.items || [];
+    const defaultCats = ['赛事通知', '招新公告', '训练安排', '常规通知'];
+    const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
             <h2 class="panel-title">通知公告列表（${state.notices.length}）</h2>
-            <input type="search" class="form-input" id="adminNoticeSearch" value="${escapeHtml(q)}" placeholder="搜索公告标题..." style="width:220px;">
-            <button type="button" class="btn btn-outline btn-sm" id="adminNoticeSearchBtn">搜索</button>
+            <select class="form-select" id="adminNoticeCatFilter" style="width:140px;">
+              ${allCats
+                .map((c) => `<option value="${escapeHtml(c)}" ${c === category ? 'selected' : ''}>${c === '全部' ? '全部分类' : escapeHtml(c)}</option>`)
+                .join('')}
+            </select>
+            <input type="search" class="form-input" id="adminNoticeSearch" value="${escapeHtml(q)}" placeholder="搜索公告标题..." style="width:210px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminNoticeSearchBtn">筛选</button>
           </div>
           <button type="button" class="btn btn-primary" id="addNoticeBtn">+ 发布新公告</button>
         </div>
@@ -680,7 +884,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无公告，点击右上角发布第一篇通知</td></tr>'
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的通知公告</td></tr>'
               }
             </tbody>
           </table>
@@ -688,12 +892,18 @@
       </div>
     `;
 
+    const reloadNotices = () => {
+      renderNoticesPanel(
+        document.getElementById('adminNoticeSearch').value.trim(),
+        document.getElementById('adminNoticeCatFilter').value
+      );
+    };
+
     document.getElementById('addNoticeBtn').addEventListener('click', () => openNoticeModal(null));
-    document.getElementById('adminNoticeSearchBtn').addEventListener('click', () => {
-      renderNoticesPanel(document.getElementById('adminNoticeSearch').value.trim());
-    });
+    document.getElementById('adminNoticeCatFilter').addEventListener('change', reloadNotices);
+    document.getElementById('adminNoticeSearchBtn').addEventListener('click', reloadNotices);
     document.getElementById('adminNoticeSearch').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') renderNoticesPanel(e.target.value.trim());
+      if (e.key === 'Enter') reloadNotices();
     });
 
     adminContent.querySelectorAll('[data-edit-notice]').forEach((btn) => {
@@ -715,7 +925,7 @@
         try {
           await apiFetch(`/api/admin/notices/${id}`, { method: 'DELETE' });
           showToast('公告已删除', 'success');
-          renderNoticesPanel(document.getElementById('adminNoticeSearch').value.trim());
+          reloadNotices();
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -870,18 +1080,28 @@
   }
 
   /* ==================== 3. 资料下载管理 ==================== */
-  async function renderResourcesPanel(q = '') {
-    const query = q ? `?q=${encodeURIComponent(q)}` : '';
+  async function renderResourcesPanel(q = '', category = '全部') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (category && category !== '全部') params.set('category', category);
+    const query = params.toString() ? `?${params.toString()}` : '';
     const data = await apiFetch(`/api/admin/resources${query}`);
     state.resources = data.items || [];
+    const defaultCats = ['章程制度', '竞赛规程', '报名表格', '裁判资料', '宣传与其他'];
+    const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
             <h2 class="panel-title">资料下载库（${state.resources.length}）</h2>
-            <input type="search" class="form-input" id="adminResSearch" value="${escapeHtml(q)}" placeholder="搜索资料名称..." style="width:220px;">
-            <button type="button" class="btn btn-outline btn-sm" id="adminResSearchBtn">搜索</button>
+            <select class="form-select" id="adminResCatFilter" style="width:140px;">
+              ${allCats
+                .map((c) => `<option value="${escapeHtml(c)}" ${c === category ? 'selected' : ''}>${c === '全部' ? '全部分类' : escapeHtml(c)}</option>`)
+                .join('')}
+            </select>
+            <input type="search" class="form-input" id="adminResSearch" value="${escapeHtml(q)}" placeholder="搜索资料名称..." style="width:210px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminResSearchBtn">筛选</button>
           </div>
           <button type="button" class="btn btn-green" id="addResBtn">+ 上传 / 新增资料</button>
         </div>
@@ -925,7 +1145,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无资料，点击右上角上传第一份文档</td></tr>'
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的资料文件</td></tr>'
               }
             </tbody>
           </table>
@@ -933,12 +1153,18 @@
       </div>
     `;
 
+    const reloadRes = () => {
+      renderResourcesPanel(
+        document.getElementById('adminResSearch').value.trim(),
+        document.getElementById('adminResCatFilter').value
+      );
+    };
+
     document.getElementById('addResBtn').addEventListener('click', () => openResourceModal(null));
-    document.getElementById('adminResSearchBtn').addEventListener('click', () => {
-      renderResourcesPanel(document.getElementById('adminResSearch').value.trim());
-    });
+    document.getElementById('adminResCatFilter').addEventListener('change', reloadRes);
+    document.getElementById('adminResSearchBtn').addEventListener('click', reloadRes);
     document.getElementById('adminResSearch').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') renderResourcesPanel(e.target.value.trim());
+      if (e.key === 'Enter') reloadRes();
     });
 
     adminContent.querySelectorAll('[data-edit-res]').forEach((btn) => {
@@ -956,7 +1182,7 @@
         try {
           await apiFetch(`/api/admin/resources/${id}`, { method: 'DELETE' });
           showToast('资料已删除', 'success');
-          renderResourcesPanel(document.getElementById('adminResSearch').value.trim());
+          reloadRes();
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -1119,18 +1345,36 @@
   }
 
   /* ==================== 4. 赛事记录管理 ==================== */
-  async function renderArchivesPanel(q = '') {
-    const query = q ? `?q=${encodeURIComponent(q)}` : '';
+  async function renderArchivesPanel(q = '', eventType = '全部', year = '全部') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (eventType && eventType !== '全部') params.set('event_type', eventType);
+    if (year && year !== '全部') params.set('year', year);
+    const query = params.toString() ? `?${params.toString()}` : '';
     const data = await apiFetch(`/api/admin/archives${query}`);
     state.archives = data.items || [];
+
+    const defaultTypes = ['校内杯赛', '校外交流赛', '协会活动', '荣誉记录'];
+    const allTypes = ['全部', ...Array.from(new Set([...defaultTypes, ...(data.eventTypes || [])]))];
+    const allYears = ['全部', ...(data.years || [])];
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
             <h2 class="panel-title">历届赛事记录列表（${state.archives.length}）</h2>
-            <input type="search" class="form-input" id="adminArchSearch" value="${escapeHtml(q)}" placeholder="搜索赛事名称或冠军..." style="width:220px;">
-            <button type="button" class="btn btn-outline btn-sm" id="adminArchSearchBtn">搜索</button>
+            <select class="form-select" id="adminArchTypeFilter" style="width:136px;">
+              ${allTypes
+                .map((t) => `<option value="${escapeHtml(t)}" ${t === eventType ? 'selected' : ''}>${t === '全部' ? '全部类别' : escapeHtml(t)}</option>`)
+                .join('')}
+            </select>
+            <select class="form-select" id="adminArchYearFilter" style="width:142px;">
+              ${allYears
+                .map((y) => `<option value="${escapeHtml(y)}" ${y === year ? 'selected' : ''}>${y === '全部' ? '全部学年' : escapeHtml(y)}</option>`)
+                .join('')}
+            </select>
+            <input type="search" class="form-input" id="adminArchSearch" value="${escapeHtml(q)}" placeholder="搜索赛事名称或冠军..." style="width:200px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminArchSearchBtn">筛选</button>
           </div>
           <button type="button" class="btn btn-primary" id="addArchBtn">+ 录入新赛事记录</button>
         </div>
@@ -1174,7 +1418,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无赛事记录，点击右上角录入第一份历史赛事档案</td></tr>'
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的赛事记录</td></tr>'
               }
             </tbody>
           </table>
@@ -1182,12 +1426,20 @@
       </div>
     `;
 
+    const reloadArch = () => {
+      renderArchivesPanel(
+        document.getElementById('adminArchSearch').value.trim(),
+        document.getElementById('adminArchTypeFilter').value,
+        document.getElementById('adminArchYearFilter').value
+      );
+    };
+
     document.getElementById('addArchBtn').addEventListener('click', () => openArchiveModal(null));
-    document.getElementById('adminArchSearchBtn').addEventListener('click', () => {
-      renderArchivesPanel(document.getElementById('adminArchSearch').value.trim());
-    });
+    document.getElementById('adminArchTypeFilter').addEventListener('change', reloadArch);
+    document.getElementById('adminArchYearFilter').addEventListener('change', reloadArch);
+    document.getElementById('adminArchSearchBtn').addEventListener('click', reloadArch);
     document.getElementById('adminArchSearch').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') renderArchivesPanel(e.target.value.trim());
+      if (e.key === 'Enter') reloadArch();
     });
 
     adminContent.querySelectorAll('[data-edit-arch]').forEach((btn) => {
@@ -1197,7 +1449,7 @@
           const res = await apiFetch(`/api/admin/archives/${id}`);
           openArchiveModal(res.item);
         } catch (err) {
-          showToast(err.message || '获取存档详情失败', 'error');
+          showToast(err.message || '获取赛事记录详情失败', 'error');
         }
       });
     });
@@ -1209,7 +1461,7 @@
         try {
           await apiFetch(`/api/admin/archives/${id}`, { method: 'DELETE' });
           showToast('赛事记录已删除', 'success');
-          renderArchivesPanel(document.getElementById('adminArchSearch').value.trim());
+          reloadArch();
         } catch (err) {
           showToast(err.message, 'error');
         }
@@ -1825,6 +2077,91 @@
     document.getElementById('saveSettingsBottomBtn').addEventListener('click', saveAllSettings);
   }
 
+  /* ==================== 5.5 后台一级页面名称设置（超管） ==================== */
+  async function renderMenuLabelsPanel() {
+    const data = await apiFetch('/api/admin/system/nav-labels');
+    const labels = data.labels || { ...DEFAULT_TAB_TITLES };
+    const defaults = data.defaults || { ...DEFAULT_TAB_TITLES };
+    applyAdminNavLabels(labels);
+
+    const itemsMeta = [
+      { key: 'dashboard', group: '内容维护', desc: '后台登录后的默认总览首页' },
+      { key: 'news', group: '内容维护', desc: '发布新闻与首页滚动大展板拖拽排序' },
+      { key: 'notices', group: '内容维护', desc: '发布与管理协会通知公告' },
+      { key: 'archives', group: '内容维护', desc: '历届赛事成绩、图文与精选照片记录' },
+      { key: 'resources', group: '内容维护', desc: '章程、规程、表格及网盘资料管理' },
+      { key: 'settings', group: '协会与系统', desc: '会徽、名称图、协会概况、友情链接与加入我们' },
+      { key: 'menu_labels', group: '协会与系统', desc: '当前正在查看的后台页面名称设置页' },
+      { key: 'users', group: '协会与系统', desc: '管理干事账号、权限与换届停用' },
+      { key: 'backup', group: '协会与系统', desc: '整站数据与上传附件一键备份恢复' },
+      { key: 'logs', group: '协会与系统', desc: '查看管理员与干事的历史操作记录' },
+    ];
+
+    adminContent.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div>
+            <h2 class="panel-title">后台一级页面显示名称自定义</h2>
+            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">随时修改左侧菜单与顶部标题栏中各个一级页面的名称（留空则自动使用默认名称），保存后所有管理员账号即时生效。</div>
+          </div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="resetNavLabelsBtn">恢复全部默认名称</button>
+            <button type="button" class="btn btn-primary" id="saveNavLabelsBtn">保存页面名称</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="nav-label-grid">
+            ${itemsMeta
+              .map(
+                (m) => `
+              <div class="nav-label-item">
+                <div class="nav-label-meta">
+                  <span><span class="badge badge-gray">${escapeHtml(m.group)}</span> 默认：<strong>${escapeHtml(defaults[m.key])}</strong></span>
+                </div>
+                <input type="text" class="form-input" data-nav-label-key="${m.key}" value="${escapeHtml(labels[m.key] || defaults[m.key])}" maxlength="24" placeholder="${escapeHtml(defaults[m.key])}">
+                <div class="form-hint">${escapeHtml(m.desc)}</div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+          <div style="text-align:right;margin-top:18px;">
+            <button type="button" class="btn btn-primary btn-lg" id="saveNavLabelsBottomBtn">保存全部页面名称</button>
+          </div>
+        </div>
+      </div>
+    `;
+
+    async function doSaveLabels(customMap) {
+      try {
+        const res = await apiFetch('/api/admin/system/nav-labels', {
+          method: 'PUT',
+          body: { labels: customMap },
+        });
+        applyAdminNavLabels(res.labels);
+        showToast(res.message || '后台页面名称已更新', 'success');
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      }
+    }
+
+    function collectLabelsFromInputs() {
+      const result = {};
+      adminContent.querySelectorAll('[data-nav-label-key]').forEach((inp) => {
+        result[inp.getAttribute('data-nav-label-key')] = inp.value.trim();
+      });
+      return result;
+    }
+
+    document.getElementById('saveNavLabelsBtn').addEventListener('click', () => doSaveLabels(collectLabelsFromInputs()));
+    document.getElementById('saveNavLabelsBottomBtn').addEventListener('click', () => doSaveLabels(collectLabelsFromInputs()));
+    document.getElementById('resetNavLabelsBtn').addEventListener('click', async () => {
+      if (!window.confirm('确定要把后台所有一级页面名称恢复为系统默认名称吗？')) return;
+      await doSaveLabels({ ...defaults });
+      renderMenuLabelsPanel();
+    });
+  }
+
   /* ==================== 6. 管理员与干事账号（超管） ==================== */
   async function renderUsersPanel() {
     const data = await apiFetch('/api/admin/system/users');
@@ -2051,14 +2388,24 @@
   }
 
   /* ==================== 8. 操作留痕日志（超管） ==================== */
-  async function renderLogsPanel() {
-    const data = await apiFetch('/api/admin/system/logs?limit=100');
+  async function renderLogsPanel(action = '全部') {
+    const params = new URLSearchParams({ limit: '100' });
+    if (action && action !== '全部') params.set('action', action);
+    const data = await apiFetch(`/api/admin/system/logs?${params.toString()}`);
     const logs = data.items || [];
+    const actions = ['全部', ...(data.actions || [])];
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">最近 100 条后台操作留痕日志</h2>
+          <div class="toolbar-inline">
+            <h2 class="panel-title">后台操作留痕日志（最近 ${logs.length} 条）</h2>
+            <select class="form-select" id="adminLogActionFilter" style="width:190px;">
+              ${actions
+                .map((act) => `<option value="${escapeHtml(act)}" ${act === action ? 'selected' : ''}>${act === '全部' ? '全部操作类型' : escapeHtml(act)}</option>`)
+                .join('')}
+            </select>
+          </div>
           <button type="button" class="btn btn-outline btn-sm" id="refreshLogsBtn">刷新日志</button>
         </div>
         <div class="table-responsive">
@@ -2086,7 +2433,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:32px;">暂无日志记录</td></tr>'
+                  : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:32px;">暂无匹配的日志记录</td></tr>'
               }
             </tbody>
           </table>
@@ -2094,7 +2441,9 @@
       </div>
     `;
 
-    document.getElementById('refreshLogsBtn').addEventListener('click', renderLogsPanel);
+    const reloadLogs = () => renderLogsPanel(document.getElementById('adminLogActionFilter').value);
+    document.getElementById('adminLogActionFilter').addEventListener('change', reloadLogs);
+    document.getElementById('refreshLogsBtn').addEventListener('click', reloadLogs);
   }
 
   // 启动认证检查

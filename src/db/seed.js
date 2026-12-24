@@ -42,6 +42,19 @@ const DEFAULT_FRIENDLY_LINKS = [
   { name: '中国学生体育网', url: 'https://www.nssc.org.cn/' },
 ];
 
+const DEFAULT_ADMIN_NAV_LABELS = {
+  dashboard: '工作台概览',
+  news: '新闻动态与轮播',
+  notices: '通知公告管理',
+  archives: '赛事记录管理',
+  resources: '资料下载管理',
+  settings: '协会与站点设置',
+  menu_labels: '页面名称设置',
+  users: '干事账号与换届',
+  backup: '整站备份与恢复',
+  logs: '操作留痕日志',
+};
+
 const DEFAULT_SETTINGS = {
   site_name: '西安交通大学学生足球协会',
   site_en_name: "Xi'an Jiaotong University Student Football Association",
@@ -67,6 +80,7 @@ const DEFAULT_SETTINGS = {
   about_identity: `<p><strong>西安交通大学学生足球协会视觉标识</strong>由协会会徽与正式多字体中文名称组成，融合交大蓝学院底色、荣誉金镶边与绿茵足球意象，体现西交大足协规范、团结、拼搏的精神风貌。</p>
 <p>协会对外海报、秩序册、官方文件与宣传物料请统一使用本站展示的标准会徽与名称标识，如需修改标识释义或更换标准图样，请登录后台「协会与站点设置」操作。</p>`,
   friendly_links: JSON.stringify(DEFAULT_FRIENDLY_LINKS),
+  admin_nav_labels: JSON.stringify(DEFAULT_ADMIN_NAV_LABELS),
   recruit_title: '加入我们',
   recruit_desc:
     '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的组织骨干，西安交通大学学生足球协会都期待与你并肩同行！欢迎扫描下方二维码关注官方动态并加入招新交流群。',
@@ -547,6 +561,7 @@ function seedInitialDataIfNeeded() {
 module.exports = {
   DEFAULT_SETTINGS,
   DEFAULT_DEPARTMENTS,
+  DEFAULT_ADMIN_NAV_LABELS,
   ensureDefaultSettings,
   seedInitialDataIfNeeded,
 };

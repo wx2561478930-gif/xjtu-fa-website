@@ -1,5 +1,6 @@
 const express = require('express');
 const db = require('../db/database');
+const { DEFAULT_ADMIN_NAV_LABELS } = require('../db/seed');
 const { hashPassword, verifyPassword } = require('../utils/password');
 const {
   setSessionCookie,
@@ -13,13 +14,31 @@ const {
 
 const router = express.Router();
 
+function getAdminNavLabels() {
+  const row = db.get("SELECT value FROM site_settings WHERE key = 'admin_nav_labels'");
+  let custom = {};
+  if (row && row.value) {
+    try {
+      custom = JSON.parse(row.value) || {};
+    } catch (_) {
+      custom = {};
+    }
+  }
+  const merged = {};
+  for (const [k, defVal] of Object.entries(DEFAULT_ADMIN_NAV_LABELS)) {
+    const v = typeof custom[k] === 'string' ? custom[k].trim() : '';
+    merged[k] = v || defVal;
+  }
+  return merged;
+}
+
 // 获取当前登录状态
 router.get('/me', (req, res) => {
   const user = resolveUserFromRequest(req);
   if (!user) {
     return res.json({ authenticated: false, user: null });
   }
-  return res.json({ authenticated: true, user });
+  return res.json({ authenticated: true, user, adminNavLabels: getAdminNavLabels() });
 });
 
 // 管理员登录
@@ -66,7 +85,7 @@ router.post('/login', (req, res) => {
   setSessionCookie(req, res, safeUser.id);
   db.recordAudit(safeUser, 'LOGIN', '登录管理后台');
 
-  return res.json({ authenticated: true, user: safeUser });
+  return res.json({ authenticated: true, user: safeUser, adminNavLabels: getAdminNavLabels() });
 });
 
 // 退出登录

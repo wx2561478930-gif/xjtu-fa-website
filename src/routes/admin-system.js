@@ -1,6 +1,7 @@
 const express = require('express');
 const fs = require('fs');
 const db = require('../db/database');
+const { DEFAULT_ADMIN_NAV_LABELS } = require('../db/seed');
 const { requireAuth, requireSuperAdmin } = require('../middleware/auth');
 const { uploadBackup } = require('../middleware/upload');
 const { hashPassword } = require('../utils/password');
@@ -263,15 +264,63 @@ router.delete('/users/:id', (req, res) => {
   return res.json({ ok: true, message: '账号已删除' });
 });
 
+// ================= 后台一级页面名称配置 =================
+router.get('/nav-labels', (_req, res) => {
+  const row = db.get("SELECT value FROM site_settings WHERE key = 'admin_nav_labels'");
+  let custom = {};
+  if (row && row.value) {
+    try {
+      custom = JSON.parse(row.value) || {};
+    } catch (_) {
+      custom = {};
+    }
+  }
+  const labels = {};
+  for (const [k, defVal] of Object.entries(DEFAULT_ADMIN_NAV_LABELS)) {
+    const v = typeof custom[k] === 'string' ? custom[k].trim() : '';
+    labels[k] = v || defVal;
+  }
+  res.json({ labels, defaults: DEFAULT_ADMIN_NAV_LABELS });
+});
+
+router.put('/nav-labels', (req, res) => {
+  const incoming = (req.body && req.body.labels && typeof req.body.labels === 'object')
+    ? req.body.labels
+    : {};
+  const cleaned = {};
+  for (const [k, defVal] of Object.entries(DEFAULT_ADMIN_NAV_LABELS)) {
+    const raw = typeof incoming[k] === 'string' ? incoming[k].trim() : '';
+    cleaned[k] = raw ? raw.slice(0, 24) : defVal;
+  }
+  const now = db.nowIso();
+  db.run(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES ('admin_nav_labels', ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [JSON.stringify(cleaned), now]
+  );
+  db.recordAudit(req.user, 'UPDATE_NAV_LABELS', '更新后台一级页面显示名称');
+  return res.json({ ok: true, labels: cleaned, message: '后台页面显示名称已保存并即时生效' });
+});
+
 // ================= 操作留痕日志 =================
 router.get('/logs', (req, res) => {
-  const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '50', 10) || 50));
+  const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '100', 10) || 100));
+  const action = String(req.query.action || '').trim();
+  const where = [];
+  const params = [];
+
+  if (action && action !== '全部') {
+    where.push('action = ?');
+    params.push(action);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = db.all(
     `SELECT id, user_id, username, display_name, action, target, created_at
-     FROM audit_logs ORDER BY id DESC LIMIT ?`,
-    [limit]
+     FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ?`,
+    [...params, limit]
   );
-  res.json({ items: rows });
+  const actionRows = db.all('SELECT DISTINCT action FROM audit_logs ORDER BY action ASC');
+  res.json({ items: rows, actions: actionRows.map((a) => a.action) });
 });
 
 // ================= 一键整站备份导出与恢复 =================
