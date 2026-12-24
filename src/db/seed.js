@@ -93,9 +93,10 @@ const DEFAULT_IDENTITY_CONFIG = {
   combo_files: [],
   anniversaries: [
     {
-      label: '周年纪念示范（如30周年）',
-      title: '西安交通大学学生足球协会周年纪念标识',
-      desc: '可在后台「协会标识管理 → 周年纪念标识」自由修改为具体几周年，新增多个周年纪念并上传多份标识图样或文件。',
+      sub_category: '周年标识',
+      label: '30周年',
+      title: '西安交通大学学生足球协会周年纪念标识（示范）',
+      desc: '可在后台「协会标识管理 → 其他标识」自由选择子分类（周年标识 / 赛事标识 / 赛季标识 / 标语）、编辑标题说明并批量上传多份图样或文件。',
       files: [],
     },
   ],
@@ -131,6 +132,7 @@ const DEFAULT_SETTINGS = {
   identity_config: JSON.stringify(DEFAULT_IDENTITY_CONFIG),
   social_bilibili_url: '',
   social_douyin_url: '',
+  social_github_url: 'https://github.com/wx2561478930-gif/xjtu-fa-website',
   recruit_title: '加入我们',
   recruit_desc:
     '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的组织骨干，西安交通大学学生足球协会都期待与你并肩同行！欢迎扫描下方二维码关注官方动态并加入招新交流群。',

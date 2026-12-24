@@ -30,6 +30,7 @@ const URL_SETTING_KEYS = new Set([
   'qr_group_url',
   'social_bilibili_url',
   'social_douyin_url',
+  'social_github_url',
 ]);
 const PLAIN_SETTING_KEYS = new Set([
   'site_name',
@@ -297,7 +298,7 @@ router.put('/leadership', (req, res) => {
             .filter((m) => m && typeof m === 'object' && (String(m.role || '').trim() || String(m.name || '').trim()))
             .map((m) => ({
               role: String(m.role || '').trim().slice(0, 40),
-              name: String(m.name || '').trim().slice(0, 60),
+              name: String(m.name || '').trim().slice(0, 400),
             }))
         : [];
       return {
@@ -363,18 +364,24 @@ router.get('/identity', (_req, res) => {
   res.json({ config: cfg });
 });
 
+const VALID_OTHER_IDENTITY_CATS = new Set(['周年标识', '赛事标识', '赛季标识', '标语']);
+
 router.put('/identity', (req, res) => {
   const body = (req.body && req.body.config && typeof req.body.config === 'object') ? req.body.config : {};
   const anniversaries = Array.isArray(body.anniversaries)
     ? body.anniversaries
-        .slice(0, 30)
+        .slice(0, 40)
         .filter((a) => a && typeof a === 'object' && (String(a.label || '').trim() || String(a.title || '').trim()))
-        .map((a) => ({
-          label: String(a.label || '周年纪念').trim().slice(0, 40),
-          title: String(a.title || '').trim().slice(0, 120),
-          desc: String(a.desc || '').trim().slice(0, 500),
-          files: sanitizeIdentityFiles(a.files),
-        }))
+        .map((a) => {
+          const rawCat = String(a.sub_category || '周年标识').trim();
+          return {
+            sub_category: VALID_OTHER_IDENTITY_CATS.has(rawCat) ? rawCat : '周年标识',
+            label: String(a.label || '').trim().slice(0, 40),
+            title: String(a.title || '').trim().slice(0, 120),
+            desc: String(a.desc || '').trim().slice(0, 500),
+            files: sanitizeIdentityFiles(a.files),
+          };
+        })
     : [];
 
   const cleaned = {
@@ -395,9 +402,9 @@ router.put('/identity', (req, res) => {
   db.recordAudit(
     req.user,
     'UPDATE_IDENTITY',
-    `更新协会标识（会徽 ${cleaned.emblem_files.length} 份、组合规范 ${cleaned.combo_files.length} 份、周年纪念 ${cleaned.anniversaries.length} 组）`
+    `更新协会标识（会徽 ${cleaned.emblem_files.length} 份、组合规范 ${cleaned.combo_files.length} 份、其他标识 ${cleaned.anniversaries.length} 组）`
   );
-  return res.json({ ok: true, config: cleaned, message: '协会标识与周年纪念配置已保存并即时生效' });
+  return res.json({ ok: true, config: cleaned, message: '协会标识配置已保存并即时生效' });
 });
 
 // ================= 后台一级页面名称配置 =================

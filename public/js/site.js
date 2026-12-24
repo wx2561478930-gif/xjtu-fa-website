@@ -97,6 +97,17 @@
 
       socialEl.innerHTML = `${biliBtn}${douyinBtn}`;
     }
+
+    const githubEl = document.getElementById('footerGithubLink');
+    if (githubEl) {
+      const ghUrl = (settings.social_github_url || '').trim();
+      if (ghUrl) {
+        githubEl.href = ghUrl;
+        githubEl.classList.remove('hidden');
+      } else {
+        githubEl.classList.add('hidden');
+      }
+    }
   }
 
   async function ensureSiteSettings() {
@@ -501,25 +512,50 @@
     return t.includes('主席团') ? t : `${t}主席团部长团`;
   }
 
+  function splitLeaderNames(rawName) {
+    return String(rawName || '')
+      .split(/[\r\n、，,;；]+/)
+      .map((s) => s.trim())
+      .filter(Boolean);
+  }
+
   function renderLeaderMembersGrid(members) {
     const list = Array.isArray(members) ? members : [];
     if (!list.length) {
       return '<p style="color:var(--text-muted);font-size:14px;margin:8px 0 0;">暂未录入该届成员名单。</p>';
     }
     return `
-      <div class="leadership-grid">
-        ${list
-          .map(
-            (m) => `
-          <div class="leader-card">
-            <span class="leader-role">${escapeHtml(m.role || '成员')}</span>
-            <span class="leader-name">${escapeHtml(m.name || '')}</span>
-          </div>
-        `
-          )
-          .join('')}
+      <div class="leadership-table-wrap">
+        <div class="leadership-list">
+          ${list
+            .map((m) => {
+              const names = splitLeaderNames(m.name);
+              return `
+                <div class="leader-row">
+                  <div class="leader-role-col">
+                    <span class="leader-role">${escapeHtml(m.role || '成员')}</span>
+                  </div>
+                  <div class="leader-names-col">
+                    ${
+                      names.length
+                        ? names.map((nm) => `<div class="leader-person-name">${escapeHtml(nm)}</div>`).join('')
+                        : '<div class="leader-person-name" style="color:var(--text-muted);font-weight:500;">待更新</div>'
+                    }
+                  </div>
+                </div>
+              `;
+            })
+            .join('')}
+        </div>
       </div>
     `;
+  }
+
+  function getOtherIdentityCatClass(subCat) {
+    if (subCat === '赛事标识') return 'id-cat-event';
+    if (subCat === '赛季标识') return 'id-cat-season';
+    if (subCat === '标语') return 'id-cat-slogan';
+    return 'id-cat-anniversary';
   }
 
   function renderIdentityFileCards(files, previewBucket) {
@@ -587,9 +623,10 @@
     const identityTabs = [
       { key: 'emblem', label: '会徽', hash: '#/about/identity/emblem' },
       { key: 'combo', label: '会徽组合规范', hash: '#/about/identity/combo' },
-      { key: 'anniversary', label: '周年纪念标识', hash: '#/about/identity/anniversary' },
+      { key: 'other', label: '其他标识', hash: '#/about/identity/other' },
     ];
-    const activeIdTab = identityTabs.some((t) => t.key === identitySubTab) ? identitySubTab : 'emblem';
+    const normalizedIdSub = identitySubTab === 'anniversary' ? 'other' : identitySubTab;
+    const activeIdTab = identityTabs.some((t) => t.key === normalizedIdSub) ? normalizedIdSub : 'emblem';
 
     let panelHtml = '';
     if (activeKey === 'intro') {
@@ -694,60 +731,51 @@
         </section>
       `;
     } else if (activeKey === 'identity') {
-      const logoUrl = s.logo_url || '/assets/logo-default.svg';
-      const nameImgUrl = s.name_image_url || '/assets/name-default.svg';
       const idCfg = (s.identity_config_obj && typeof s.identity_config_obj === 'object') ? s.identity_config_obj : {};
       const previewBucket = [];
 
       let subContentHtml = '';
       if (activeIdTab === 'emblem') {
-        const idxLogo = previewBucket.length;
-        previewBucket.push({ url: logoUrl, caption: '协会标准会徽（Logo）' });
         subContentHtml = `
-          <div class="identity-box" style="margin-bottom:20px;">
-            <img src="${escapeHtml(logoUrl)}" alt="协会会徽" class="identity-logo-img" data-lightbox-idx="${idxLogo}" style="cursor:zoom-in;">
-            <div class="identity-box-label">当前协会标准会徽（点击查看大图）</div>
-            <a href="${escapeHtml(logoUrl)}" target="_blank" rel="noopener noreferrer" download class="btn btn-outline btn-sm">下载当前会徽</a>
-          </div>
-          ${idCfg.emblem_desc ? `<p style="font-size:15px;line-height:1.8;color:var(--text-secondary);white-space:pre-line;margin:0 0 14px;">${escapeHtml(idCfg.emblem_desc)}</p>` : ''}
+          ${idCfg.emblem_desc ? `<p style="font-size:15px;line-height:1.8;color:var(--text-secondary);white-space:pre-line;margin:0 0 16px;">${escapeHtml(idCfg.emblem_desc)}</p>` : ''}
           ${renderIdentityFileCards(idCfg.emblem_files, previewBucket)}
         `;
       } else if (activeIdTab === 'combo') {
-        const idxName = previewBucket.length;
-        previewBucket.push({ url: nameImgUrl, caption: '协会正式多字体名称' });
         subContentHtml = `
-          <div class="identity-showcase-grid">
-            <div class="identity-box">
-              <img src="${escapeHtml(logoUrl)}" alt="协会会徽" class="identity-logo-img">
-              <div class="identity-box-label">标准会徽</div>
-            </div>
-            <div class="identity-box">
-              <img src="${escapeHtml(nameImgUrl)}" alt="协会正式名称" class="identity-name-img" data-lightbox-idx="${idxName}" style="cursor:zoom-in;">
-              <div class="identity-box-label">正式多字体协会名称</div>
-              <a href="${escapeHtml(nameImgUrl)}" target="_blank" rel="noopener noreferrer" download class="btn btn-outline btn-sm">下载当前名称图</a>
-            </div>
-          </div>
-          ${idCfg.combo_desc ? `<p style="font-size:15px;line-height:1.8;color:var(--text-secondary);white-space:pre-line;margin:0 0 14px;">${escapeHtml(idCfg.combo_desc)}</p>` : ''}
+          ${idCfg.combo_desc ? `<p style="font-size:15px;line-height:1.8;color:var(--text-secondary);white-space:pre-line;margin:0 0 16px;">${escapeHtml(idCfg.combo_desc)}</p>` : ''}
           ${renderIdentityFileCards(idCfg.combo_files, previewBucket)}
         `;
-      } else if (activeIdTab === 'anniversary') {
-        const anns = Array.isArray(idCfg.anniversaries) ? idCfg.anniversaries : [];
-        subContentHtml = anns.length
-          ? anns
-              .map(
-                (ann) => `
-              <div class="anniversary-block">
-                <div class="anniversary-header">
-                  <span class="anniversary-badge">${escapeHtml(ann.label || '周年纪念')}</span>
-                  ${ann.title ? `<h3 style="margin:0;font-size:18px;color:var(--xjtu-blue);font-weight:800;">${escapeHtml(ann.title)}</h3>` : ''}
-                </div>
-                ${ann.desc ? `<p style="font-size:14.5px;line-height:1.75;color:var(--text-secondary);white-space:pre-line;margin:0 0 10px;">${escapeHtml(ann.desc)}</p>` : ''}
-                ${renderIdentityFileCards(ann.files, previewBucket)}
-              </div>
-            `
-              )
+      } else if (activeIdTab === 'other') {
+        const otherItems = Array.isArray(idCfg.anniversaries) ? idCfg.anniversaries : [];
+        subContentHtml = otherItems.length
+          ? otherItems
+              .map((item) => {
+                const subCat = item.sub_category || '周年标识';
+                const headingText = item.title || item.label || '标识项目';
+                const showExtraLabel = item.label && !headingText.includes(item.label);
+                const filesCount = Array.isArray(item.files) ? item.files.length : 0;
+                return `
+                  <details class="term-accordion">
+                    <summary>
+                      <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                        <span class="id-cat-badge ${getOtherIdentityCatClass(subCat)}">${escapeHtml(subCat)}</span>
+                        <span>${escapeHtml(headingText)}</span>
+                        ${showExtraLabel ? `<span class="badge badge-gray" style="font-weight:600;">${escapeHtml(item.label)}</span>` : ''}
+                      </div>
+                      <div style="display:flex;align-items:center;gap:10px;flex-shrink:0;">
+                        ${filesCount > 0 ? `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600;">${filesCount} 份文件</span>` : ''}
+                        <span class="term-accordion-arrow">▼</span>
+                      </div>
+                    </summary>
+                    <div class="term-accordion-body">
+                      ${item.desc ? `<p style="font-size:14.5px;line-height:1.75;color:var(--text-secondary);white-space:pre-line;margin:0 0 12px;">${escapeHtml(item.desc)}</p>` : ''}
+                      ${renderIdentityFileCards(item.files, previewBucket)}
+                    </div>
+                  </details>
+                `;
+              })
               .join('')
-          : '<div class="empty-state"><div class="empty-state-title">暂未添加周年纪念标识</div><p style="margin:0;font-size:13px;">超级管理员可在后台「协会标识管理 → 周年纪念标识」中自由添加多组周年标识并上传文件</p></div>';
+          : '<div class="empty-state"><div class="empty-state-title">暂未添加其他标识</div><p style="margin:0;font-size:13px;">超级管理员可在后台「协会标识管理 → 其他标识」中添加周年标识、赛事标识、赛季标识与标语</p></div>';
       }
 
       state.lightboxImages = previewBucket;
@@ -1527,8 +1555,8 @@
         await renderHome();
       } else if (pathname === '/about' || pathname === '/about/') {
         await renderAbout('intro');
-      } else if (/^\/about\/identity\/(emblem|combo|anniversary)$/.test(pathname)) {
-        const idSub = pathname.match(/^\/about\/identity\/(emblem|combo|anniversary)$/)[1];
+      } else if (/^\/about\/identity\/(emblem|combo|other|anniversary)$/.test(pathname)) {
+        const idSub = pathname.match(/^\/about\/identity\/(emblem|combo|other|anniversary)$/)[1];
         await renderAbout('identity', idSub);
       } else if (/^\/about\/(intro|leadership|history|identity)$/.test(pathname)) {
         const subTab = pathname.match(/^\/about\/(intro|leadership|history|identity)$/)[1];

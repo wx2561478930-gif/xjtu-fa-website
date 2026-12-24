@@ -1606,67 +1606,116 @@
   line-height: 1.55;
 }
 
-.anniversary-block {
-  border: 1px solid var(--border-color);
-  border-left: 4px solid var(--xjtu-blue);
-  border-radius: var(--radius-md);
-  background: #fafcff;
-  padding: 20px;
-  margin-bottom: 20px;
-}
-
-.anniversary-header {
-  display: flex;
+/* 「其他标识」四类子分类颜色区分徽章 */
+.id-cat-badge {
+  display: inline-flex;
   align-items: center;
-  gap: 12px;
-  flex-wrap: wrap;
-  margin-bottom: 10px;
-}
-
-.anniversary-badge {
-  background: var(--xjtu-blue);
-  color: #f8e29a;
-  padding: 4px 13px;
+  padding: 4px 11px;
   border-radius: 999px;
-  font-size: 13.5px;
+  font-size: 12.5px;
   font-weight: 800;
-  letter-spacing: 0.5px;
+  letter-spacing: 0.4px;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
-/* 协会领导：主席团部长团成员卡 + 往届展开面板 */
-.leadership-grid {
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 12px;
+.id-cat-anniversary {
+  background: #004e97;
+  color: #ffffff;
+}
+.id-cat-event {
+  background: #15803d;
+  color: #ffffff;
+}
+.id-cat-season {
+  background: #d97706;
+  color: #ffffff;
+}
+.id-cat-slogan {
+  background: #7c3aed;
+  color: #ffffff;
+}
+
+/* 协会领导：主席团部长团左对齐名录排版（单人姓名永不折行，多人逐行对齐） */
+.leadership-table-wrap {
+  width: 100%;
+  overflow-x: auto;
   margin-top: 14px;
-}
-
-.leader-card {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 13px 15px;
-  background: var(--bg-page);
   border: 1px solid var(--border-color);
   border-radius: var(--radius-md);
+  background: #ffffff;
+}
+
+.leadership-list {
+  display: flex;
+  flex-direction: column;
+  min-width: fit-content;
+}
+
+.leader-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 20px;
+  padding: 13px 18px;
+  border-bottom: 1px solid var(--border-color);
+  background: #ffffff;
+}
+
+.leader-row:nth-child(even) {
+  background: #fafcff;
+}
+
+.leader-row:last-child {
+  border-bottom: none;
+}
+
+.leader-role-col {
+  flex: 0 0 168px;
+  display: flex;
+  align-items: center;
 }
 
 .leader-role {
   color: #004e97;
   background: #e6f0fa;
-  font-size: 13px;
+  font-size: 13.5px;
   font-weight: 800;
-  padding: 4px 10px;
+  padding: 4px 12px;
   border-radius: 6px;
   white-space: nowrap;
-  flex-shrink: 0;
 }
 
-.leader-name {
+.leader-names-col {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding-top: 2px;
+  min-width: max-content;
+}
+
+.leader-person-name {
   color: #0f172a;
   font-size: 15.5px;
   font-weight: 700;
-  word-break: break-word;
+  line-height: 1.5;
+  white-space: nowrap;
+}
+
+@media (max-width: 600px) {
+  .leader-row {
+    gap: 14px;
+    padding: 11px 14px;
+  }
+  .leader-role-col {
+    flex: 0 0 126px;
+  }
+  .leader-role {
+    font-size: 12.5px;
+    padding: 4px 9px;
+  }
+  .leader-person-name {
+    font-size: 14.5px;
+  }
 }
 
 .past-terms-section {
@@ -1992,14 +2041,50 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 12px;
+  gap: 14px;
   flex-wrap: wrap;
   font-size: 12.5px;
-  color: rgba(255, 255, 255, 0.65);
+  color: rgba(255, 255, 255, 0.72);
+}
+
+.footer-credits {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.footer-sep {
+  opacity: 0.4;
+}
+
+.footer-tech-support {
+  color: rgba(255, 255, 255, 0.86);
+}
+
+.footer-github-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #ffffff !important;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition: background var(--transition), border-color var(--transition);
+}
+
+.footer-github-btn:hover {
+  background: rgba(255, 255, 255, 0.26);
+  border-color: #f3d37a;
+  color: #f8e29a !important;
 }
 
 .footer-bottom a {
-  color: rgba(255, 255, 255, 0.72);
+  color: rgba(255, 255, 255, 0.78);
 }
 .footer-bottom a:hover {
   color: #f8e29a;

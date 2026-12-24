@@ -1791,7 +1791,7 @@
           <h2 class="panel-title">「协会概况」文本与部门架构配置</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
             <button type="button" class="btn btn-outline btn-sm" id="jumpLeadershipBtn">管理历届协会领导 →</button>
-            <button type="button" class="btn btn-outline btn-sm" id="jumpIdentityBtn">管理协会标识与周年纪念 →</button>
+            <button type="button" class="btn btn-outline btn-sm" id="jumpIdentityBtn">管理协会标识（会徽/组合/其他） →</button>
           </div>
         </div>
         <div class="panel-body">
@@ -1803,7 +1803,7 @@
             <label class="form-label">2. 会史沿革（侧边栏第三项）</label>
             <div id="stHistoryEditor"></div>
           </div>
-          <div class="form-hint" style="margin-bottom:14px;">注：「协会领导（历届主席团部长团）」与「协会标识（会徽 / 会徽组合规范 / 周年纪念标识）」已升级为左侧独立管理页面，可点击右上角快捷按钮直接进入配置。</div>
+          <div class="form-hint" style="margin-bottom:14px;">注：「协会领导（历届主席团部长团）」与「协会标识（会徽 / 会徽组合规范 / 其他标识）」已设为左侧独立管理页面，可点击右上角快捷按钮直接进入配置。</div>
 
           <div class="form-group" style="margin-top:22px;padding-top:16px;border-top:1px dashed var(--border-color);">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -1828,7 +1828,7 @@
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">主页底部「加入我们」与联系方式配置（仅在主页最下方显示）</h2>
+          <h2 class="panel-title">主页底部「加入我们」配置（仅在主页最下方显示）</h2>
         </div>
         <div class="panel-body">
           <div class="form-row-2">
@@ -1853,7 +1853,7 @@
           </div>
 
           <div class="form-row-2">
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom:0;">
               <label class="form-label">微信公众号二维码</label>
               <div class="upload-preview-box">
                 <img src="${escapeHtml(s.qr_wechat_url || '/assets/qr-placeholder.svg')}" alt="微信二维码" class="upload-thumb" id="stQrWxPrev">
@@ -1866,7 +1866,7 @@
               </div>
             </div>
 
-            <div class="form-group">
+            <div class="form-group" style="margin-bottom:0;">
               <label class="form-label">足协招新交流群二维码</label>
               <div class="upload-preview-box">
                 <img src="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}" alt="招新群二维码" class="upload-thumb" id="stQrGrpPrev">
@@ -1879,7 +1879,14 @@
               </div>
             </div>
           </div>
+        </div>
+      </div>
 
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 class="panel-title">网站底部「联系我们」、官方平台与 GitHub 配置</h2>
+        </div>
+        <div class="panel-body">
           <div class="form-row-2">
             <div class="form-group">
               <label class="form-label" for="stAddress">活动与办公地点</label>
@@ -1893,24 +1900,29 @@
 
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label" for="stBilibiliUrl">哔哩哔哩（B站）官方账号链接（显示在网站底部「联系我们」旁）</label>
+              <label class="form-label" for="stBilibiliUrl">哔哩哔哩（B站）官方账号链接（显示在底部「联系我们」旁）</label>
               <input type="url" class="form-input" id="stBilibiliUrl" value="${escapeHtml(s.social_bilibili_url || '')}" placeholder="https://space.bilibili.com/...">
             </div>
             <div class="form-group">
-              <label class="form-label" for="stDouyinUrl">抖音官方账号链接（显示在网站底部「联系我们」旁）</label>
+              <label class="form-label" for="stDouyinUrl">抖音官方账号链接（显示在底部「联系我们」旁）</label>
               <input type="url" class="form-input" id="stDouyinUrl" value="${escapeHtml(s.social_douyin_url || '')}" placeholder="https://www.douyin.com/user/...">
             </div>
           </div>
 
           <div class="form-row-2">
             <div class="form-group">
+              <label class="form-label" for="stGithubUrl">网站 GitHub 仓库链接（显示在底部版权及技术支持右侧）</label>
+              <input type="url" class="form-input" id="stGithubUrl" value="${escapeHtml(s.social_github_url || '')}" placeholder="https://github.com/你的用户名/仓库名">
+            </div>
+            <div class="form-group">
               <label class="form-label" for="stExtra">补充联系信息（如 QQ 群号等）</label>
               <input type="text" class="form-input" id="stExtra" value="${escapeHtml(s.contact_extra || '')}">
             </div>
-            <div class="form-group">
-              <label class="form-label" for="stCopyright">页脚版权文字</label>
-              <input type="text" class="form-input" id="stCopyright" value="${escapeHtml(s.footer_copyright || '')}">
-            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="stCopyright">页脚版权文字</label>
+            <input type="text" class="form-input" id="stCopyright" value="${escapeHtml(s.footer_copyright || '')}">
           </div>
 
           <div style="text-align:right;margin-top:12px;">
@@ -2063,6 +2075,7 @@
         friendly_links_list: friendlyLinks,
         social_bilibili_url: document.getElementById('stBilibiliUrl').value.trim(),
         social_douyin_url: document.getElementById('stDouyinUrl').value.trim(),
+        social_github_url: document.getElementById('stGithubUrl').value.trim(),
         recruit_title: document.getElementById('stRecruitTitle').value.trim(),
         recruit_link_url: document.getElementById('stRecruitUrl').value.trim(),
         recruit_link_label: document.getElementById('stRecruitLabel').value.trim(),
@@ -2102,19 +2115,42 @@
         }))
       : [];
 
+    function copyRolesFromTerm(sourceIdx) {
+      const src = terms[sourceIdx];
+      if (!src || !Array.isArray(src.members)) return [];
+      return src.members.map((m) => ({ role: m.role || '', name: '' }));
+    }
+
     function renderTermsUI() {
+      const templateOptionsHtml = terms
+        .map((t, idx) => `<option value="${idx}">${escapeHtml(t.term || `第${idx + 1}条`)}（${t.members.length} 个职位）</option>`)
+        .join('');
+
       adminContent.innerHTML = `
         <div class="panel-card">
           <div class="panel-header">
             <div>
               <h2 class="panel-title">历届主席团部长团管理（共 ${terms.length} 届）</h2>
-              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">排在第 1 位的届次将显示为「协会领导」页面主标题与当前名单；排在其后的届次自动显示为下方可点击展开的历届折叠栏。</div>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">排在第 1 位的届次为页面主标题展示；其余自动归为下方可展开折叠栏。单个职位可填多人（每行一人或用顿号、分隔）。</div>
             </div>
-            <div style="display:flex;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline" id="addTermBtn">+ 添加一届主席团部长团</button>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+              <button type="button" class="btn btn-outline" id="addTermBtn">+ 添加空白届次</button>
               <button type="button" class="btn btn-primary" id="saveLeadershipTopBtn">保存全部届次</button>
             </div>
           </div>
+
+          ${
+            terms.length
+              ? `<div style="padding:12px 20px;background:#f2f7fc;border-bottom:1px solid var(--border-color);display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
+                  <span style="font-size:13.5px;font-weight:700;color:var(--xjtu-blue);">使用模板快速添加新一届：</span>
+                  <select class="form-select" id="newTermTemplateSelect" style="width:220px;">
+                    ${templateOptionsHtml}
+                  </select>
+                  <button type="button" class="btn btn-green btn-sm" id="addTermFromTemplateBtn">使用模板新建一届（复制全部职位）</button>
+                </div>`
+              : ''
+          }
+
           <div class="panel-body">
             ${
               terms.length
@@ -2127,7 +2163,18 @@
                         <span class="badge ${tIdx === 0 ? 'badge-blue' : 'badge-gray'}">${tIdx === 0 ? '现任（页面主标题展示）' : `过往第 ${tIdx} 个展开栏`}</span>
                         <strong style="font-size:15.5px;color:var(--xjtu-blue);">${escapeHtml(t.term || '未命名届次')}${String(t.term || '').includes('主席团') ? '' : '主席团部长团'}</strong>
                       </div>
-                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+                        ${
+                          terms.length > 1
+                            ? `<select class="form-select" data-apply-tpl-select="${tIdx}" style="width:170px;padding:5px 8px;font-size:12.5px;">
+                                <option value="">选择模板届次...</option>
+                                ${terms
+                                  .map((ot, oi) => (oi === tIdx ? '' : `<option value="${oi}">${escapeHtml(ot.term || `第${oi + 1}条`)}</option>`))
+                                  .join('')}
+                              </select>
+                              <button type="button" class="btn btn-outline btn-sm" data-apply-tpl-btn="${tIdx}">使用模板</button>`
+                            : ''
+                        }
                         <button type="button" class="btn btn-outline btn-sm" data-term-up="${tIdx}" ${tIdx === 0 ? 'disabled' : ''}>↑ 上移</button>
                         <button type="button" class="btn btn-outline btn-sm" data-term-down="${tIdx}" ${tIdx === terms.length - 1 ? 'disabled' : ''}>↓ 下移</button>
                         <button type="button" class="btn btn-danger-outline btn-sm" data-term-del="${tIdx}">删除该届</button>
@@ -2149,9 +2196,9 @@
                       </div>
                     </div>
 
-                    <div style="display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px;">
-                      <span style="font-size:13.5px;font-weight:700;color:var(--text-primary);">成员列表（前台显示顺序：职位在前[交大蓝] · 姓名在后[深黑]）</span>
-                      <button type="button" class="btn btn-outline btn-sm" data-add-member="${tIdx}">+ 添加成员</button>
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px;gap:8px;flex-wrap:wrap;">
+                      <span style="font-size:13.5px;font-weight:700;color:var(--text-primary);">成员列表（单职位支持填多人：每行填一个名字或用顿号、隔开）</span>
+                      <button type="button" class="btn btn-outline btn-sm" data-add-member="${tIdx}">+ 添加职位/成员</button>
                     </div>
 
                     <div>
@@ -2160,10 +2207,10 @@
                           ? t.members
                               .map(
                                 (m, mIdx) => `
-                            <div class="member-edit-row">
-                              <input type="text" class="form-input" data-mfield="role" data-tidx="${tIdx}" data-midx="${mIdx}" value="${escapeHtml(m.role)}" placeholder="职位（如 会长 / 竞赛部部长）">
-                              <input type="text" class="form-input" data-mfield="name" data-tidx="${tIdx}" data-midx="${mIdx}" value="${escapeHtml(m.name)}" placeholder="姓名（如 张同学）">
-                              <div style="display:flex;gap:4px;">
+                            <div class="member-edit-row" style="align-items:start;">
+                              <input type="text" class="form-input" data-mfield="role" data-tidx="${tIdx}" data-midx="${mIdx}" value="${escapeHtml(m.role)}" placeholder="职位（如 会长 / 副会长 / 竞赛部部长）">
+                              <textarea class="form-textarea" rows="2" style="min-height:42px;padding:7px 10px;" data-mfield="name" data-tidx="${tIdx}" data-midx="${mIdx}" placeholder="姓名（多人请换行或用顿号、分隔，如：&#10;张同学&#10;李同学）">${escapeHtml(m.name)}</textarea>
+                              <div style="display:flex;gap:4px;padding-top:3px;">
                                 <button type="button" class="btn btn-outline btn-sm" data-m-up="${tIdx}:${mIdx}" ${mIdx === 0 ? 'disabled' : ''} style="padding:4px 8px;">↑</button>
                                 <button type="button" class="btn btn-outline btn-sm" data-m-down="${tIdx}:${mIdx}" ${mIdx === t.members.length - 1 ? 'disabled' : ''} style="padding:4px 8px;">↓</button>
                                 <button type="button" class="btn btn-danger-outline btn-sm" data-m-del="${tIdx}:${mIdx}" style="padding:4px 8px;">删除</button>
@@ -2172,14 +2219,14 @@
                           `
                               )
                               .join('')
-                          : '<div style="font-size:13px;color:var(--text-muted);padding:8px 0;">暂无成员，点击右侧「+ 添加成员」录入职位与姓名。</div>'
+                          : '<div style="font-size:13px;color:var(--text-muted);padding:8px 0;">暂无成员，点击右侧「+ 添加职位/成员」或使用上方「使用模板」复制往届职位。</div>'
                       }
                     </div>
                   </div>
                 `
                     )
                     .join('')
-                : '<div class="empty-state"><div class="empty-state-title">暂未添加任何届次</div><p style="margin:0;font-size:13px;">点击右上角「+ 添加一届主席团部长团」开始录入</p></div>'
+                : '<div class="empty-state"><div class="empty-state-title">暂未添加任何届次</div><p style="margin:0;font-size:13px;">点击右上角「+ 添加空白届次」开始录入</p></div>'
             }
 
             <div style="text-align:right;margin-top:12px;">
@@ -2190,13 +2237,50 @@
       `;
 
       document.getElementById('addTermBtn').addEventListener('click', () => {
-        terms.push({
-          term: `第${Math.max(1, 26 - terms.length)}届`,
+        terms.unshift({
+          term: '新一届',
           year_range: '',
           note: '',
           members: [{ role: '会长', name: '' }],
         });
         renderTermsUI();
+        showToast('已添加空白新届次到最上方，请填写届次与成员', 'info');
+      });
+
+      const addFromTplBtn = document.getElementById('addTermFromTemplateBtn');
+      if (addFromTplBtn) {
+        addFromTplBtn.addEventListener('click', () => {
+          const sel = document.getElementById('newTermTemplateSelect');
+          const srcIdx = Number(sel.value);
+          if (Number.isNaN(srcIdx) || !terms[srcIdx]) return;
+          const copied = copyRolesFromTerm(srcIdx);
+          terms.unshift({
+            term: '新一届',
+            year_range: '',
+            note: '',
+            members: copied.length ? copied : [{ role: '会长', name: '' }],
+          });
+          renderTermsUI();
+          showToast(`已复制「${terms[srcIdx + 1].term}」的全部 ${copied.length} 个职位到新一届`, 'success');
+        });
+      }
+
+      adminContent.querySelectorAll('[data-apply-tpl-btn]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const targetIdx = Number(b.getAttribute('data-apply-tpl-btn'));
+          const sel = adminContent.querySelector(`[data-apply-tpl-select="${targetIdx}"]`);
+          if (!sel || sel.value === '') {
+            return showToast('请先在左侧下拉框选择要复制的模板届次', 'warning');
+          }
+          const srcIdx = Number(sel.value);
+          if (!terms[srcIdx]) return;
+          if (!window.confirm(`确定将「${terms[srcIdx].term}」的全部职位复制到「${terms[targetIdx].term || '当前届次'}」吗？（当前届次原有成员列表将被模板职位替换，姓名置空）`)) {
+            return;
+          }
+          terms[targetIdx].members = copyRolesFromTerm(srcIdx);
+          renderTermsUI();
+          showToast(`已将「${terms[srcIdx].term}」的全部职位复制到当前届次`, 'success');
+        });
       });
 
       adminContent.querySelectorAll('[data-term-field]').forEach((inp) => {
@@ -2293,7 +2377,7 @@
     renderTermsUI();
   }
 
-  /* ==================== 5.3 协会标识（会徽 / 组合规范 / 周年纪念）独立管理 ==================== */
+  /* ==================== 5.3 协会标识（会徽 / 组合规范 / 其他标识）独立管理 ==================== */
   async function renderIdentityPanel() {
     const data = await apiFetch('/api/admin/system/identity');
     const raw = data.config || {};
@@ -2304,6 +2388,7 @@
       combo_files: Array.isArray(raw.combo_files) ? raw.combo_files.map((f) => ({ ...f })) : [],
       anniversaries: Array.isArray(raw.anniversaries)
         ? raw.anniversaries.map((a) => ({
+            sub_category: a.sub_category || '周年标识',
             label: a.label || '',
             title: a.title || '',
             desc: a.desc || '',
@@ -2312,7 +2397,16 @@
         : [],
     };
 
+    const OTHER_SUBCATS = ['周年标识', '赛事标识', '赛季标识', '标语'];
     let activeSub = 'emblem';
+    let otherCatFilter = '全部';
+
+    function getOtherSubCatBadge(cat) {
+      if (cat === '赛事标识') return 'badge-cat-zhanbao';
+      if (cat === '赛季标识') return 'badge-cat-renwu';
+      if (cat === '标语') return 'badge-cat-jiaoliu';
+      return 'badge-cat-yaowen';
+    }
 
     function renderFileListHtml(list, scopeKey) {
       if (!list.length) {
@@ -2431,50 +2525,67 @@
             ${renderFileListHtml(cfg.combo_files, 'combo')}
           </div>
         `;
-      } else if (activeSub === 'anniversary') {
+      } else if (activeSub === 'other') {
+        const indexedList = cfg.anniversaries
+          .map((ann, aIdx) => ({ ann, aIdx }))
+          .filter(({ ann }) => otherCatFilter === '全部' || (ann.sub_category || '周年标识') === otherCatFilter);
+
         bodyHtml = `
           <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
-            <span style="font-size:13.5px;color:var(--text-secondary);">可自由添加多个「X周年纪念标识」（几周年自由标注），每个周年下均可批量上传多份图片或文件。</span>
-            <button type="button" class="btn btn-green btn-sm" id="addAnniversaryBtn">+ 新增周年纪念标识</button>
+            <div class="toolbar-inline">
+              <span style="font-size:13.5px;color:var(--text-secondary);">按子分类筛选：</span>
+              <select class="form-select" id="idOtherCatFilter" style="width:150px;">
+                <option value="全部" ${otherCatFilter === '全部' ? 'selected' : ''}>全部子分类</option>
+                ${OTHER_SUBCATS.map((c) => `<option value="${c}" ${otherCatFilter === c ? 'selected' : ''}>${c}</option>`).join('')}
+              </select>
+            </div>
+            <button type="button" class="btn btn-green btn-sm" id="addAnniversaryBtn">+ 新增其他标识项目</button>
           </div>
 
           ${
-            cfg.anniversaries.length
-              ? cfg.anniversaries
+            indexedList.length
+              ? indexedList
                   .map(
-                    (ann, aIdx) => `
+                    ({ ann, aIdx }) => `
                 <div class="term-edit-card">
                   <div class="term-edit-header">
                     <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-                      <span class="badge badge-blue">${escapeHtml(ann.label || '未标注周年')}</span>
-                      <strong>${escapeHtml(ann.title || '周年纪念标识')}</strong>
+                      <span class="badge ${getOtherSubCatBadge(ann.sub_category || '周年标识')}">${escapeHtml(ann.sub_category || '周年标识')}</span>
+                      <strong>${escapeHtml(ann.title || ann.label || '未命名标识项目')}</strong>
+                      ${ann.label ? `<span class="badge badge-gray">${escapeHtml(ann.label)}</span>` : ''}
                     </div>
                     <div style="display:flex;gap:6px;">
                       <button type="button" class="btn btn-outline btn-sm" data-ann-up="${aIdx}" ${aIdx === 0 ? 'disabled' : ''}>↑ 上移</button>
                       <button type="button" class="btn btn-outline btn-sm" data-ann-down="${aIdx}" ${aIdx === cfg.anniversaries.length - 1 ? 'disabled' : ''}>↓ 下移</button>
-                      <button type="button" class="btn btn-danger-outline btn-sm" data-ann-del="${aIdx}">删除该周年</button>
+                      <button type="button" class="btn btn-danger-outline btn-sm" data-ann-del="${aIdx}">删除该项</button>
                     </div>
                   </div>
 
-                  <div class="form-row-2">
+                  <div class="form-row-3">
                     <div class="form-group">
-                      <label class="form-label">几周年标注（自定义，如：30周年 / 25周年）*</label>
-                      <input type="text" class="form-input" data-ann-field="label" data-aidx="${aIdx}" value="${escapeHtml(ann.label)}" placeholder="例如：30周年">
+                      <label class="form-label">子分类（前台不同颜色区分）*</label>
+                      <select class="form-select" data-ann-field="sub_category" data-aidx="${aIdx}">
+                        ${OTHER_SUBCATS.map((c) => `<option value="${c}" ${(ann.sub_category || '周年标识') === c ? 'selected' : ''}>${c}</option>`).join('')}
+                      </select>
                     </div>
                     <div class="form-group">
-                      <label class="form-label">纪念标识标题</label>
-                      <input type="text" class="form-input" data-ann-field="title" data-aidx="${aIdx}" value="${escapeHtml(ann.title)}" placeholder="例如：西安交大足协成立30周年纪念标识">
+                      <label class="form-label">标题 *</label>
+                      <input type="text" class="form-input" data-ann-field="title" data-aidx="${aIdx}" value="${escapeHtml(ann.title)}" placeholder="如：30周年纪念标识 / 2026交大杯赛事标识">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">补充短标注（可选，如 30周年）</label>
+                      <input type="text" class="form-input" data-ann-field="label" data-aidx="${aIdx}" value="${escapeHtml(ann.label)}" placeholder="可留空，如：30周年 / 2026赛季">
                     </div>
                   </div>
 
                   <div class="form-group">
                     <label class="form-label">设计理念与说明</label>
-                    <textarea class="form-textarea" data-ann-field="desc" data-aidx="${aIdx}" style="min-height:66px;" placeholder="填写该周年纪念标识的设计释义">${escapeHtml(ann.desc)}</textarea>
+                    <textarea class="form-textarea" data-ann-field="desc" data-aidx="${aIdx}" style="min-height:66px;" placeholder="填写该标识或标语的设计释义与使用场景">${escapeHtml(ann.desc)}</textarea>
                   </div>
 
                   <div class="form-group" style="margin-bottom:0;">
                     <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
-                      <label class="form-label" style="margin:0;">该周年标识文件（共 ${ann.files.length} 份）</label>
+                      <label class="form-label" style="margin:0;">该项目标识文件（共 ${ann.files.length} 份）</label>
                       <div style="display:flex;gap:8px;flex-wrap:wrap;">
                         <input type="file" data-ann-img-input="${aIdx}" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden">
                         <input type="file" data-ann-doc-input="${aIdx}" multiple class="hidden">
@@ -2488,7 +2599,7 @@
               `
                   )
                   .join('')
-              : '<div class="empty-state"><div class="empty-state-title">暂无周年纪念标识</div><p style="margin:0;font-size:13px;">点击右上角「+ 新增周年纪念标识」即可添加多个周年</p></div>'
+              : '<div class="empty-state"><div class="empty-state-title">当前筛选下暂无其他标识项目</div><p style="margin:0;font-size:13px;">点击右上角「+ 新增其他标识项目」即可添加周年标识、赛事标识、赛季标识或标语</p></div>'
           }
         `;
       }
@@ -2498,7 +2609,7 @@
           <div class="panel-header">
             <div>
               <h2 class="panel-title">协会标识独立管理（对应前台「协会概况 → 协会标识」三子页）</h2>
-              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">分别管理「会徽」「会徽组合规范」「周年纪念标识」三个子页面的说明文本与多份文件。</div>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">分别管理「会徽」「会徽组合规范」「其他标识（周年/赛事/赛季/标语，前台默认折叠点击展开）」的说明与文件。</div>
             </div>
             <button type="button" class="btn btn-primary" id="saveIdentityTopBtn">保存全部标识配置</button>
           </div>
@@ -2506,7 +2617,7 @@
             <div class="admin-subtabs">
               <button type="button" class="admin-subtab ${activeSub === 'emblem' ? 'active' : ''}" data-id-sub="emblem">① 会徽（${cfg.emblem_files.length}）</button>
               <button type="button" class="admin-subtab ${activeSub === 'combo' ? 'active' : ''}" data-id-sub="combo">② 会徽组合规范（${cfg.combo_files.length}）</button>
-              <button type="button" class="admin-subtab ${activeSub === 'anniversary' ? 'active' : ''}" data-id-sub="anniversary">③ 周年纪念标识（${cfg.anniversaries.length} 组）</button>
+              <button type="button" class="admin-subtab ${activeSub === 'other' ? 'active' : ''}" data-id-sub="other">③ 其他标识（${cfg.anniversaries.length} 项）</button>
             </div>
 
             ${bodyHtml}
@@ -2524,6 +2635,14 @@
           renderIdentityUI();
         });
       });
+
+      const otherFilterSel = document.getElementById('idOtherCatFilter');
+      if (otherFilterSel) {
+        otherFilterSel.addEventListener('change', () => {
+          otherCatFilter = otherFilterSel.value;
+          renderIdentityUI();
+        });
+      }
 
       const embDesc = document.getElementById('idEmblemDesc');
       if (embDesc) embDesc.addEventListener('input', () => { cfg.emblem_desc = embDesc.value; });
@@ -2545,9 +2664,11 @@
       const addAnnBtn = document.getElementById('addAnniversaryBtn');
       if (addAnnBtn) {
         addAnnBtn.addEventListener('click', () => {
+          const defaultCat = otherCatFilter !== '全部' ? otherCatFilter : '周年标识';
           cfg.anniversaries.unshift({
-            label: '30周年',
-            title: '西安交通大学学生足球协会成立30周年纪念标识',
+            sub_category: defaultCat,
+            label: '',
+            title: '',
             desc: '',
             files: [],
           });
@@ -2556,9 +2677,11 @@
       }
 
       adminContent.querySelectorAll('[data-ann-field]').forEach((el) => {
-        el.addEventListener('input', () => {
+        const ev = el.tagName === 'SELECT' ? 'change' : 'input';
+        el.addEventListener(ev, () => {
           const i = Number(el.getAttribute('data-aidx'));
           cfg.anniversaries[i][el.getAttribute('data-ann-field')] = el.value;
+          if (el.tagName === 'SELECT') renderIdentityUI();
         });
       });
       adminContent.querySelectorAll('[data-ann-up]').forEach((b) => {
@@ -2580,7 +2703,7 @@
       adminContent.querySelectorAll('[data-ann-del]').forEach((b) => {
         b.addEventListener('click', () => {
           const i = Number(b.getAttribute('data-ann-del'));
-          if (!window.confirm(`确定要删除「${cfg.anniversaries[i].label || '该周年纪念'}」吗？`)) return;
+          if (!window.confirm(`确定要删除「${cfg.anniversaries[i].title || cfg.anniversaries[i].label || '该项目'}」吗？`)) return;
           cfg.anniversaries.splice(i, 1);
           renderIdentityUI();
         });
@@ -2647,9 +2770,9 @@
       { key: 'notices', group: '内容维护', desc: '发布与管理协会通知公告' },
       { key: 'archives', group: '内容维护', desc: '历届赛事成绩、图文与精选照片记录' },
       { key: 'resources', group: '内容维护', desc: '章程、规程、表格及网盘资料管理' },
-      { key: 'settings', group: '协会与系统', desc: '会徽、名称图、协会简介、友情链接、B站抖音与加入我们' },
-      { key: 'leadership', group: '协会与系统', desc: '历届主席团部长团独立管理（职位与姓名）' },
-      { key: 'identity', group: '协会与系统', desc: '会徽、会徽组合规范与多组周年纪念标识多文件管理' },
+      { key: 'settings', group: '协会与系统', desc: '会徽、名称图、协会简介、友情链接、加入我们与联系我们/GitHub' },
+      { key: 'leadership', group: '协会与系统', desc: '历届主席团部长团独立管理（支持多人与使用模板）' },
+      { key: 'identity', group: '协会与系统', desc: '会徽、会徽组合规范与其他标识（周年/赛事/赛季/标语）多文件管理' },
       { key: 'menu_labels', group: '协会与系统', desc: '当前正在查看的后台页面名称设置页' },
       { key: 'users', group: '协会与系统', desc: '管理干事账号、权限与换届停用' },
       { key: 'backup', group: '协会与系统', desc: '整站数据与上传附件一键备份恢复' },
