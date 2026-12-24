@@ -82,17 +82,27 @@ async function bootstrap() {
     })
   );
 
-  // 静态托管前端文件
+  // 静态托管前端文件（对 html/css/js 禁止 Cloudflare CDN 缓存旧版本，防止代码更新后出现新旧文件错配）
   const publicDir = path.join(config.ROOT_DIR, 'public');
   app.use(
     express.static(publicDir, {
-      maxAge: '1h',
       index: 'index.html',
+      setHeaders: (res, filePath) => {
+        if (/\.(html|js|css)$/i.test(filePath)) {
+          res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+          res.setHeader('CDN-Cache-Control', 'no-store');
+          res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
+        } else {
+          res.setHeader('Cache-Control', 'public, max-age=604800');
+        }
+      },
     })
   );
 
   // 便捷入口：/admin 直接打开管理后台页面
   app.get(['/admin', '/admin/'], (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
     res.sendFile(path.join(publicDir, 'admin.html'));
   });
 
@@ -103,6 +113,8 @@ async function bootstrap() {
 
   // 其余前端路径回退到官网首页
   app.get('*', (_req, res) => {
+    res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
+    res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
     res.sendFile(path.join(publicDir, 'index.html'));
   });
 

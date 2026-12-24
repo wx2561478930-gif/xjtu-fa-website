@@ -116,11 +116,35 @@ function ensureDefaultSettings() {
         { persist: false }
       );
     }
-    // 仅当旧数据库仍保留初始默认含“赛事报名”的文案时，平滑更新为新版纯「加入我们」默认文案
-    for (const item of legacyUpgrades) {
+    // 仅执行一次：若老数据库仍存有系统初代默认含“赛事报名”的示范文案，自动清理为纯「加入我们」默认文案（不覆盖用户后续自定义修改）
+    const cleanedFlag = db.get("SELECT value FROM site_settings WHERE key = 'joinus_cleaned_v2'");
+    if (!cleanedFlag || cleanedFlag.value !== '1') {
+      for (const item of legacyUpgrades) {
+        db.run(
+          `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = ? AND TRIM(value) = ?`,
+          [item.newValue, now, item.key, item.oldValue],
+          { persist: false }
+        );
+      }
       db.run(
-        `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?`,
-        [item.newValue, now, item.key, item.oldValue],
+        `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'recruit_title' AND value LIKE '%赛事报名%'`,
+        [DEFAULT_SETTINGS.recruit_title, now],
+        { persist: false }
+      );
+      db.run(
+        `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'recruit_desc' AND value LIKE '%赛事报名表可在「资料下载」栏目获取%'`,
+        [DEFAULT_SETTINGS.recruit_desc, now],
+        { persist: false }
+      );
+      db.run(
+        `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'qr_group_label' AND value LIKE '%赛事通知交流群%'`,
+        [DEFAULT_SETTINGS.qr_group_label, now],
+        { persist: false }
+      );
+      db.run(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ('joinus_cleaned_v2', '1', ?)
+         ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+        [now],
         { persist: false }
       );
     }
