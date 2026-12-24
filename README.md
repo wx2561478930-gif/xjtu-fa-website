@@ -54,3 +54,11 @@
 完整的 GitHub 推送、Altare 控制台建站、换届交接、备份搬家以及绑定独立域名 + Cloudflare HTTPS 指南，请查看：
 
 👉 **[DEPLOY_ALTARE.md](./DEPLOY_ALTARE.md)**
+
+---
+
+## 更新日志
+
+每次功能迭代、界面调整与 Bug 修复均完整记录于版本更新日志中，方便在 GitHub 查阅与社团换届交接：
+
+👉 **[查看完整更新日志（CHANGELOG.md）](./CHANGELOG.md)**

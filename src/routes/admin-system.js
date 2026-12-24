@@ -1,7 +1,11 @@
 const express = require('express');
 const fs = require('fs');
 const db = require('../db/database');
-const { DEFAULT_ADMIN_NAV_LABELS } = require('../db/seed');
+const {
+  DEFAULT_ADMIN_NAV_LABELS,
+  DEFAULT_LEADERSHIP_TERMS,
+  DEFAULT_IDENTITY_CONFIG,
+} = require('../db/seed');
 const { requireAuth, requireSuperAdmin } = require('../middleware/auth');
 const { uploadBackup } = require('../middleware/upload');
 const { hashPassword } = require('../utils/password');
@@ -24,6 +28,8 @@ const URL_SETTING_KEYS = new Set([
   'recruit_link_url',
   'qr_wechat_url',
   'qr_group_url',
+  'social_bilibili_url',
+  'social_douyin_url',
 ]);
 const PLAIN_SETTING_KEYS = new Set([
   'site_name',
@@ -262,6 +268,136 @@ router.delete('/users/:id', (req, res) => {
   db.run('DELETE FROM users WHERE id = ?', [id]);
   db.recordAudit(req.user, 'DELETE_USER', `删除账号 ${existing.username}`);
   return res.json({ ok: true, message: '账号已删除' });
+});
+
+// ================= 协会领导（历届主席团部长团）独立管理 =================
+router.get('/leadership', (_req, res) => {
+  const row = db.get("SELECT value FROM site_settings WHERE key = 'leadership_terms'");
+  let terms = DEFAULT_LEADERSHIP_TERMS;
+  if (row && row.value) {
+    try {
+      const parsed = JSON.parse(row.value);
+      if (Array.isArray(parsed)) terms = parsed;
+    } catch (_) {
+      terms = DEFAULT_LEADERSHIP_TERMS;
+    }
+  }
+  res.json({ terms });
+});
+
+router.put('/leadership', (req, res) => {
+  const incoming = req.body && Array.isArray(req.body.terms) ? req.body.terms : [];
+  const cleaned = incoming
+    .slice(0, 80)
+    .filter((t) => t && typeof t === 'object' && String(t.term || '').trim())
+    .map((t) => {
+      const members = Array.isArray(t.members)
+        ? t.members
+            .slice(0, 80)
+            .filter((m) => m && typeof m === 'object' && (String(m.role || '').trim() || String(m.name || '').trim()))
+            .map((m) => ({
+              role: String(m.role || '').trim().slice(0, 40),
+              name: String(m.name || '').trim().slice(0, 60),
+            }))
+        : [];
+      return {
+        term: String(t.term || '').trim().slice(0, 40),
+        year_range: String(t.year_range || '').trim().slice(0, 40),
+        note: String(t.note || '').trim().slice(0, 300),
+        members,
+      };
+    });
+
+  const now = db.nowIso();
+  db.run(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES ('leadership_terms', ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [JSON.stringify(cleaned), now]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_LEADERSHIP', `更新历届主席团部长团名单（共 ${cleaned.length} 届）`);
+  return res.json({ ok: true, terms: cleaned, message: '历届主席团部长团名单已保存并即时生效' });
+});
+
+// ================= 协会标识（会徽 / 会徽组合规范 / 周年纪念标识）独立管理 =================
+function sanitizeIdentityFiles(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 40)
+    .filter((f) => f && typeof f === 'object')
+    .map((f) => {
+      const imageUrl = sanitizeUrl(String(f.image_url || '').trim());
+      const fileUrl = sanitizeUrl(String(f.file_url || '').trim());
+      return {
+        title: String(f.title || f.file_name || '标识文件').trim().slice(0, 100),
+        desc: String(f.desc || '').trim().slice(0, 300),
+        image_url: imageUrl,
+        file_url: fileUrl,
+        file_name: String(f.file_name || '').trim().slice(0, 140),
+        file_ext: String(f.file_ext || '').trim().toUpperCase().slice(0, 12),
+        file_size: Math.max(0, Number(f.file_size || 0)),
+      };
+    })
+    .filter((f) => Boolean(f.image_url || f.file_url));
+}
+
+router.get('/identity', (_req, res) => {
+  const row = db.get("SELECT value FROM site_settings WHERE key = 'identity_config'");
+  let cfg = DEFAULT_IDENTITY_CONFIG;
+  if (row && row.value) {
+    try {
+      const parsed = JSON.parse(row.value);
+      if (parsed && typeof parsed === 'object') {
+        cfg = {
+          emblem_desc: typeof parsed.emblem_desc === 'string' ? parsed.emblem_desc : '',
+          emblem_files: Array.isArray(parsed.emblem_files) ? parsed.emblem_files : [],
+          combo_desc: typeof parsed.combo_desc === 'string' ? parsed.combo_desc : '',
+          combo_files: Array.isArray(parsed.combo_files) ? parsed.combo_files : [],
+          anniversaries: Array.isArray(parsed.anniversaries) ? parsed.anniversaries : [],
+        };
+      }
+    } catch (_) {
+      cfg = DEFAULT_IDENTITY_CONFIG;
+    }
+  }
+  res.json({ config: cfg });
+});
+
+router.put('/identity', (req, res) => {
+  const body = (req.body && req.body.config && typeof req.body.config === 'object') ? req.body.config : {};
+  const anniversaries = Array.isArray(body.anniversaries)
+    ? body.anniversaries
+        .slice(0, 30)
+        .filter((a) => a && typeof a === 'object' && (String(a.label || '').trim() || String(a.title || '').trim()))
+        .map((a) => ({
+          label: String(a.label || '周年纪念').trim().slice(0, 40),
+          title: String(a.title || '').trim().slice(0, 120),
+          desc: String(a.desc || '').trim().slice(0, 500),
+          files: sanitizeIdentityFiles(a.files),
+        }))
+    : [];
+
+  const cleaned = {
+    emblem_desc: String(body.emblem_desc || '').trim().slice(0, 2000),
+    emblem_files: sanitizeIdentityFiles(body.emblem_files),
+    combo_desc: String(body.combo_desc || '').trim().slice(0, 2000),
+    combo_files: sanitizeIdentityFiles(body.combo_files),
+    anniversaries,
+  };
+
+  const now = db.nowIso();
+  db.run(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES ('identity_config', ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [JSON.stringify(cleaned), now]
+  );
+
+  db.recordAudit(
+    req.user,
+    'UPDATE_IDENTITY',
+    `更新协会标识（会徽 ${cleaned.emblem_files.length} 份、组合规范 ${cleaned.combo_files.length} 份、周年纪念 ${cleaned.anniversaries.length} 组）`
+  );
+  return res.json({ ok: true, config: cleaned, message: '协会标识与周年纪念配置已保存并即时生效' });
 });
 
 // ================= 后台一级页面名称配置 =================

@@ -24,6 +24,8 @@ function getSiteSettingsObject() {
   }
   map.about_departments_list = safeJsonParse(map.about_departments || '[]', []);
   map.friendly_links_list = safeJsonParse(map.friendly_links || '[]', []);
+  map.leadership_terms_list = safeJsonParse(map.leadership_terms || '[]', []);
+  map.identity_config_obj = safeJsonParse(map.identity_config || '{}', {});
   return map;
 }
 

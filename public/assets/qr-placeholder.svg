@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 240" width="240" height="240" role="img" aria-label="二维码占位图">
   <rect width="240" height="240" rx="16" fill="#F8FAFC" stroke="#CBD5E1" stroke-width="2" stroke-dasharray="6 6"/>
-  <g fill="#003B7E" opacity="0.25">
+  <g fill="#004E97" opacity="0.25">
     <rect x="44" y="42" width="44" height="44" rx="6"/>
     <rect x="54" y="52" width="24" height="24" rx="3" fill="#F8FAFC"/>
     <rect x="60" y="58" width="12" height="12" rx="2"/>

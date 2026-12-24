@@ -5,7 +5,7 @@
 /* 登录页 */
 .login-page {
   min-height: 100vh;
-  background: linear-gradient(135deg, #001c40 0%, #003b7e 58%, #0b5d44 100%);
+  background: linear-gradient(135deg, #004e97 0%, #004e97 65%, #0b5d44 100%);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -18,7 +18,7 @@
   background: #ffffff;
   border-radius: var(--radius-xl);
   padding: 34px 30px;
-  box-shadow: 0 24px 60px rgba(0, 18, 42, 0.35);
+  box-shadow: 0 24px 60px rgba(0, 78, 151, 0.35);
 }
 
 .login-brand {
@@ -150,7 +150,7 @@
 }
 
 .sidebar-item.active {
-  background: linear-gradient(90deg, #0d5bb5, #15803d);
+  background: linear-gradient(90deg, #0066c4, #15803d);
   color: #ffffff;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.2);
 }
@@ -414,7 +414,7 @@
 
 .wysiwyg-wrap:focus-within {
   border-color: var(--xjtu-blue);
-  box-shadow: 0 0 0 3px rgba(0, 59, 126, 0.12);
+  box-shadow: 0 0 0 3px rgba(0, 78, 151, 0.14);
 }
 
 .wysiwyg-toolbar {
@@ -559,7 +559,7 @@
 
 .carousel-sort-card.drag-over {
   border-color: var(--xjtu-blue);
-  box-shadow: 0 0 0 3px rgba(0, 59, 126, 0.18);
+  box-shadow: 0 0 0 3px rgba(0, 78, 151, 0.2);
   transform: translateY(-2px);
 }
 
@@ -581,7 +581,7 @@
   position: absolute;
   top: 8px;
   left: 8px;
-  background: rgba(0, 38, 84, 0.88);
+  background: rgba(0, 78, 151, 0.92);
   color: #f8e29a;
   font-size: 12px;
   font-weight: 800;
@@ -631,8 +631,8 @@
 
 /* 新闻分类色标（后台与前台视觉统一） */
 .badge-cat-yaowen {
-  background: #dbeafe;
-  color: #1d4ed8;
+  background: #e6f0fa;
+  color: #004e97;
 }
 .badge-cat-zhanbao {
   background: #dcfce7;
@@ -679,6 +679,102 @@
   margin-bottom: 8px;
   font-size: 12.5px;
   color: var(--text-muted);
+}
+
+/* 后台：协会领导（历届）与协会标识独立管理样式 */
+.term-edit-card {
+  border: 1px solid var(--border-strong);
+  border-top: 4px solid var(--xjtu-blue);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  padding: 18px;
+  margin-bottom: 18px;
+}
+
+.term-edit-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.member-edit-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.2fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  background: #f8fbff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  margin-bottom: 8px;
+}
+
+@media (max-width: 640px) {
+  .member-edit-row {
+    grid-template-columns: 1fr;
+  }
+}
+
+.admin-subtabs {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 18px;
+}
+
+.admin-subtab {
+  padding: 8px 16px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.admin-subtab.active {
+  background: var(--xjtu-blue);
+  border-color: var(--xjtu-blue);
+  color: #ffffff;
+}
+
+.identity-edit-file-row {
+  display: grid;
+  grid-template-columns: 76px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  margin-bottom: 10px;
+}
+
+.identity-edit-thumb {
+  width: 72px;
+  height: 60px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  object-fit: contain;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--xjtu-blue);
+}
+
+@media (max-width: 640px) {
+  .identity-edit-file-row {
+    grid-template-columns: 1fr;
+  }
 }
 
 .chip-list {

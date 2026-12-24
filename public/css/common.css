@@ -2,12 +2,12 @@
    西安交通大学学生足球协会官网 - 交大蓝学院风通用设计系统
    ========================================================= */
 :root {
-  /* 交大蓝主色系 */
-  --xjtu-blue: #003b7e;
-  --xjtu-blue-dark: #002654;
-  --xjtu-blue-light: #0d5bb5;
-  --xjtu-blue-soft: #e8f0fb;
-  --xjtu-blue-tint: #f2f6fc;
+  /* 标准交大蓝主色系 RGB(0, 78, 151) = #004E97 */
+  --xjtu-blue: #004e97;
+  --xjtu-blue-dark: #004e97;
+  --xjtu-blue-light: #005fb8;
+  --xjtu-blue-soft: #e6f0fa;
+  --xjtu-blue-tint: #f2f7fc;
 
   /* 绿茵与荣誉点缀色 */
   --pitch-green: #15803d;
@@ -40,9 +40,9 @@
   --radius-lg: 14px;
   --radius-xl: 20px;
   --shadow-xs: 0 1px 2px rgba(15, 23, 42, 0.05);
-  --shadow-sm: 0 2px 8px rgba(0, 59, 126, 0.06);
-  --shadow-md: 0 8px 24px rgba(0, 59, 126, 0.09);
-  --shadow-lg: 0 16px 40px rgba(0, 38, 84, 0.16);
+  --shadow-sm: 0 2px 8px rgba(0, 78, 151, 0.08);
+  --shadow-md: 0 8px 24px rgba(0, 78, 151, 0.11);
+  --shadow-lg: 0 16px 40px rgba(0, 78, 151, 0.18);
 
   /* 字体与布局 */
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
@@ -279,7 +279,7 @@ textarea {
 .form-textarea:focus {
   outline: none;
   border-color: var(--xjtu-blue);
-  box-shadow: 0 0 0 3px rgba(0, 59, 126, 0.12);
+  box-shadow: 0 0 0 3px rgba(0, 78, 151, 0.14);
 }
 
 .form-textarea {

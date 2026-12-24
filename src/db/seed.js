@@ -49,10 +49,56 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   archives: '赛事记录管理',
   resources: '资料下载管理',
   settings: '协会与站点设置',
+  leadership: '协会领导管理',
+  identity: '协会标识管理',
   menu_labels: '页面名称设置',
   users: '干事账号与换届',
   backup: '整站备份与恢复',
   logs: '操作留痕日志',
+};
+
+const DEFAULT_LEADERSHIP_TERMS = [
+  {
+    term: '第26届',
+    year_range: '2025-2026学年',
+    note: '（本条为示范数据，超级管理员可在后台「协会领导管理」中修改届次、职位与姓名，并添加历届名单）',
+    members: [
+      { role: '会长', name: '待更新' },
+      { role: '副会长', name: '待更新' },
+      { role: '竞赛部部长', name: '待更新' },
+      { role: '裁判委员会主任', name: '待更新' },
+      { role: '秘书处秘书长', name: '待更新' },
+      { role: '宣传部部长', name: '待更新' },
+    ],
+  },
+  {
+    term: '第25届',
+    year_range: '2024-2025学年',
+    note: '（往届示范数据，点击可展开查看，可在后台自由增删历届主席团部长团）',
+    members: [
+      { role: '会长', name: '往届示范成员' },
+      { role: '副会长', name: '往届示范成员' },
+      { role: '竞赛部部长', name: '往届示范成员' },
+      { role: '宣传部部长', name: '往届示范成员' },
+    ],
+  },
+];
+
+const DEFAULT_IDENTITY_CONFIG = {
+  emblem_desc:
+    '西安交通大学学生足球协会会徽融合标准交大蓝、荣誉金与绿茵足球意象。可在后台「协会标识管理 → 会徽」上传多版高清会徽图样与源文件供下载。',
+  emblem_files: [],
+  combo_desc:
+    '协会会徽与正式多字体中文名称在不同版面、横竖构图与深浅背景下的组合规范。可在后台「协会标识管理 → 会徽组合规范」上传规范图样与文件。',
+  combo_files: [],
+  anniversaries: [
+    {
+      label: '周年纪念示范（如30周年）',
+      title: '西安交通大学学生足球协会周年纪念标识',
+      desc: '可在后台「协会标识管理 → 周年纪念标识」自由修改为具体几周年，新增多个周年纪念并上传多份标识图样或文件。',
+      files: [],
+    },
+  ],
 };
 
 const DEFAULT_SETTINGS = {
@@ -81,6 +127,10 @@ const DEFAULT_SETTINGS = {
 <p>协会对外海报、秩序册、官方文件与宣传物料请统一使用本站展示的标准会徽与名称标识，如需修改标识释义或更换标准图样，请登录后台「协会与站点设置」操作。</p>`,
   friendly_links: JSON.stringify(DEFAULT_FRIENDLY_LINKS),
   admin_nav_labels: JSON.stringify(DEFAULT_ADMIN_NAV_LABELS),
+  leadership_terms: JSON.stringify(DEFAULT_LEADERSHIP_TERMS),
+  identity_config: JSON.stringify(DEFAULT_IDENTITY_CONFIG),
+  social_bilibili_url: '',
+  social_douyin_url: '',
   recruit_title: '加入我们',
   recruit_desc:
     '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的组织骨干，西安交通大学学生足球协会都期待与你并肩同行！欢迎扫描下方二维码关注官方动态并加入招新交流群。',
@@ -562,6 +612,8 @@ module.exports = {
   DEFAULT_SETTINGS,
   DEFAULT_DEPARTMENTS,
   DEFAULT_ADMIN_NAV_LABELS,
+  DEFAULT_LEADERSHIP_TERMS,
+  DEFAULT_IDENTITY_CONFIG,
   ensureDefaultSettings,
   seedInitialDataIfNeeded,
 };

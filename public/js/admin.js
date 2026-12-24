@@ -20,6 +20,8 @@
     archives: '赛事记录管理',
     resources: '资料下载管理',
     settings: '协会与站点设置',
+    leadership: '协会领导管理',
+    identity: '协会标识管理',
     menu_labels: '页面名称设置',
     users: '干事账号与换届',
     backup: '整站备份与恢复',
@@ -294,6 +296,8 @@
       else if (tab === 'resources') await renderResourcesPanel('', '全部');
       else if (tab === 'archives') await renderArchivesPanel('', '全部', '全部');
       else if (tab === 'settings') await renderSettingsPanel();
+      else if (tab === 'leadership') await renderLeadershipPanel();
+      else if (tab === 'identity') await renderIdentityPanel();
       else if (tab === 'menu_labels') await renderMenuLabelsPanel();
       else if (tab === 'users') await renderUsersPanel();
       else if (tab === 'backup') renderBackupPanel();
@@ -1784,7 +1788,11 @@
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">「协会概况」页面四栏内容配置</h2>
+          <h2 class="panel-title">「协会概况」文本与部门架构配置</h2>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="jumpLeadershipBtn">管理历届协会领导 →</button>
+            <button type="button" class="btn btn-outline btn-sm" id="jumpIdentityBtn">管理协会标识与周年纪念 →</button>
+          </div>
         </div>
         <div class="panel-body">
           <div class="form-group">
@@ -1792,17 +1800,10 @@
             <div id="stIntroEditor"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">2. 协会领导（侧边栏第二项）</label>
-            <div id="stLeadershipEditor"></div>
-          </div>
-          <div class="form-group">
-            <label class="form-label">3. 会史沿革（侧边栏第三项）</label>
+            <label class="form-label">2. 会史沿革（侧边栏第三项）</label>
             <div id="stHistoryEditor"></div>
           </div>
-          <div class="form-group">
-            <label class="form-label">4. 协会标识（侧边栏第四项，前台同时展示会徽与名称标准图）</label>
-            <div id="stIdentityEditor"></div>
-          </div>
+          <div class="form-hint" style="margin-bottom:14px;">注：「协会领导（历届主席团部长团）」与「协会标识（会徽 / 会徽组合规范 / 周年纪念标识）」已升级为左侧独立管理页面，可点击右上角快捷按钮直接进入配置。</div>
 
           <div class="form-group" style="margin-top:22px;padding-top:16px;border-top:1px dashed var(--border-color);">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
@@ -1892,6 +1893,17 @@
 
           <div class="form-row-2">
             <div class="form-group">
+              <label class="form-label" for="stBilibiliUrl">哔哩哔哩（B站）官方账号链接（显示在网站底部「联系我们」旁）</label>
+              <input type="url" class="form-input" id="stBilibiliUrl" value="${escapeHtml(s.social_bilibili_url || '')}" placeholder="https://space.bilibili.com/...">
+            </div>
+            <div class="form-group">
+              <label class="form-label" for="stDouyinUrl">抖音官方账号链接（显示在网站底部「联系我们」旁）</label>
+              <input type="url" class="form-input" id="stDouyinUrl" value="${escapeHtml(s.social_douyin_url || '')}" placeholder="https://www.douyin.com/user/...">
+            </div>
+          </div>
+
+          <div class="form-row-2">
+            <div class="form-group">
               <label class="form-label" for="stExtra">补充联系信息（如 QQ 群号等）</label>
               <input type="text" class="form-input" id="stExtra" value="${escapeHtml(s.contact_extra || '')}">
             </div>
@@ -1909,9 +1921,10 @@
     `;
 
     const introEditor = window.RichEditor.create(document.getElementById('stIntroEditor'), s.about_intro || '');
-    const leadershipEditor = window.RichEditor.create(document.getElementById('stLeadershipEditor'), s.about_leadership || '');
     const historyEditor = window.RichEditor.create(document.getElementById('stHistoryEditor'), s.about_history || '');
-    const identityEditor = window.RichEditor.create(document.getElementById('stIdentityEditor'), s.about_identity || '');
+
+    document.getElementById('jumpLeadershipBtn').addEventListener('click', () => switchTab('leadership'));
+    document.getElementById('jumpIdentityBtn').addEventListener('click', () => switchTab('identity'));
 
     function bindImgUploader(btnId, fileId, urlId, prevId, maxEdge, onSuccess) {
       const fileEl = document.getElementById(fileId);
@@ -2045,11 +2058,11 @@
         hero_title: document.getElementById('stHeroTitle').value.trim(),
         hero_desc: document.getElementById('stHeroDesc').value.trim(),
         about_intro: introEditor.getHtml(),
-        about_leadership: leadershipEditor.getHtml(),
         about_history: historyEditor.getHtml(),
-        about_identity: identityEditor.getHtml(),
         about_departments_list: depts,
         friendly_links_list: friendlyLinks,
+        social_bilibili_url: document.getElementById('stBilibiliUrl').value.trim(),
+        social_douyin_url: document.getElementById('stDouyinUrl').value.trim(),
         recruit_title: document.getElementById('stRecruitTitle').value.trim(),
         recruit_link_url: document.getElementById('stRecruitUrl').value.trim(),
         recruit_link_label: document.getElementById('stRecruitLabel').value.trim(),
@@ -2077,6 +2090,550 @@
     document.getElementById('saveSettingsBottomBtn').addEventListener('click', saveAllSettings);
   }
 
+  /* ==================== 5.2 协会领导（历届主席团部长团）独立管理 ==================== */
+  async function renderLeadershipPanel() {
+    const data = await apiFetch('/api/admin/system/leadership');
+    let terms = Array.isArray(data.terms)
+      ? data.terms.map((t) => ({
+          term: t.term || '',
+          year_range: t.year_range || '',
+          note: t.note || '',
+          members: Array.isArray(t.members) ? t.members.map((m) => ({ role: m.role || '', name: m.name || '' })) : [],
+        }))
+      : [];
+
+    function renderTermsUI() {
+      adminContent.innerHTML = `
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">历届主席团部长团管理（共 ${terms.length} 届）</h2>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">排在第 1 位的届次将显示为「协会领导」页面主标题与当前名单；排在其后的届次自动显示为下方可点击展开的历届折叠栏。</div>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline" id="addTermBtn">+ 添加一届主席团部长团</button>
+              <button type="button" class="btn btn-primary" id="saveLeadershipTopBtn">保存全部届次</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            ${
+              terms.length
+                ? terms
+                    .map(
+                      (t, tIdx) => `
+                  <div class="term-edit-card">
+                    <div class="term-edit-header">
+                      <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                        <span class="badge ${tIdx === 0 ? 'badge-blue' : 'badge-gray'}">${tIdx === 0 ? '现任（页面主标题展示）' : `过往第 ${tIdx} 个展开栏`}</span>
+                        <strong style="font-size:15.5px;color:var(--xjtu-blue);">${escapeHtml(t.term || '未命名届次')}${String(t.term || '').includes('主席团') ? '' : '主席团部长团'}</strong>
+                      </div>
+                      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                        <button type="button" class="btn btn-outline btn-sm" data-term-up="${tIdx}" ${tIdx === 0 ? 'disabled' : ''}>↑ 上移</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-term-down="${tIdx}" ${tIdx === terms.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+                        <button type="button" class="btn btn-danger-outline btn-sm" data-term-del="${tIdx}">删除该届</button>
+                      </div>
+                    </div>
+
+                    <div class="form-row-3">
+                      <div class="form-group">
+                        <label class="form-label">届次（例如：第26届）*</label>
+                        <input type="text" class="form-input" data-term-field="term" data-tidx="${tIdx}" value="${escapeHtml(t.term)}" placeholder="如：第26届">
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">任期学年（可选）</label>
+                        <input type="text" class="form-input" data-term-field="year_range" data-tidx="${tIdx}" value="${escapeHtml(t.year_range)}" placeholder="如：2025-2026学年">
+                      </div>
+                      <div class="form-group">
+                        <label class="form-label">届次说明（可选）</label>
+                        <input type="text" class="form-input" data-term-field="note" data-tidx="${tIdx}" value="${escapeHtml(t.note)}" placeholder="可留空">
+                      </div>
+                    </div>
+
+                    <div style="display:flex;align-items:center;justify-content:space-between;margin:6px 0 10px;">
+                      <span style="font-size:13.5px;font-weight:700;color:var(--text-primary);">成员列表（前台显示顺序：职位在前[交大蓝] · 姓名在后[深黑]）</span>
+                      <button type="button" class="btn btn-outline btn-sm" data-add-member="${tIdx}">+ 添加成员</button>
+                    </div>
+
+                    <div>
+                      ${
+                        t.members.length
+                          ? t.members
+                              .map(
+                                (m, mIdx) => `
+                            <div class="member-edit-row">
+                              <input type="text" class="form-input" data-mfield="role" data-tidx="${tIdx}" data-midx="${mIdx}" value="${escapeHtml(m.role)}" placeholder="职位（如 会长 / 竞赛部部长）">
+                              <input type="text" class="form-input" data-mfield="name" data-tidx="${tIdx}" data-midx="${mIdx}" value="${escapeHtml(m.name)}" placeholder="姓名（如 张同学）">
+                              <div style="display:flex;gap:4px;">
+                                <button type="button" class="btn btn-outline btn-sm" data-m-up="${tIdx}:${mIdx}" ${mIdx === 0 ? 'disabled' : ''} style="padding:4px 8px;">↑</button>
+                                <button type="button" class="btn btn-outline btn-sm" data-m-down="${tIdx}:${mIdx}" ${mIdx === t.members.length - 1 ? 'disabled' : ''} style="padding:4px 8px;">↓</button>
+                                <button type="button" class="btn btn-danger-outline btn-sm" data-m-del="${tIdx}:${mIdx}" style="padding:4px 8px;">删除</button>
+                              </div>
+                            </div>
+                          `
+                              )
+                              .join('')
+                          : '<div style="font-size:13px;color:var(--text-muted);padding:8px 0;">暂无成员，点击右侧「+ 添加成员」录入职位与姓名。</div>'
+                      }
+                    </div>
+                  </div>
+                `
+                    )
+                    .join('')
+                : '<div class="empty-state"><div class="empty-state-title">暂未添加任何届次</div><p style="margin:0;font-size:13px;">点击右上角「+ 添加一届主席团部长团」开始录入</p></div>'
+            }
+
+            <div style="text-align:right;margin-top:12px;">
+              <button type="button" class="btn btn-primary btn-lg" id="saveLeadershipBottomBtn">保存全部历届名单</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('addTermBtn').addEventListener('click', () => {
+        terms.push({
+          term: `第${Math.max(1, 26 - terms.length)}届`,
+          year_range: '',
+          note: '',
+          members: [{ role: '会长', name: '' }],
+        });
+        renderTermsUI();
+      });
+
+      adminContent.querySelectorAll('[data-term-field]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const i = Number(inp.getAttribute('data-tidx'));
+          terms[i][inp.getAttribute('data-term-field')] = inp.value;
+        });
+      });
+
+      adminContent.querySelectorAll('[data-mfield]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const ti = Number(inp.getAttribute('data-tidx'));
+          const mi = Number(inp.getAttribute('data-midx'));
+          terms[ti].members[mi][inp.getAttribute('data-mfield')] = inp.value;
+        });
+      });
+
+      adminContent.querySelectorAll('[data-term-up]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-term-up'));
+          if (i <= 0) return;
+          [terms[i - 1], terms[i]] = [terms[i], terms[i - 1]];
+          renderTermsUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-term-down]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-term-down'));
+          if (i >= terms.length - 1) return;
+          [terms[i], terms[i + 1]] = [terms[i + 1], terms[i]];
+          renderTermsUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-term-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-term-del'));
+          if (!window.confirm(`确定要删除「${terms[i].term || '该届'}」的名单吗？`)) return;
+          terms.splice(i, 1);
+          renderTermsUI();
+        });
+      });
+
+      adminContent.querySelectorAll('[data-add-member]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const ti = Number(b.getAttribute('data-add-member'));
+          terms[ti].members.push({ role: '', name: '' });
+          renderTermsUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-m-up]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [ti, mi] = b.getAttribute('data-m-up').split(':').map(Number);
+          if (mi <= 0) return;
+          const list = terms[ti].members;
+          [list[mi - 1], list[mi]] = [list[mi], list[mi - 1]];
+          renderTermsUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-m-down]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [ti, mi] = b.getAttribute('data-m-down').split(':').map(Number);
+          const list = terms[ti].members;
+          if (mi >= list.length - 1) return;
+          [list[mi], list[mi + 1]] = [list[mi + 1], list[mi]];
+          renderTermsUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-m-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [ti, mi] = b.getAttribute('data-m-del').split(':').map(Number);
+          terms[ti].members.splice(mi, 1);
+          renderTermsUI();
+        });
+      });
+
+      async function saveTerms() {
+        try {
+          const res = await apiFetch('/api/admin/system/leadership', {
+            method: 'PUT',
+            body: { terms },
+          });
+          terms = res.terms || terms;
+          showToast(res.message || '保存成功', 'success');
+          renderTermsUI();
+        } catch (err) {
+          showToast(err.message || '保存失败', 'error');
+        }
+      }
+
+      document.getElementById('saveLeadershipTopBtn').addEventListener('click', saveTerms);
+      document.getElementById('saveLeadershipBottomBtn').addEventListener('click', saveTerms);
+    }
+
+    renderTermsUI();
+  }
+
+  /* ==================== 5.3 协会标识（会徽 / 组合规范 / 周年纪念）独立管理 ==================== */
+  async function renderIdentityPanel() {
+    const data = await apiFetch('/api/admin/system/identity');
+    const raw = data.config || {};
+    const cfg = {
+      emblem_desc: raw.emblem_desc || '',
+      emblem_files: Array.isArray(raw.emblem_files) ? raw.emblem_files.map((f) => ({ ...f })) : [],
+      combo_desc: raw.combo_desc || '',
+      combo_files: Array.isArray(raw.combo_files) ? raw.combo_files.map((f) => ({ ...f })) : [],
+      anniversaries: Array.isArray(raw.anniversaries)
+        ? raw.anniversaries.map((a) => ({
+            label: a.label || '',
+            title: a.title || '',
+            desc: a.desc || '',
+            files: Array.isArray(a.files) ? a.files.map((f) => ({ ...f })) : [],
+          }))
+        : [],
+    };
+
+    let activeSub = 'emblem';
+
+    function renderFileListHtml(list, scopeKey) {
+      if (!list.length) {
+        return '<div style="font-size:13px;color:var(--text-muted);padding:12px;border:1px dashed var(--border-strong);border-radius:var(--radius-sm);text-align:center;">暂未上传文件，支持一次多选批量上传多张图片或源文件（PDF/ZIP/文档等）。</div>';
+      }
+      return list
+        .map(
+          (f, idx) => `
+        <div class="identity-edit-file-row">
+          ${
+            f.image_url
+              ? `<img src="${escapeHtml(f.image_url)}" alt="预览" class="identity-edit-thumb">`
+              : `<div class="identity-edit-thumb">${escapeHtml(f.file_ext || 'FILE')}</div>`
+          }
+          <div style="display:flex;flex-direction:column;gap:6px;min-width:0;">
+            <input type="text" class="form-input" data-idfile-field="title" data-scope="${scopeKey}" data-idx="${idx}" value="${escapeHtml(f.title || '')}" placeholder="文件展示名称">
+            <input type="text" class="form-input" data-idfile-field="desc" data-scope="${scopeKey}" data-idx="${idx}" value="${escapeHtml(f.desc || '')}" placeholder="使用说明或备注（可选）" style="font-size:13px;">
+            <div style="font-size:12px;color:var(--text-muted);">
+              ${f.file_name ? `文件名：${escapeHtml(f.file_name)}` : ''} ${f.file_size ? `· ${formatBytes(f.file_size)}` : ''}
+            </div>
+          </div>
+          <button type="button" class="btn btn-danger-outline btn-sm" data-idfile-del="${scopeKey}:${idx}">删除</button>
+        </div>
+      `
+        )
+        .join('');
+    }
+
+    function getTargetFilesArray(scopeKey) {
+      if (scopeKey === 'emblem') return cfg.emblem_files;
+      if (scopeKey === 'combo') return cfg.combo_files;
+      if (scopeKey.startsWith('ann-')) {
+        const idx = Number(scopeKey.slice(4));
+        return cfg.anniversaries[idx] ? cfg.anniversaries[idx].files : [];
+      }
+      return [];
+    }
+
+    async function handleBatchUpload(files, scopeKey, isImageMode) {
+      const arr = getTargetFilesArray(scopeKey);
+      const list = Array.from(files || []);
+      if (!list.length) return;
+      showToast(`正在上传 ${list.length} 个文件...`, 'info', 2500);
+      for (const file of list) {
+        try {
+          if (isImageMode) {
+            const res = await uploadImageWithCompress(file, 1920);
+            const cleanName = (res.originalName || file.name || '标识图片').replace(/\.[^.]+$/, '');
+            arr.push({
+              title: cleanName,
+              desc: '',
+              image_url: res.url,
+              file_url: res.url,
+              file_name: res.originalName || file.name,
+              file_ext: (file.name.split('.').pop() || 'IMG').toUpperCase(),
+              file_size: res.size || 0,
+            });
+          } else {
+            const res = await uploadRawFile(file);
+            const isImg = /\.(jpg|jpeg|png|webp|gif)$/i.test(res.originalName || '');
+            arr.push({
+              title: (res.originalName || file.name || '标识文件').replace(/\.[^.]+$/, ''),
+              desc: '',
+              image_url: isImg ? res.url : '',
+              file_url: res.url,
+              file_name: res.originalName || file.name,
+              file_ext: res.ext || 'FILE',
+              file_size: res.size || 0,
+            });
+          }
+        } catch (err) {
+          showToast(`${file.name} 上传失败：${err.message}`, 'error');
+        }
+      }
+      showToast('批量上传完成，别忘了点击「保存全部标识配置」', 'success');
+      renderIdentityUI();
+    }
+
+    function renderIdentityUI() {
+      let bodyHtml = '';
+      if (activeSub === 'emblem') {
+        bodyHtml = `
+          <div class="form-group">
+            <label class="form-label" for="idEmblemDesc">会徽释义与使用说明</label>
+            <textarea class="form-textarea" id="idEmblemDesc" placeholder="说明会徽的设计理念、标准色值（交大蓝 RGB 0/78/151）与使用要求">${escapeHtml(cfg.emblem_desc)}</textarea>
+          </div>
+          <div class="form-group">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <label class="form-label" style="margin:0;">会徽多文件列表（共 ${cfg.emblem_files.length} 份）</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="file" id="idEmblemImgInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden">
+                <input type="file" id="idEmblemDocInput" multiple class="hidden">
+                <button type="button" class="btn btn-primary btn-sm" id="idEmblemImgBtn">+ 批量上传会徽图片</button>
+                <button type="button" class="btn btn-outline btn-sm" id="idEmblemDocBtn">+ 批量上传源文件/PDF/ZIP</button>
+              </div>
+            </div>
+            ${renderFileListHtml(cfg.emblem_files, 'emblem')}
+          </div>
+        `;
+      } else if (activeSub === 'combo') {
+        bodyHtml = `
+          <div class="form-group">
+            <label class="form-label" for="idComboDesc">会徽组合规范说明</label>
+            <textarea class="form-textarea" id="idComboDesc" placeholder="说明会徽与多字体名称横排、竖排、最小安全留白等使用规范">${escapeHtml(cfg.combo_desc)}</textarea>
+          </div>
+          <div class="form-group">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:10px;">
+              <label class="form-label" style="margin:0;">会徽组合规范文件列表（共 ${cfg.combo_files.length} 份）</label>
+              <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                <input type="file" id="idComboImgInput" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden">
+                <input type="file" id="idComboDocInput" multiple class="hidden">
+                <button type="button" class="btn btn-primary btn-sm" id="idComboImgBtn">+ 批量上传规范图样</button>
+                <button type="button" class="btn btn-outline btn-sm" id="idComboDocBtn">+ 批量上传规范文档/ZIP</button>
+              </div>
+            </div>
+            ${renderFileListHtml(cfg.combo_files, 'combo')}
+          </div>
+        `;
+      } else if (activeSub === 'anniversary') {
+        bodyHtml = `
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:16px;">
+            <span style="font-size:13.5px;color:var(--text-secondary);">可自由添加多个「X周年纪念标识」（几周年自由标注），每个周年下均可批量上传多份图片或文件。</span>
+            <button type="button" class="btn btn-green btn-sm" id="addAnniversaryBtn">+ 新增周年纪念标识</button>
+          </div>
+
+          ${
+            cfg.anniversaries.length
+              ? cfg.anniversaries
+                  .map(
+                    (ann, aIdx) => `
+                <div class="term-edit-card">
+                  <div class="term-edit-header">
+                    <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                      <span class="badge badge-blue">${escapeHtml(ann.label || '未标注周年')}</span>
+                      <strong>${escapeHtml(ann.title || '周年纪念标识')}</strong>
+                    </div>
+                    <div style="display:flex;gap:6px;">
+                      <button type="button" class="btn btn-outline btn-sm" data-ann-up="${aIdx}" ${aIdx === 0 ? 'disabled' : ''}>↑ 上移</button>
+                      <button type="button" class="btn btn-outline btn-sm" data-ann-down="${aIdx}" ${aIdx === cfg.anniversaries.length - 1 ? 'disabled' : ''}>↓ 下移</button>
+                      <button type="button" class="btn btn-danger-outline btn-sm" data-ann-del="${aIdx}">删除该周年</button>
+                    </div>
+                  </div>
+
+                  <div class="form-row-2">
+                    <div class="form-group">
+                      <label class="form-label">几周年标注（自定义，如：30周年 / 25周年）*</label>
+                      <input type="text" class="form-input" data-ann-field="label" data-aidx="${aIdx}" value="${escapeHtml(ann.label)}" placeholder="例如：30周年">
+                    </div>
+                    <div class="form-group">
+                      <label class="form-label">纪念标识标题</label>
+                      <input type="text" class="form-input" data-ann-field="title" data-aidx="${aIdx}" value="${escapeHtml(ann.title)}" placeholder="例如：西安交大足协成立30周年纪念标识">
+                    </div>
+                  </div>
+
+                  <div class="form-group">
+                    <label class="form-label">设计理念与说明</label>
+                    <textarea class="form-textarea" data-ann-field="desc" data-aidx="${aIdx}" style="min-height:66px;" placeholder="填写该周年纪念标识的设计释义">${escapeHtml(ann.desc)}</textarea>
+                  </div>
+
+                  <div class="form-group" style="margin-bottom:0;">
+                    <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+                      <label class="form-label" style="margin:0;">该周年标识文件（共 ${ann.files.length} 份）</label>
+                      <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                        <input type="file" data-ann-img-input="${aIdx}" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden">
+                        <input type="file" data-ann-doc-input="${aIdx}" multiple class="hidden">
+                        <button type="button" class="btn btn-primary btn-sm" data-ann-img-btn="${aIdx}">+ 批量上传图片</button>
+                        <button type="button" class="btn btn-outline btn-sm" data-ann-doc-btn="${aIdx}">+ 批量上传文件/ZIP</button>
+                      </div>
+                    </div>
+                    ${renderFileListHtml(ann.files, `ann-${aIdx}`)}
+                  </div>
+                </div>
+              `
+                  )
+                  .join('')
+              : '<div class="empty-state"><div class="empty-state-title">暂无周年纪念标识</div><p style="margin:0;font-size:13px;">点击右上角「+ 新增周年纪念标识」即可添加多个周年</p></div>'
+          }
+        `;
+      }
+
+      adminContent.innerHTML = `
+        <div class="panel-card">
+          <div class="panel-header">
+            <div>
+              <h2 class="panel-title">协会标识独立管理（对应前台「协会概况 → 协会标识」三子页）</h2>
+              <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">分别管理「会徽」「会徽组合规范」「周年纪念标识」三个子页面的说明文本与多份文件。</div>
+            </div>
+            <button type="button" class="btn btn-primary" id="saveIdentityTopBtn">保存全部标识配置</button>
+          </div>
+          <div class="panel-body">
+            <div class="admin-subtabs">
+              <button type="button" class="admin-subtab ${activeSub === 'emblem' ? 'active' : ''}" data-id-sub="emblem">① 会徽（${cfg.emblem_files.length}）</button>
+              <button type="button" class="admin-subtab ${activeSub === 'combo' ? 'active' : ''}" data-id-sub="combo">② 会徽组合规范（${cfg.combo_files.length}）</button>
+              <button type="button" class="admin-subtab ${activeSub === 'anniversary' ? 'active' : ''}" data-id-sub="anniversary">③ 周年纪念标识（${cfg.anniversaries.length} 组）</button>
+            </div>
+
+            ${bodyHtml}
+
+            <div style="text-align:right;margin-top:18px;padding-top:14px;border-top:1px solid var(--border-color);">
+              <button type="button" class="btn btn-primary btn-lg" id="saveIdentityBottomBtn">保存全部标识配置</button>
+            </div>
+          </div>
+        </div>
+      `;
+
+      adminContent.querySelectorAll('[data-id-sub]').forEach((b) => {
+        b.addEventListener('click', () => {
+          activeSub = b.getAttribute('data-id-sub');
+          renderIdentityUI();
+        });
+      });
+
+      const embDesc = document.getElementById('idEmblemDesc');
+      if (embDesc) embDesc.addEventListener('input', () => { cfg.emblem_desc = embDesc.value; });
+      const cmbDesc = document.getElementById('idComboDesc');
+      if (cmbDesc) cmbDesc.addEventListener('input', () => { cfg.combo_desc = cmbDesc.value; });
+
+      const bindPair = (btnId, inpId, scopeKey, isImg) => {
+        const btn = document.getElementById(btnId);
+        const inp = document.getElementById(inpId);
+        if (!btn || !inp) return;
+        btn.addEventListener('click', () => { inp.value = ''; inp.click(); });
+        inp.addEventListener('change', () => handleBatchUpload(inp.files, scopeKey, isImg));
+      };
+      bindPair('idEmblemImgBtn', 'idEmblemImgInput', 'emblem', true);
+      bindPair('idEmblemDocBtn', 'idEmblemDocInput', 'emblem', false);
+      bindPair('idComboImgBtn', 'idComboImgInput', 'combo', true);
+      bindPair('idComboDocBtn', 'idComboDocInput', 'combo', false);
+
+      const addAnnBtn = document.getElementById('addAnniversaryBtn');
+      if (addAnnBtn) {
+        addAnnBtn.addEventListener('click', () => {
+          cfg.anniversaries.unshift({
+            label: '30周年',
+            title: '西安交通大学学生足球协会成立30周年纪念标识',
+            desc: '',
+            files: [],
+          });
+          renderIdentityUI();
+        });
+      }
+
+      adminContent.querySelectorAll('[data-ann-field]').forEach((el) => {
+        el.addEventListener('input', () => {
+          const i = Number(el.getAttribute('data-aidx'));
+          cfg.anniversaries[i][el.getAttribute('data-ann-field')] = el.value;
+        });
+      });
+      adminContent.querySelectorAll('[data-ann-up]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-ann-up'));
+          if (i <= 0) return;
+          [cfg.anniversaries[i - 1], cfg.anniversaries[i]] = [cfg.anniversaries[i], cfg.anniversaries[i - 1]];
+          renderIdentityUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-ann-down]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-ann-down'));
+          if (i >= cfg.anniversaries.length - 1) return;
+          [cfg.anniversaries[i], cfg.anniversaries[i + 1]] = [cfg.anniversaries[i + 1], cfg.anniversaries[i]];
+          renderIdentityUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-ann-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const i = Number(b.getAttribute('data-ann-del'));
+          if (!window.confirm(`确定要删除「${cfg.anniversaries[i].label || '该周年纪念'}」吗？`)) return;
+          cfg.anniversaries.splice(i, 1);
+          renderIdentityUI();
+        });
+      });
+      adminContent.querySelectorAll('[data-ann-img-btn]').forEach((b) => {
+        const idx = b.getAttribute('data-ann-img-btn');
+        const inp = adminContent.querySelector(`[data-ann-img-input="${idx}"]`);
+        b.addEventListener('click', () => { inp.value = ''; inp.click(); });
+        inp.addEventListener('change', () => handleBatchUpload(inp.files, `ann-${idx}`, true));
+      });
+      adminContent.querySelectorAll('[data-ann-doc-btn]').forEach((b) => {
+        const idx = b.getAttribute('data-ann-doc-btn');
+        const inp = adminContent.querySelector(`[data-ann-doc-input="${idx}"]`);
+        b.addEventListener('click', () => { inp.value = ''; inp.click(); });
+        inp.addEventListener('change', () => handleBatchUpload(inp.files, `ann-${idx}`, false));
+      });
+
+      adminContent.querySelectorAll('[data-idfile-field]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const scope = inp.getAttribute('data-scope');
+          const idx = Number(inp.getAttribute('data-idx'));
+          const arr = getTargetFilesArray(scope);
+          if (arr[idx]) arr[idx][inp.getAttribute('data-idfile-field')] = inp.value;
+        });
+      });
+      adminContent.querySelectorAll('[data-idfile-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [scope, idxStr] = b.getAttribute('data-idfile-del').split(':');
+          const arr = getTargetFilesArray(scope);
+          arr.splice(Number(idxStr), 1);
+          renderIdentityUI();
+        });
+      });
+
+      async function saveIdentity() {
+        try {
+          const res = await apiFetch('/api/admin/system/identity', {
+            method: 'PUT',
+            body: { config: cfg },
+          });
+          showToast(res.message || '协会标识已保存', 'success');
+        } catch (err) {
+          showToast(err.message || '保存失败', 'error');
+        }
+      }
+
+      document.getElementById('saveIdentityTopBtn').addEventListener('click', saveIdentity);
+      document.getElementById('saveIdentityBottomBtn').addEventListener('click', saveIdentity);
+    }
+
+    renderIdentityUI();
+  }
+
   /* ==================== 5.5 后台一级页面名称设置（超管） ==================== */
   async function renderMenuLabelsPanel() {
     const data = await apiFetch('/api/admin/system/nav-labels');
@@ -2090,7 +2647,9 @@
       { key: 'notices', group: '内容维护', desc: '发布与管理协会通知公告' },
       { key: 'archives', group: '内容维护', desc: '历届赛事成绩、图文与精选照片记录' },
       { key: 'resources', group: '内容维护', desc: '章程、规程、表格及网盘资料管理' },
-      { key: 'settings', group: '协会与系统', desc: '会徽、名称图、协会概况、友情链接与加入我们' },
+      { key: 'settings', group: '协会与系统', desc: '会徽、名称图、协会简介、友情链接、B站抖音与加入我们' },
+      { key: 'leadership', group: '协会与系统', desc: '历届主席团部长团独立管理（职位与姓名）' },
+      { key: 'identity', group: '协会与系统', desc: '会徽、会徽组合规范与多组周年纪念标识多文件管理' },
       { key: 'menu_labels', group: '协会与系统', desc: '当前正在查看的后台页面名称设置页' },
       { key: 'users', group: '协会与系统', desc: '管理干事账号、权限与换届停用' },
       { key: 'backup', group: '协会与系统', desc: '整站数据与上传附件一键备份恢复' },
