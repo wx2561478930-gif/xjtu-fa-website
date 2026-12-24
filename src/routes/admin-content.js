@@ -1,0 +1,615 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const config = require('../config');
+const db = require('../db/database');
+const { requireAuth } = require('../middleware/auth');
+const { uploadImage, uploadFile } = require('../middleware/upload');
+const { sanitizeRichHtml, sanitizeUrl, stripHtmlToText } = require('../utils/sanitize');
+
+const router = express.Router();
+router.use(requireAuth);
+
+function safeJsonParse(raw, fallback) {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed !== null && parsed !== undefined ? parsed : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function getDirSizeBytes(dirPath) {
+  if (!fs.existsSync(dirPath)) return 0;
+  let total = 0;
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      total += getDirSizeBytes(full);
+    } else if (entry.isFile()) {
+      total += fs.statSync(full).size;
+    }
+  }
+  return total;
+}
+
+function sanitizeAttachmentsList(list) {
+  if (!Array.isArray(list)) return [];
+  const cleaned = [];
+  for (const item of list.slice(0, 10)) {
+    if (!item || typeof item !== 'object') continue;
+    const url = sanitizeUrl(item.url);
+    if (!url) continue;
+    cleaned.push({
+      name: String(item.name || '附件文件').trim().slice(0, 120),
+      url,
+      size: Math.max(0, Number(item.size || 0)),
+    });
+  }
+  return cleaned;
+}
+
+function sanitizeGalleryList(list) {
+  if (!Array.isArray(list)) return [];
+  const cleaned = [];
+  for (const item of list.slice(0, 24)) {
+    if (!item || typeof item !== 'object') continue;
+    const url = sanitizeUrl(item.url);
+    if (!url) continue;
+    cleaned.push({
+      url,
+      caption: String(item.caption || '').trim().slice(0, 140),
+    });
+  }
+  return cleaned;
+}
+
+function tryCleanupUnreferencedUpload(fileUrl) {
+  if (typeof fileUrl !== 'string' || !fileUrl.startsWith('/uploads/files/')) return;
+  const stillUsed = db.get('SELECT COUNT(*) AS cnt FROM resources WHERE file_url = ?', [fileUrl]);
+  if (stillUsed && Number(stillUsed.cnt) > 0) return;
+
+  const rel = fileUrl.slice('/uploads/'.length);
+  const resolvedRoot = path.resolve(config.UPLOAD_DIR);
+  const absPath = path.resolve(resolvedRoot, rel);
+  if (absPath.startsWith(resolvedRoot + path.sep) && fs.existsSync(absPath)) {
+    try {
+      fs.unlinkSync(absPath);
+    } catch (_) {
+      // 忽略清理异常
+    }
+  }
+}
+
+// 仪表盘统计
+router.get('/dashboard', (_req, res) => {
+  const publishedNotices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 1') || {}).cnt || 0);
+  const draftNotices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 0') || {}).cnt || 0);
+  const totalResources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
+  const totalDownloads = Number((db.get('SELECT COALESCE(SUM(download_count), 0) AS total FROM resources') || {}).total || 0);
+  const totalArchives = Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0);
+  const activeUsers = Number((db.get('SELECT COUNT(*) AS cnt FROM users WHERE is_active = 1') || {}).cnt || 0);
+
+  const dbSize = fs.existsSync(config.DB_PATH) ? fs.statSync(config.DB_PATH).size : 0;
+  const uploadsSize =
+    getDirSizeBytes(config.UPLOAD_IMAGES_DIR) + getDirSizeBytes(config.UPLOAD_FILES_DIR);
+
+  const recentLogs = db.all(
+    `SELECT id, username, display_name, action, target, created_at
+     FROM audit_logs ORDER BY id DESC LIMIT 10`
+  );
+
+  res.json({
+    stats: {
+      publishedNotices,
+      draftNotices,
+      totalResources,
+      totalDownloads,
+      totalArchives,
+      activeUsers,
+      dbSizeBytes: dbSize,
+      uploadsSizeBytes: uploadsSize,
+    },
+    recentLogs,
+  });
+});
+
+// 上传图片（富文本插图、封面、图集、Logo/横幅/二维码）
+router.post('/upload/image', uploadImage.single('file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: '请选择要上传的图片文件' });
+  }
+  const url = `/uploads/images/${req.file.filename}`;
+  return res.json({
+    url,
+    filename: req.file.filename,
+    originalName: req.file.decodedName || req.file.originalname,
+    size: req.file.size,
+  });
+});
+
+// 上传文档资料或公告附件
+router.post('/upload/file', uploadFile.single('file'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: '请选择要上传的文件' });
+  }
+  const originalName = req.file.decodedName || req.file.originalname;
+  const ext = path.extname(originalName).replace('.', '').toUpperCase() || 'FILE';
+  const url = `/uploads/files/${req.file.filename}`;
+  return res.json({
+    url,
+    filename: req.file.filename,
+    originalName,
+    ext,
+    size: req.file.size,
+  });
+});
+
+// ================= 通知公告 CRUD =================
+router.get('/notices', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const category = String(req.query.category || '').trim();
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR summary LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM notices ${whereSql} ORDER BY is_pinned DESC, published_at DESC, id DESC`,
+    params
+  );
+
+  res.json({
+    items: rows.map((row) => ({
+      ...row,
+      id: Number(row.id),
+      is_pinned: Number(row.is_pinned) === 1,
+      is_published: Number(row.is_published) === 1,
+      views: Number(row.views || 0),
+      attachments: safeJsonParse(row.attachments_json || '[]', []),
+    })),
+  });
+});
+
+router.get('/notices/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const row = db.get('SELECT * FROM notices WHERE id = ?', [id]);
+  if (!row) return res.status(404).json({ error: '公告不存在' });
+  return res.json({
+    item: {
+      ...row,
+      id: Number(row.id),
+      is_pinned: Number(row.is_pinned) === 1,
+      is_published: Number(row.is_published) === 1,
+      views: Number(row.views || 0),
+      attachments: safeJsonParse(row.attachments_json || '[]', []),
+    },
+  });
+});
+
+router.post('/notices', (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '常规通知').trim() || '常规通知';
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const summary = String(body.summary || '').trim() || stripHtmlToText(contentHtml, 120);
+  const isPinned = body.is_pinned ? 1 : 0;
+  const isPublished = body.is_published === false ? 0 : 1;
+  const attachments = sanitizeAttachmentsList(body.attachments);
+  const now = db.nowIso();
+  const publishedAt = body.published_at ? String(body.published_at) : now;
+
+  if (!title) return res.status(400).json({ error: '公告标题不能为空' });
+  if (!stripHtmlToText(contentHtml, 10) && !contentHtml.includes('<img')) {
+    return res.status(400).json({ error: '公告正文内容不能为空' });
+  }
+
+  const result = db.run(
+    `INSERT INTO notices (title, category, summary, content_html, is_pinned, is_published, attachments_json, views, author_id, author_name, published_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      summary.slice(0, 300),
+      contentHtml,
+      isPinned,
+      isPublished,
+      JSON.stringify(attachments),
+      req.user.id,
+      req.user.display_name,
+      publishedAt,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_NOTICE', `发布公告《${title.slice(0, 60)}》`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '公告创建成功' });
+});
+
+router.put('/notices/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT * FROM notices WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '公告不存在' });
+
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '常规通知').trim() || '常规通知';
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const summary = String(body.summary || '').trim() || stripHtmlToText(contentHtml, 120);
+  const isPinned = body.is_pinned ? 1 : 0;
+  const isPublished = body.is_published === false ? 0 : 1;
+  const attachments = sanitizeAttachmentsList(body.attachments);
+  const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
+  const now = db.nowIso();
+
+  if (!title) return res.status(400).json({ error: '公告标题不能为空' });
+  if (!stripHtmlToText(contentHtml, 10) && !contentHtml.includes('<img')) {
+    return res.status(400).json({ error: '公告正文内容不能为空' });
+  }
+
+  db.run(
+    `UPDATE notices
+     SET title = ?, category = ?, summary = ?, content_html = ?, is_pinned = ?, is_published = ?, attachments_json = ?, published_at = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      summary.slice(0, 300),
+      contentHtml,
+      isPinned,
+      isPublished,
+      JSON.stringify(attachments),
+      publishedAt,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_NOTICE', `更新公告《${title.slice(0, 60)}》`);
+  return res.json({ ok: true, message: '公告更新成功' });
+});
+
+router.delete('/notices/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id, title FROM notices WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '公告不存在' });
+
+  db.run('DELETE FROM notices WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_NOTICE', `删除公告《${existing.title}》`);
+  return res.json({ ok: true, message: '公告已删除' });
+});
+
+// ================= 资料下载 CRUD =================
+router.get('/resources', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const category = String(req.query.category || '').trim();
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR description LIKE ? OR file_name LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM resources ${whereSql} ORDER BY is_featured DESC, created_at DESC, id DESC`,
+    params
+  );
+
+  res.json({
+    items: rows.map((row) => ({
+      ...row,
+      id: Number(row.id),
+      file_size: Number(row.file_size || 0),
+      download_count: Number(row.download_count || 0),
+      is_featured: Number(row.is_featured) === 1,
+    })),
+  });
+});
+
+router.post('/resources', (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '章程制度').trim() || '章程制度';
+  const description = String(body.description || '').trim();
+  const storageType = body.storage_type === 'external' ? 'external' : 'local';
+  const fileUrl = sanitizeUrl(body.file_url || '');
+  const fileName = String(body.file_name || '').trim();
+  const fileExt = String(body.file_ext || (storageType === 'external' ? 'LINK' : 'FILE'))
+    .trim()
+    .toUpperCase()
+    .slice(0, 12);
+  const fileSize = storageType === 'local' ? Math.max(0, Number(body.file_size || 0)) : 0;
+  const externalCode = storageType === 'external' ? String(body.external_code || '').trim().slice(0, 32) : '';
+  const isFeatured = body.is_featured ? 1 : 0;
+  const now = db.nowIso();
+
+  if (!title) return res.status(400).json({ error: '资料名称不能为空' });
+  if (!fileUrl) {
+    return res.status(400).json({
+      error: storageType === 'external' ? '请填写合法的 http:// 或 https:// 外链地址' : '请先上传资料文件',
+    });
+  }
+  if (storageType === 'external' && !/^https?:\/\//i.test(fileUrl)) {
+    return res.status(400).json({ error: '外链地址必须以 http:// 或 https:// 开头' });
+  }
+
+  const result = db.run(
+    `INSERT INTO resources (title, category, description, storage_type, file_url, file_name, file_ext, file_size, external_code, download_count, is_featured, author_id, author_name, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      description.slice(0, 500),
+      storageType,
+      fileUrl,
+      fileName.slice(0, 160),
+      fileExt,
+      fileSize,
+      externalCode,
+      isFeatured,
+      req.user.id,
+      req.user.display_name,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_RESOURCE', `新增资料《${title.slice(0, 60)}》`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '资料发布成功' });
+});
+
+router.put('/resources/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT * FROM resources WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '资料不存在' });
+
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '章程制度').trim() || '章程制度';
+  const description = String(body.description || '').trim();
+  const storageType = body.storage_type === 'external' ? 'external' : 'local';
+  const fileUrl = sanitizeUrl(body.file_url || '');
+  const fileName = String(body.file_name || '').trim();
+  const fileExt = String(body.file_ext || (storageType === 'external' ? 'LINK' : 'FILE'))
+    .trim()
+    .toUpperCase()
+    .slice(0, 12);
+  const fileSize = storageType === 'local' ? Math.max(0, Number(body.file_size || 0)) : 0;
+  const externalCode = storageType === 'external' ? String(body.external_code || '').trim().slice(0, 32) : '';
+  const isFeatured = body.is_featured ? 1 : 0;
+  const now = db.nowIso();
+
+  if (!title) return res.status(400).json({ error: '资料名称不能为空' });
+  if (!fileUrl) return res.status(400).json({ error: '请提供有效的文件或外链地址' });
+  if (storageType === 'external' && !/^https?:\/\//i.test(fileUrl)) {
+    return res.status(400).json({ error: '外链地址必须以 http:// 或 https:// 开头' });
+  }
+
+  const oldUrl = existing.file_url;
+
+  db.run(
+    `UPDATE resources
+     SET title = ?, category = ?, description = ?, storage_type = ?, file_url = ?, file_name = ?, file_ext = ?, file_size = ?, external_code = ?, is_featured = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      description.slice(0, 500),
+      storageType,
+      fileUrl,
+      fileName.slice(0, 160),
+      fileExt,
+      fileSize,
+      externalCode,
+      isFeatured,
+      now,
+      id,
+    ]
+  );
+
+  if (oldUrl !== fileUrl) {
+    tryCleanupUnreferencedUpload(oldUrl);
+  }
+
+  db.recordAudit(req.user, 'UPDATE_RESOURCE', `更新资料《${title.slice(0, 60)}》`);
+  return res.json({ ok: true, message: '资料更新成功' });
+});
+
+router.delete('/resources/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id, title, file_url FROM resources WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '资料不存在' });
+
+  db.run('DELETE FROM resources WHERE id = ?', [id]);
+  tryCleanupUnreferencedUpload(existing.file_url);
+  db.recordAudit(req.user, 'DELETE_RESOURCE', `删除资料《${existing.title}》`);
+  return res.json({ ok: true, message: '资料已删除' });
+});
+
+// ================= 记录存档 CRUD =================
+router.get('/archives', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const year = String(req.query.year || '').trim();
+  const where = [];
+  const params = [];
+
+  if (year && year !== '全部') {
+    where.push('academic_year = ?');
+    params.push(year);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR champion LIKE ? OR awards_summary LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM archives ${whereSql} ORDER BY academic_year DESC, event_date DESC, id DESC`,
+    params
+  );
+
+  res.json({
+    items: rows.map((row) => ({
+      ...row,
+      id: Number(row.id),
+      is_featured: Number(row.is_featured) === 1,
+      gallery: safeJsonParse(row.gallery_json || '[]', []),
+    })),
+  });
+});
+
+router.get('/archives/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
+  if (!row) return res.status(404).json({ error: '记录存档不存在' });
+  return res.json({
+    item: {
+      ...row,
+      id: Number(row.id),
+      is_featured: Number(row.is_featured) === 1,
+      gallery: safeJsonParse(row.gallery_json || '[]', []),
+    },
+  });
+});
+
+router.post('/archives', (req, res) => {
+  const body = req.body || {};
+  const academicYear = String(body.academic_year || '').trim();
+  const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
+  const title = String(body.title || '').trim();
+  const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
+  const campus = String(body.campus || '兴庆 / 创新港校区').trim();
+  const champion = String(body.champion || '').trim();
+  const runnerUp = String(body.runner_up || '').trim();
+  const thirdPlace = String(body.third_place || '').trim();
+  const awardsSummary = String(body.awards_summary || '').trim();
+  const coverImage = sanitizeUrl(body.cover_image || '');
+  const gallery = sanitizeGalleryList(body.gallery);
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const externalMediaLabel = String(body.external_media_label || '').trim();
+  const externalMediaUrl = sanitizeUrl(body.external_media_url || '');
+  const isFeatured = body.is_featured ? 1 : 0;
+  const now = db.nowIso();
+
+  if (!academicYear) return res.status(400).json({ error: '请填写学年（如 2025-2026学年）' });
+  if (!title) return res.status(400).json({ error: '赛事/活动名称不能为空' });
+
+  const result = db.run(
+    `INSERT INTO archives (
+      academic_year, event_type, title, event_date, campus,
+      champion, runner_up, third_place, awards_summary,
+      cover_image, gallery_json, content_html,
+      external_media_label, external_media_url,
+      is_featured, author_id, author_name, created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      academicYear.slice(0, 30),
+      eventType.slice(0, 30),
+      title.slice(0, 160),
+      eventDate.slice(0, 40),
+      campus.slice(0, 80),
+      champion.slice(0, 120),
+      runnerUp.slice(0, 120),
+      thirdPlace.slice(0, 120),
+      awardsSummary.slice(0, 400),
+      coverImage,
+      JSON.stringify(gallery),
+      contentHtml,
+      externalMediaLabel.slice(0, 120),
+      externalMediaUrl,
+      isFeatured,
+      req.user.id,
+      req.user.display_name,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_ARCHIVE', `新增存档《${title.slice(0, 60)}》`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '记录存档创建成功' });
+});
+
+router.put('/archives/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id FROM archives WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '记录存档不存在' });
+
+  const body = req.body || {};
+  const academicYear = String(body.academic_year || '').trim();
+  const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
+  const title = String(body.title || '').trim();
+  const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
+  const campus = String(body.campus || '兴庆 / 创新港校区').trim();
+  const champion = String(body.champion || '').trim();
+  const runnerUp = String(body.runner_up || '').trim();
+  const thirdPlace = String(body.third_place || '').trim();
+  const awardsSummary = String(body.awards_summary || '').trim();
+  const coverImage = sanitizeUrl(body.cover_image || '');
+  const gallery = sanitizeGalleryList(body.gallery);
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const externalMediaLabel = String(body.external_media_label || '').trim();
+  const externalMediaUrl = sanitizeUrl(body.external_media_url || '');
+  const isFeatured = body.is_featured ? 1 : 0;
+  const now = db.nowIso();
+
+  if (!academicYear) return res.status(400).json({ error: '请填写学年（如 2025-2026学年）' });
+  if (!title) return res.status(400).json({ error: '赛事/活动名称不能为空' });
+
+  db.run(
+    `UPDATE archives
+     SET academic_year = ?, event_type = ?, title = ?, event_date = ?, campus = ?,
+         champion = ?, runner_up = ?, third_place = ?, awards_summary = ?,
+         cover_image = ?, gallery_json = ?, content_html = ?,
+         external_media_label = ?, external_media_url = ?,
+         is_featured = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      academicYear.slice(0, 30),
+      eventType.slice(0, 30),
+      title.slice(0, 160),
+      eventDate.slice(0, 40),
+      campus.slice(0, 80),
+      champion.slice(0, 120),
+      runnerUp.slice(0, 120),
+      thirdPlace.slice(0, 120),
+      awardsSummary.slice(0, 400),
+      coverImage,
+      JSON.stringify(gallery),
+      contentHtml,
+      externalMediaLabel.slice(0, 120),
+      externalMediaUrl,
+      isFeatured,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_ARCHIVE', `更新存档《${title.slice(0, 60)}》`);
+  return res.json({ ok: true, message: '记录存档更新成功' });
+});
+
+router.delete('/archives/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id, title FROM archives WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '记录存档不存在' });
+
+  db.run('DELETE FROM archives WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_ARCHIVE', `删除存档《${existing.title}》`);
+  return res.json({ ok: true, message: '记录存档已删除' });
+});
+
+module.exports = router;

@@ -1,0 +1,49 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 560" width="1280" height="560" preserveAspectRatio="xMidYMid slice" role="img" aria-label="西安交通大学学生足球协会绿茵横幅">
+  <defs>
+    <linearGradient id="bgSky" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#001D42"/>
+      <stop offset="48%" stop-color="#003B7E"/>
+      <stop offset="100%" stop-color="#095241"/>
+    </linearGradient>
+    <radialGradient id="spotLeft" cx="18%" cy="15%" r="55%">
+      <stop offset="0%" stop-color="#38BDF8" stop-opacity="0.28"/>
+      <stop offset="100%" stop-color="#003B7E" stop-opacity="0"/>
+    </radialGradient>
+    <radialGradient id="spotRight" cx="84%" cy="80%" r="55%">
+      <stop offset="0%" stop-color="#22C55E" stop-opacity="0.34"/>
+      <stop offset="100%" stop-color="#002654" stop-opacity="0"/>
+    </radialGradient>
+    <linearGradient id="goldAccent" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#F3D37A" stop-opacity="0"/>
+      <stop offset="50%" stop-color="#F3D37A" stop-opacity="0.7"/>
+      <stop offset="100%" stop-color="#F3D37A" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1280" height="560" fill="url(#bgSky)"/>
+  <rect width="1280" height="560" fill="url(#spotLeft)"/>
+  <rect width="1280" height="560" fill="url(#spotRight)"/>
+
+  <!-- 透视足球场战术线网格 -->
+  <g stroke="#FFFFFF" stroke-opacity="0.14" stroke-width="2" fill="none">
+    <rect x="740" y="60" width="480" height="440" rx="8"/>
+    <line x1="740" y1="280" x2="1220" y2="280"/>
+    <circle cx="980" cy="280" r="82"/>
+    <circle cx="980" cy="280" r="6" fill="#FFFFFF" fill-opacity="0.25"/>
+    <rect x="875" y="60" width="210" height="86"/>
+    <rect x="928" y="60" width="104" height="34"/>
+    <path d="M935,146 A58,58 0 0,0 1025,146"/>
+    <rect x="875" y="414" width="210" height="86"/>
+    <rect x="928" y="466" width="104" height="34"/>
+    <path d="M935,414 A58,58 0 0,1 1025,414"/>
+  </g>
+
+  <!-- 动态运动弧线 -->
+  <path d="M-40 470 Q360 320 760 440 T1320 340" fill="none" stroke="url(#goldAccent)" stroke-width="2.5"/>
+  <path d="M-40 505 Q420 375 840 480 T1320 390" fill="none" stroke="#4ADE80" stroke-opacity="0.25" stroke-width="1.8"/>
+
+  <!-- 右侧精致几何足球剪影 -->
+  <g transform="translate(980, 280)" opacity="0.2">
+    <circle r="138" fill="none" stroke="#FFFFFF" stroke-width="2" stroke-dasharray="10 8"/>
+    <polygon points="0,-44 42,-13 26,36 -26,36 -42,-13" fill="#FFFFFF" fill-opacity="0.18" stroke="#FFFFFF" stroke-width="2"/>
+  </g>
+</svg>

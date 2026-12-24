@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+  <title>管理后台 - 西安交通大学学生足球协会官方网站</title>
+  <link rel="icon" type="image/svg+xml" href="/assets/logo-default.svg">
+  <link rel="stylesheet" href="/css/common.css">
+  <link rel="stylesheet" href="/css/admin.css">
+</head>
+<body>
+  <!-- 登录视图 -->
+  <div class="login-page hidden" id="loginView">
+    <div class="login-card">
+      <div class="login-brand">
+        <img src="/assets/logo-default.svg" alt="西交大足协会徽">
+        <h1>西交大足协官网 · 管理后台</h1>
+        <p>请使用协会管理员或部门干事账号登录</p>
+      </div>
+
+      <div class="login-error hidden" id="loginError"></div>
+
+      <form id="loginForm">
+        <div class="form-group">
+          <label class="form-label" for="loginUsername">用户名</label>
+          <input type="text" class="form-input" id="loginUsername" autocomplete="username" placeholder="请输入管理员用户名" required>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="loginPassword">密码</label>
+          <input type="password" class="form-input" id="loginPassword" autocomplete="current-password" placeholder="请输入密码" required>
+        </div>
+        <button type="submit" class="btn btn-primary btn-lg" id="loginSubmitBtn" style="width:100%;">登录管理后台</button>
+      </form>
+
+      <div class="login-footer-link">
+        <a href="/">← 返回西交大足协官方网站首页</a>
+      </div>
+    </div>
+  </div>
+
+  <!-- 后台主工作台视图 -->
+  <div class="admin-shell hidden" id="adminShell">
+    <div class="sidebar-overlay" id="sidebarOverlay"></div>
+
+    <aside class="admin-sidebar" id="adminSidebar">
+      <div class="sidebar-header">
+        <img src="/assets/logo-default.svg" alt="会徽">
+        <div>
+          <div class="sidebar-title">西交大足协后台</div>
+          <div class="sidebar-sub">XJTUFA CMS</div>
+        </div>
+      </div>
+
+      <nav class="sidebar-nav" id="sidebarNav">
+        <div class="sidebar-group-label">内容维护</div>
+        <button type="button" class="sidebar-item active" data-tab="dashboard">工作台概览</button>
+        <button type="button" class="sidebar-item" data-tab="notices">通知公告管理</button>
+        <button type="button" class="sidebar-item" data-tab="resources">资料下载管理</button>
+        <button type="button" class="sidebar-item" data-tab="archives">记录存档管理</button>
+
+        <div class="sidebar-group-label superadmin-only">协会与系统（超管）</div>
+        <button type="button" class="sidebar-item superadmin-only" data-tab="settings">协会与站点设置</button>
+        <button type="button" class="sidebar-item superadmin-only" data-tab="users">干事账号与换届</button>
+        <button type="button" class="sidebar-item superadmin-only" data-tab="backup">整站备份与恢复</button>
+        <button type="button" class="sidebar-item superadmin-only" data-tab="logs">操作留痕日志</button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="sidebar-user-box">
+          <div style="font-weight:700;color:#fff;" id="currentUserName">管理员</div>
+          <div style="color:rgba(255,255,255,.72);margin-top:2px;" id="currentUserRole">超级管理员</div>
+        </div>
+        <div style="display:flex;gap:6px;">
+          <button type="button" class="btn btn-outline btn-sm" id="openChangePwdBtn" style="flex:1;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25);">改密码</button>
+          <button type="button" class="btn btn-outline btn-sm" id="logoutBtn" style="flex:1;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25);">退出</button>
+        </div>
+      </div>
+    </aside>
+
+    <div class="admin-main">
+      <header class="admin-topbar">
+        <div class="admin-topbar-left">
+          <button type="button" class="admin-mobile-toggle" id="sidebarToggleBtn" aria-label="打开菜单">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <line x1="3" y1="6" x2="21" y2="6"></line>
+              <line x1="3" y1="12" x2="21" y2="12"></line>
+              <line x1="3" y1="18" x2="21" y2="18"></line>
+            </svg>
+          </button>
+          <h1 class="admin-page-title" id="adminPageTitle">工作台概览</h1>
+        </div>
+        <div class="admin-topbar-actions">
+          <a href="/" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">打开官网前台 ↗</a>
+        </div>
+      </header>
+
+      <div class="password-warning-banner hidden" id="pwdWarningBanner">
+        <span>安全提醒：当前账号仍在使用默认或刚重置的初始密码，为防止他人登录篡改官网，请尽快修改为强密码。</span>
+        <button type="button" class="btn btn-danger btn-sm" id="bannerChangePwdBtn">立即修改密码</button>
+      </div>
+
+      <main class="admin-content" id="adminContent">
+        <div style="text-align:center;padding:60px 20px;color:var(--text-muted);">正在加载后台数据...</div>
+      </main>
+    </div>
+  </div>
+
+  <!-- 通用弹窗挂载点 -->
+  <div class="modal-backdrop hidden" id="modalBackdrop">
+    <div class="modal-dialog" id="modalDialog" role="dialog" aria-modal="true">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modalTitle">编辑</h2>
+        <button type="button" class="modal-close" id="modalCloseBtn" aria-label="关闭">&times;</button>
+      </div>
+      <div class="modal-body" id="modalBody"></div>
+      <div class="modal-footer" id="modalFooter"></div>
+    </div>
+  </div>
+
+  <!-- Toast 通知栈 -->
+  <div class="toast-container" id="toastContainer"></div>
+
+  <script src="/js/api.js"></script>
+  <script src="/js/editor.js"></script>
+  <script src="/js/admin.js"></script>
+</body>
+</html>

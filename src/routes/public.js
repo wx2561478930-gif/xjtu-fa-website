@@ -1,0 +1,415 @@
+const express = require('express');
+const fs = require('fs');
+const path = require('path');
+const config = require('../config');
+const db = require('../db/database');
+const { sanitizeUrl } = require('../utils/sanitize');
+
+const router = express.Router();
+
+function safeJsonParse(raw, fallback) {
+  try {
+    const parsed = JSON.parse(raw);
+    return parsed !== null && parsed !== undefined ? parsed : fallback;
+  } catch (_) {
+    return fallback;
+  }
+}
+
+function getSiteSettingsObject() {
+  const rows = db.all('SELECT key, value FROM site_settings');
+  const map = {};
+  for (const row of rows) {
+    map[row.key] = row.value;
+  }
+  map.about_departments_list = safeJsonParse(map.about_departments || '[]', []);
+  return map;
+}
+
+function getPublicStats() {
+  const notices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 1') || {}).cnt || 0);
+  const resources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
+  const archives = Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0);
+  const downloads = Number((db.get('SELECT COALESCE(SUM(download_count), 0) AS total FROM resources') || {}).total || 0);
+  return { notices, resources, archives, downloads };
+}
+
+function formatNotice(row, includeContent = false) {
+  if (!row) return null;
+  const item = {
+    id: Number(row.id),
+    title: row.title,
+    category: row.category,
+    summary: row.summary,
+    is_pinned: Number(row.is_pinned) === 1,
+    is_published: Number(row.is_published) === 1,
+    attachments: safeJsonParse(row.attachments_json || '[]', []),
+    views: Number(row.views || 0),
+    author_name: row.author_name,
+    published_at: row.published_at,
+    updated_at: row.updated_at,
+  };
+  if (includeContent) {
+    item.content_html = row.content_html;
+  }
+  return item;
+}
+
+function formatResource(row) {
+  if (!row) return null;
+  return {
+    id: Number(row.id),
+    title: row.title,
+    category: row.category,
+    description: row.description,
+    storage_type: row.storage_type,
+    file_url: row.file_url,
+    file_name: row.file_name,
+    file_ext: row.file_ext,
+    file_size: Number(row.file_size || 0),
+    external_code: row.external_code || '',
+    download_count: Number(row.download_count || 0),
+    is_featured: Number(row.is_featured) === 1,
+    author_name: row.author_name,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+}
+
+function formatArchive(row, includeContent = false) {
+  if (!row) return null;
+  const gallery = safeJsonParse(row.gallery_json || '[]', []);
+  const item = {
+    id: Number(row.id),
+    academic_year: row.academic_year,
+    event_type: row.event_type,
+    title: row.title,
+    event_date: row.event_date,
+    campus: row.campus,
+    champion: row.champion,
+    runner_up: row.runner_up,
+    third_place: row.third_place,
+    awards_summary: row.awards_summary,
+    cover_image: row.cover_image,
+    gallery_count: Array.isArray(gallery) ? gallery.length : 0,
+    external_media_label: row.external_media_label,
+    external_media_url: row.external_media_url,
+    is_featured: Number(row.is_featured) === 1,
+    author_name: row.author_name,
+    created_at: row.created_at,
+    updated_at: row.updated_at,
+  };
+  if (includeContent) {
+    item.gallery = Array.isArray(gallery) ? gallery : [];
+    item.content_html = row.content_html;
+  }
+  return item;
+}
+
+// 站点基础配置与统计
+router.get('/site', (_req, res) => {
+  res.json({
+    settings: getSiteSettingsObject(),
+    stats: getPublicStats(),
+  });
+});
+
+// 首页聚合数据
+router.get('/home', (_req, res) => {
+  const settings = getSiteSettingsObject();
+  const stats = getPublicStats();
+
+  const latestNotices = db
+    .all(
+      `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
+       FROM notices
+       WHERE is_published = 1
+       ORDER BY is_pinned DESC, published_at DESC, id DESC
+       LIMIT 6`
+    )
+    .map((r) => formatNotice(r, false));
+
+  const featuredArchives = db
+    .all(
+      `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+       FROM archives
+       ORDER BY is_featured DESC, academic_year DESC, event_date DESC, id DESC
+       LIMIT 4`
+    )
+    .map((r) => formatArchive(r, false));
+
+  const featuredResources = db
+    .all(
+      `SELECT *
+       FROM resources
+       ORDER BY is_featured DESC, created_at DESC, id DESC
+       LIMIT 6`
+    )
+    .map(formatResource);
+
+  res.json({
+    settings,
+    stats,
+    latestNotices,
+    featuredArchives,
+    featuredResources,
+  });
+});
+
+// 通知公告列表
+router.get('/notices', (req, res) => {
+  const category = String(req.query.category || '').trim();
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize || '10', 10) || 10));
+  const offset = (page - 1) * pageSize;
+
+  const where = ['is_published = 1'];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR summary LIKE ? OR content_html LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = `WHERE ${where.join(' AND ')}`;
+  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM notices ${whereSql}`, params);
+  const total = Number((totalRow || {}).cnt || 0);
+
+  const rows = db.all(
+    `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
+     FROM notices
+     ${whereSql}
+     ORDER BY is_pinned DESC, published_at DESC, id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
+  );
+
+  const catRows = db.all(
+    `SELECT DISTINCT category FROM notices WHERE is_published = 1 ORDER BY category ASC`
+  );
+
+  res.json({
+    items: rows.map((r) => formatNotice(r, false)),
+    total,
+    page,
+    pageSize,
+    categories: catRows.map((c) => c.category),
+  });
+});
+
+// 单条通知公告详情
+router.get('/notices/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的公告 ID' });
+  }
+  const row = db.get('SELECT * FROM notices WHERE id = ? AND is_published = 1', [id]);
+  if (!row) {
+    return res.status(404).json({ error: '公告不存在或已下线' });
+  }
+  db.run('UPDATE notices SET views = views + 1 WHERE id = ?', [id]);
+  row.views = Number(row.views || 0) + 1;
+  return res.json({ item: formatNotice(row, true) });
+});
+
+// 资料下载列表
+router.get('/resources', (req, res) => {
+  const category = String(req.query.category || '').trim();
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize || '12', 10) || 12));
+  const offset = (page - 1) * pageSize;
+
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR description LIKE ? OR file_name LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM resources ${whereSql}`, params);
+  const total = Number((totalRow || {}).cnt || 0);
+
+  const rows = db.all(
+    `SELECT * FROM resources ${whereSql} ORDER BY is_featured DESC, created_at DESC, id DESC LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
+  );
+
+  const catRows = db.all('SELECT DISTINCT category FROM resources ORDER BY category ASC');
+
+  res.json({
+    items: rows.map(formatResource),
+    total,
+    page,
+    pageSize,
+    categories: catRows.map((c) => c.category),
+  });
+});
+
+// 资料统一下载入口（自动统计次数 + 还原友好中文文件名）
+router.get('/resources/:id/download', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的资料 ID' });
+  }
+  const row = db.get('SELECT * FROM resources WHERE id = ?', [id]);
+  if (!row) {
+    return res.status(404).json({ error: '资料不存在' });
+  }
+
+  db.run('UPDATE resources SET download_count = download_count + 1 WHERE id = ?', [id]);
+
+  if (row.storage_type === 'external') {
+    const safeExternal = sanitizeUrl(row.file_url);
+    if (!safeExternal || !/^https?:\/\//i.test(safeExternal)) {
+      return res.status(400).json({ error: '该外链地址无效，请联系管理员更新' });
+    }
+    return res.redirect(302, safeExternal);
+  }
+
+  // 本地文件安全校验
+  const urlPath = String(row.file_url || '');
+  if (!urlPath.startsWith('/uploads/')) {
+    return res.status(400).json({ error: '文件路径配置异常' });
+  }
+  const relPath = urlPath.slice('/uploads/'.length);
+  const resolvedRoot = path.resolve(config.UPLOAD_DIR);
+  const absPath = path.resolve(resolvedRoot, relPath);
+  if (!absPath.startsWith(resolvedRoot + path.sep) || !fs.existsSync(absPath)) {
+    return res.status(404).json({ error: '文件已被移除或不存在，请联系协会管理员' });
+  }
+
+  const fallbackExt = path.extname(absPath);
+  let downloadName = (row.file_name || row.title || 'download').replace(/[\\/:*?"<>|]/g, '_');
+  if (fallbackExt && !downloadName.toLowerCase().endsWith(fallbackExt.toLowerCase())) {
+    downloadName += fallbackExt;
+  }
+
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  return res.download(absPath, downloadName);
+});
+
+// 记录存档列表
+router.get('/archives', (req, res) => {
+  const year = String(req.query.year || '').trim();
+  const eventType = String(req.query.event_type || '').trim();
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize || '10', 10) || 10));
+  const offset = (page - 1) * pageSize;
+
+  const where = [];
+  const params = [];
+
+  if (year && year !== '全部') {
+    where.push('academic_year = ?');
+    params.push(year);
+  }
+  if (eventType && eventType !== '全部') {
+    where.push('event_type = ?');
+    params.push(eventType);
+  }
+  if (q) {
+    where.push(
+      '(title LIKE ? OR champion LIKE ? OR runner_up LIKE ? OR third_place LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?)'
+    );
+    const like = `%${q}%`;
+    params.push(like, like, like, like, like, like);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM archives ${whereSql}`, params);
+  const total = Number((totalRow || {}).cnt || 0);
+
+  const rows = db.all(
+    `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+     FROM archives
+     ${whereSql}
+     ORDER BY academic_year DESC, event_date DESC, id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
+  );
+
+  const yearRows = db.all('SELECT DISTINCT academic_year FROM archives ORDER BY academic_year DESC');
+  const typeRows = db.all('SELECT DISTINCT event_type FROM archives ORDER BY event_type ASC');
+
+  res.json({
+    items: rows.map((r) => formatArchive(r, false)),
+    total,
+    page,
+    pageSize,
+    years: yearRows.map((y) => y.academic_year),
+    eventTypes: typeRows.map((t) => t.event_type),
+  });
+});
+
+// 单条记录存档详情
+router.get('/archives/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的存档 ID' });
+  }
+  const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
+  if (!row) {
+    return res.status(404).json({ error: '记录存档不存在' });
+  }
+  return res.json({ item: formatArchive(row, true) });
+});
+
+// 全站跨板块搜索
+router.get('/search', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  if (!q) {
+    return res.json({ q: '', notices: [], resources: [], archives: [] });
+  }
+  const like = `%${q}%`;
+
+  const notices = db
+    .all(
+      `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
+       FROM notices
+       WHERE is_published = 1 AND (title LIKE ? OR summary LIKE ? OR content_html LIKE ?)
+       ORDER BY is_pinned DESC, published_at DESC
+       LIMIT 10`,
+      [like, like, like]
+    )
+    .map((r) => formatNotice(r, false));
+
+  const resources = db
+    .all(
+      `SELECT * FROM resources
+       WHERE title LIKE ? OR description LIKE ? OR file_name LIKE ?
+       ORDER BY created_at DESC
+       LIMIT 10`,
+      [like, like, like]
+    )
+    .map(formatResource);
+
+  const archives = db
+    .all(
+      `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+       FROM archives
+       WHERE title LIKE ? OR academic_year LIKE ? OR champion LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?
+       ORDER BY academic_year DESC, event_date DESC
+       LIMIT 10`,
+      [like, like, like, like, like]
+    )
+    .map((r) => formatArchive(r, false));
+
+  return res.json({ q, notices, resources, archives });
+});
+
+module.exports = router;

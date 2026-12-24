@@ -1,0 +1,291 @@
+const express = require('express');
+const fs = require('fs');
+const db = require('../db/database');
+const { requireAuth, requireSuperAdmin } = require('../middleware/auth');
+const { uploadBackup } = require('../middleware/upload');
+const { hashPassword } = require('../utils/password');
+const { sanitizeRichHtml, sanitizeUrl } = require('../utils/sanitize');
+const { createBackupBuffer, restoreFromBackupZip } = require('../utils/backup');
+
+const router = express.Router();
+router.use(requireAuth, requireSuperAdmin);
+
+const RICH_SETTING_KEYS = new Set(['about_intro', 'about_history', 'about_leadership']);
+const URL_SETTING_KEYS = new Set([
+  'logo_url',
+  'hero_image_url',
+  'recruit_link_url',
+  'qr_wechat_url',
+  'qr_group_url',
+]);
+const PLAIN_SETTING_KEYS = new Set([
+  'site_name',
+  'site_en_name',
+  'site_subtitle',
+  'hero_title',
+  'hero_desc',
+  'recruit_title',
+  'recruit_desc',
+  'recruit_link_label',
+  'qr_wechat_label',
+  'qr_group_label',
+  'contact_address',
+  'contact_email',
+  'contact_extra',
+  'footer_copyright',
+]);
+
+// ================= 站点与协会设置 =================
+router.get('/settings', (_req, res) => {
+  const rows = db.all('SELECT key, value FROM site_settings');
+  const map = {};
+  for (const row of rows) {
+    map[row.key] = row.value;
+  }
+  try {
+    map.about_departments_list = JSON.parse(map.about_departments || '[]');
+  } catch (_) {
+    map.about_departments_list = [];
+  }
+  res.json({ settings: map });
+});
+
+router.put('/settings', (req, res) => {
+  const body = req.body || {};
+  const now = db.nowIso();
+
+  db.transaction(() => {
+    for (const [key, rawVal] of Object.entries(body)) {
+      if (key === 'about_departments_list' && Array.isArray(rawVal)) {
+        const cleanedDepts = rawVal
+          .slice(0, 16)
+          .filter((d) => d && typeof d === 'object' && String(d.name || '').trim())
+          .map((d) => ({
+            name: String(d.name || '').trim().slice(0, 40),
+            duty: String(d.duty || '').trim().slice(0, 120),
+            desc: String(d.desc || '').trim().slice(0, 400),
+          }));
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES ('about_departments', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [JSON.stringify(cleanedDepts), now],
+          { persist: false }
+        );
+        continue;
+      }
+
+      if (RICH_SETTING_KEYS.has(key)) {
+        const cleanHtml = sanitizeRichHtml(String(rawVal || ''));
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [key, cleanHtml, now],
+          { persist: false }
+        );
+      } else if (URL_SETTING_KEYS.has(key)) {
+        const valStr = String(rawVal || '').trim();
+        const safe = valStr ? sanitizeUrl(valStr) : '';
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [key, safe, now],
+          { persist: false }
+        );
+      } else if (PLAIN_SETTING_KEYS.has(key)) {
+        const cleanText = String(rawVal || '').trim().slice(0, 500);
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [key, cleanText, now],
+          { persist: false }
+        );
+      }
+    }
+  });
+
+  db.recordAudit(req.user, 'UPDATE_SETTINGS', '更新协会介绍与站点配置');
+  return res.json({ ok: true, message: '协会与站点设置已保存' });
+});
+
+// ================= 管理员与干事账号管理 =================
+router.get('/users', (_req, res) => {
+  const rows = db.all(
+    `SELECT id, username, display_name, department, role, must_change_password, is_active, created_at, last_login_at
+     FROM users
+     ORDER BY CASE role WHEN 'superadmin' THEN 0 ELSE 1 END, id ASC`
+  );
+  res.json({
+    items: rows.map((u) => ({
+      ...u,
+      id: Number(u.id),
+      must_change_password: Number(u.must_change_password) === 1,
+      is_active: Number(u.is_active) === 1,
+    })),
+  });
+});
+
+router.post('/users', (req, res) => {
+  const body = req.body || {};
+  const username = String(body.username || '').trim();
+  const displayName = String(body.display_name || '').trim();
+  const department = String(body.department || '').trim();
+  const role = body.role === 'superadmin' ? 'superadmin' : 'admin';
+  const password = String(body.password || '');
+
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) {
+    return res.status(400).json({ error: '用户名需为 3~32 位字母、数字、下划线或点号' });
+  }
+  if (!displayName) {
+    return res.status(400).json({ error: '请填写显示名称（如 竞赛部-王同学）' });
+  }
+  if (password.length < 6 || password.length > 64) {
+    return res.status(400).json({ error: '初始密码长度需在 6~64 位之间' });
+  }
+
+  const dup = db.get('SELECT id FROM users WHERE username = ?', [username]);
+  if (dup) {
+    return res.status(409).json({ error: '该用户名已存在，请换一个' });
+  }
+
+  const now = db.nowIso();
+  const result = db.run(
+    `INSERT INTO users (username, display_name, department, role, password_hash, must_change_password, is_active, created_at)
+     VALUES (?, ?, ?, ?, ?, 1, 1, ?)`,
+    [
+      username,
+      displayName.slice(0, 40),
+      department.slice(0, 40),
+      role,
+      hashPassword(password),
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（${role === 'superadmin' ? '超级管理员' : '普通干事'}）`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '管理员账号创建成功' });
+});
+
+router.put('/users/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT * FROM users WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '账号不存在' });
+
+  const body = req.body || {};
+  const displayName = String(body.display_name || existing.display_name).trim();
+  const department = String(body.department !== undefined ? body.department : existing.department).trim();
+  const role = body.role === 'superadmin' || body.role === 'admin' ? body.role : existing.role;
+  const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : Number(existing.is_active);
+  const newPassword = body.password ? String(body.password) : '';
+
+  // 防止锁死后台：禁止将自己停用或降权
+  if (id === req.user.id && (isActive === 0 || role !== 'superadmin')) {
+    return res.status(400).json({ error: '为防止后台锁死，不能停用或降权当前登录的超级管理员账号' });
+  }
+
+  // 检查至少保留 1 个活跃超管
+  if (existing.role === 'superadmin' && (role !== 'superadmin' || isActive === 0)) {
+    const activeSuperAdmins = Number(
+      (db.get("SELECT COUNT(*) AS cnt FROM users WHERE role = 'superadmin' AND is_active = 1 AND id != ?", [id]) || {}).cnt || 0
+    );
+    if (activeSuperAdmins < 1) {
+      return res.status(400).json({ error: '系统至少需要保留一位启用的超级管理员' });
+    }
+  }
+
+  if (newPassword) {
+    if (newPassword.length < 6 || newPassword.length > 64) {
+      return res.status(400).json({ error: '重置密码长度需在 6~64 位之间' });
+    }
+    db.run(
+      `UPDATE users SET display_name = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
+      [displayName.slice(0, 40), department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
+    );
+  } else {
+    db.run(
+      `UPDATE users SET display_name = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
+      [displayName.slice(0, 40), department.slice(0, 40), role, isActive, id]
+    );
+  }
+
+  db.recordAudit(req.user, 'UPDATE_USER', `更新账号 ${existing.username}（状态：${isActive ? '启用' : '停用'}，角色：${role}）`);
+  return res.json({ ok: true, message: '账号信息已更新' });
+});
+
+router.delete('/users/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (id === req.user.id) {
+    return res.status(400).json({ error: '不能删除当前正在登录的账号' });
+  }
+  const existing = db.get('SELECT * FROM users WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '账号不存在' });
+
+  if (existing.role === 'superadmin') {
+    const activeSuperAdmins = Number(
+      (db.get("SELECT COUNT(*) AS cnt FROM users WHERE role = 'superadmin' AND is_active = 1 AND id != ?", [id]) || {}).cnt || 0
+    );
+    if (activeSuperAdmins < 1) {
+      return res.status(400).json({ error: '至少需要保留一位超级管理员' });
+    }
+  }
+
+  db.run('DELETE FROM users WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_USER', `删除账号 ${existing.username}`);
+  return res.json({ ok: true, message: '账号已删除' });
+});
+
+// ================= 操作留痕日志 =================
+router.get('/logs', (req, res) => {
+  const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '50', 10) || 50));
+  const rows = db.all(
+    `SELECT id, user_id, username, display_name, action, target, created_at
+     FROM audit_logs ORDER BY id DESC LIMIT ?`,
+    [limit]
+  );
+  res.json({ items: rows });
+});
+
+// ================= 一键整站备份导出与恢复 =================
+router.get('/backup', (req, res) => {
+  try {
+    db.recordAudit(req.user, 'EXPORT_BACKUP', '导出整站数据与附件备份包');
+    const { buffer, filename } = createBackupBuffer(req.user.username);
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.setHeader('Content-Length', buffer.length);
+    return res.send(buffer);
+  } catch (err) {
+    console.error('[Backup Export Error]', err);
+    return res.status(500).json({ error: `导出备份失败：${err.message}` });
+  }
+});
+
+router.post('/restore', uploadBackup.single('backup'), (req, res) => {
+  if (!req.file) {
+    return res.status(400).json({ error: '请选择要恢复的 .zip 备份文件' });
+  }
+  const tmpPath = req.file.path;
+  try {
+    const result = restoreFromBackupZip(tmpPath, req.user.username);
+    db.recordAudit(
+      req.user,
+      'RESTORE_BACKUP',
+      `成功恢复整站备份（公告 ${result.dbStats.notices} 条，资料 ${result.dbStats.resources} 条，存档 ${result.dbStats.archives} 条，附件 ${result.restoredFilesCount} 个）`
+    );
+    return res.json({
+      ok: true,
+      message: '整站备份已成功恢复并即时生效！恢复前的状态已自动快照保存在服务器 data/ 目录中。',
+      result,
+    });
+  } catch (err) {
+    console.error('[Backup Restore Error]', err);
+    return res.status(400).json({ error: `恢复备份失败：${err.message}` });
+  } finally {
+    try {
+      if (fs.existsSync(tmpPath)) fs.unlinkSync(tmpPath);
+    } catch (_) {
+      // 忽略临时文件删除错误
+    }
+  }
+});
+
+module.exports = router;

@@ -1,0 +1,213 @@
+const fs = require('fs');
+const initSqlJs = require('sql.js');
+const config = require('../config');
+const { SCHEMA_SQL, REQUIRED_TABLES } = require('./schema');
+
+let SQL = null;
+let db = null;
+
+function normalizeParams(params) {
+  if (!Array.isArray(params)) return [];
+  return params.map((v) => {
+    if (v === undefined) return null;
+    if (typeof v === 'boolean') return v ? 1 : 0;
+    return v;
+  });
+}
+
+async function initDatabase() {
+  config.ensureDirectories();
+  SQL = await initSqlJs();
+
+  if (fs.existsSync(config.DB_PATH)) {
+    const fileBuf = fs.readFileSync(config.DB_PATH);
+    db = new SQL.Database(fileBuf);
+  } else {
+    db = new SQL.Database();
+  }
+
+  db.run(SCHEMA_SQL);
+  saveToDisk();
+  return db;
+}
+
+function getInstance() {
+  if (!db) {
+    throw new Error('数据库尚未初始化');
+  }
+  return db;
+}
+
+function saveToDisk() {
+  const instance = getInstance();
+  config.ensureDirectories();
+  const data = Buffer.from(instance.export());
+  const tmpPath = `${config.DB_PATH}.tmp`;
+  fs.writeFileSync(tmpPath, data);
+  try {
+    fs.renameSync(tmpPath, config.DB_PATH);
+  } catch (err) {
+    // 兼容 Windows 偶发文件占用导致 rename 失败的情况
+    fs.copyFileSync(tmpPath, config.DB_PATH);
+    try {
+      fs.unlinkSync(tmpPath);
+    } catch (_) {
+      // 忽略清理失败
+    }
+  }
+}
+
+function all(sql, params = []) {
+  const instance = getInstance();
+  const stmt = instance.prepare(sql);
+  try {
+    const bound = normalizeParams(params);
+    if (bound.length > 0) {
+      stmt.bind(bound);
+    }
+    const rows = [];
+    while (stmt.step()) {
+      rows.push(stmt.getAsObject());
+    }
+    return rows;
+  } finally {
+    stmt.free();
+  }
+}
+
+function get(sql, params = []) {
+  const rows = all(sql, params);
+  return rows.length > 0 ? rows[0] : null;
+}
+
+function run(sql, params = [], options = { persist: true }) {
+  const instance = getInstance();
+  const stmt = instance.prepare(sql);
+  try {
+    const bound = normalizeParams(params);
+    if (bound.length > 0) {
+      stmt.run(bound);
+    } else {
+      stmt.run();
+    }
+  } finally {
+    stmt.free();
+  }
+  const changes = instance.getRowsModified();
+  const lastRow = get('SELECT last_insert_rowid() AS id');
+  if (options.persist !== false) {
+    saveToDisk();
+  }
+  return {
+    lastInsertRowid: lastRow ? Number(lastRow.id) : 0,
+    changes,
+  };
+}
+
+function transaction(fn) {
+  const instance = getInstance();
+  instance.run('BEGIN TRANSACTION');
+  try {
+    const result = fn();
+    instance.run('COMMIT');
+    saveToDisk();
+    return result;
+  } catch (err) {
+    try {
+      instance.run('ROLLBACK');
+    } catch (_) {
+      // 忽略回滚异常
+    }
+    throw err;
+  }
+}
+
+function validateDatabaseBuffer(buffer) {
+  if (!SQL) {
+    throw new Error('SQL 引擎尚未就绪');
+  }
+  let testDb = null;
+  try {
+    testDb = new SQL.Database(buffer);
+    const stmt = testDb.prepare("SELECT name FROM sqlite_master WHERE type='table'");
+    const tables = new Set();
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      if (row && row.name) tables.add(row.name);
+    }
+    stmt.free();
+
+    const missing = REQUIRED_TABLES.filter((t) => !tables.has(t));
+    if (missing.length > 0) {
+      throw new Error(`备份数据库缺少核心数据表：${missing.join(', ')}`);
+    }
+
+    const stats = {};
+    for (const tableName of ['users', 'notices', 'resources', 'archives']) {
+      const countStmt = testDb.prepare(`SELECT COUNT(*) AS cnt FROM ${tableName}`);
+      countStmt.step();
+      const row = countStmt.getAsObject();
+      stats[tableName] = Number(row.cnt || 0);
+      countStmt.free();
+    }
+    if (stats.users < 1) {
+      throw new Error('备份数据库中没有任何管理员账号，已拒绝恢复以防后台锁死');
+    }
+    return stats;
+  } finally {
+    if (testDb) testDb.close();
+  }
+}
+
+function reloadFromBuffer(buffer) {
+  const stats = validateDatabaseBuffer(buffer);
+  const newDb = new SQL.Database(buffer);
+  newDb.run(SCHEMA_SQL);
+  if (db) {
+    try {
+      db.close();
+    } catch (_) {
+      // 忽略关闭异常
+    }
+  }
+  db = newDb;
+  saveToDisk();
+  return stats;
+}
+
+function nowIso() {
+  return new Date().toISOString();
+}
+
+function recordAudit(user, action, target = '') {
+  try {
+    run(
+      `INSERT INTO audit_logs (user_id, username, display_name, action, target, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)`,
+      [
+        user ? user.id : null,
+        user ? user.username : 'system',
+        user ? user.display_name : '系统',
+        action,
+        String(target || '').slice(0, 240),
+        nowIso(),
+      ]
+    );
+  } catch (err) {
+    console.error('[AuditLog] 写入日志失败:', err.message);
+  }
+}
+
+module.exports = {
+  initDatabase,
+  getInstance,
+  saveToDisk,
+  all,
+  get,
+  run,
+  transaction,
+  validateDatabaseBuffer,
+  reloadFromBuffer,
+  recordAudit,
+  nowIso,
+};
