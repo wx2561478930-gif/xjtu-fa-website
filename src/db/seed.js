@@ -67,15 +67,15 @@ const DEFAULT_SETTINGS = {
   about_identity: `<p><strong>西安交通大学学生足球协会视觉标识</strong>由协会会徽与正式多字体中文名称组成，融合交大蓝学院底色、荣誉金镶边与绿茵足球意象，体现西交大足协规范、团结、拼搏的精神风貌。</p>
 <p>协会对外海报、秩序册、官方文件与宣传物料请统一使用本站展示的标准会徽与名称标识，如需修改标识释义或更换标准图样，请登录后台「协会与站点设置」操作。</p>`,
   friendly_links: JSON.stringify(DEFAULT_FRIENDLY_LINKS),
-  recruit_title: '加入我们 · 招新与赛事报名引导',
+  recruit_title: '加入我们',
   recruit_desc:
-    '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的赛事组织者，西交大足协都期待你的加入！赛事报名表可在「资料下载」栏目获取，也可扫描下方二维码关注最新动态。',
-  recruit_link_label: '查看最新招新与报名通知',
+    '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的组织骨干，西安交通大学学生足球协会都期待与你并肩同行！欢迎扫描下方二维码关注官方动态并加入招新交流群。',
+  recruit_link_label: '前往招新问卷',
   recruit_link_url: '',
   qr_wechat_url: '/assets/qr-placeholder.svg',
   qr_wechat_label: '西交大足协官方微信公众号',
   qr_group_url: '/assets/qr-placeholder.svg',
-  qr_group_label: '招新与赛事通知交流群',
+  qr_group_label: '西交大足协招新交流群',
   contact_address: '西安交通大学兴庆校区体育中心 / 创新港校区文体中心',
   contact_email: 'xjtufa@example.edu.cn',
   contact_extra: '建议在后台补充官方 QQ 群号、微信公众号名称及招新时间',
@@ -84,6 +84,30 @@ const DEFAULT_SETTINGS = {
 
 function ensureDefaultSettings() {
   const now = db.nowIso();
+  const legacyUpgrades = [
+    {
+      key: 'recruit_title',
+      oldValue: '加入我们 · 招新与赛事报名引导',
+      newValue: DEFAULT_SETTINGS.recruit_title,
+    },
+    {
+      key: 'recruit_desc',
+      oldValue:
+        '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的赛事组织者，西交大足协都期待你的加入！赛事报名表可在「资料下载」栏目获取，也可扫描下方二维码关注最新动态。',
+      newValue: DEFAULT_SETTINGS.recruit_desc,
+    },
+    {
+      key: 'recruit_link_label',
+      oldValue: '查看最新招新与报名通知',
+      newValue: DEFAULT_SETTINGS.recruit_link_label,
+    },
+    {
+      key: 'qr_group_label',
+      oldValue: '招新与赛事通知交流群',
+      newValue: DEFAULT_SETTINGS.qr_group_label,
+    },
+  ];
+
   db.transaction(() => {
     for (const [key, value] of Object.entries(DEFAULT_SETTINGS)) {
       db.run(
@@ -92,6 +116,107 @@ function ensureDefaultSettings() {
         { persist: false }
       );
     }
+    // 仅当旧数据库仍保留初始默认含“赛事报名”的文案时，平滑更新为新版纯「加入我们」默认文案
+    for (const item of legacyUpgrades) {
+      db.run(
+        `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = ? AND value = ?`,
+        [item.newValue, now, item.key, item.oldValue],
+        { persist: false }
+      );
+    }
+  });
+}
+
+function seedNewsDemoIfNeeded() {
+  if (!config.SEED_DEMO_DATA) return;
+  const flag = db.get("SELECT value FROM site_settings WHERE key = 'news_demo_seeded'");
+  if (flag && flag.value === '1') return;
+
+  const existingNews = db.get('SELECT COUNT(*) AS cnt FROM news');
+  const now = db.nowIso();
+
+  if (existingNews && Number(existingNews.cnt) > 0) {
+    db.run(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES ('news_demo_seeded', '1', ?)
+       ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+      [now]
+    );
+    return;
+  }
+
+  const adminUser = db.get("SELECT id, display_name FROM users WHERE role = 'superadmin' ORDER BY id ASC LIMIT 1");
+  const authorId = adminUser ? Number(adminUser.id) : null;
+  const authorName = adminUser ? adminUser.display_name : config.INIT_ADMIN_NAME;
+
+  const demoNews = [
+    {
+      title: '【示范】西安交通大学「交大杯」校园足球联赛精彩开幕，绿茵逐梦燃动全校',
+      category: '赛事战报',
+      summary:
+        '来自兴庆、雁塔与创新港校区的各书院、学院代表队齐聚绿茵场，揭幕战攻防精彩纷呈，全面展现交大学子团结拼搏的体育风貌。',
+      cover_image: '/assets/hero-default.svg',
+      content_html: `<p>春风拂面，绿茵焕新。西安交通大学「交大杯」校园足球联赛在师生们的热烈掌声中正式拉开帷幕。</p>
+<p>揭幕战双方队员精神饱满、配合默契，精准的边路传中与多次门前险情引来场边阵阵喝彩。裁判委员会派出骨干裁判组全程公正执裁，保障赛事规范有序推进。</p>
+<blockquote>温馨提示：本条为系统首次引入「新闻动态」时生成的示范新闻，管理员可在后台「新闻动态管理」中上传真实比赛照片、修改正文或一键开关首页顶部大展板轮播。</blockquote>`,
+      is_carousel: 1,
+      carousel_order: 30,
+      published_at: '2026-03-18T10:00:00.000Z',
+    },
+    {
+      title: '【示范】西交大足协举办新学期校园足球裁判规则专题讲座与实操演练',
+      category: '协会要闻',
+      summary:
+        '裁判委员会结合最新足球竞赛规则修订要点开展案例复盘与边裁旗语实操，进一步提升校内足球赛事专业执裁水平。',
+      cover_image: '/assets/hero-default.svg',
+      content_html: `<p>为打造更加专业、公正的校园足球竞赛环境，西安交通大学学生足球协会裁判委员会组织开展了新学期专题培训。</p>
+<p>培训分为室内规则研讨与场地实操两部分，围绕越位判定、犯规尺度及裁判组跑位协作进行了深入讲解与模拟演练，新老裁判员均收获颇丰。</p>`,
+      is_carousel: 1,
+      carousel_order: 20,
+      published_at: '2026-03-10T14:30:00.000Z',
+    },
+    {
+      title: '【示范】兴庆与创新港双校区足球文化交流友谊赛圆满举行',
+      category: '校园交流',
+      summary:
+        '以球会友，凝聚跨校区绿茵情谊。多支跨书院、跨学院联队展开友谊切磋，赛后围绕校园足球发展与赛事组织展开深入交流。',
+      cover_image: '/assets/hero-default.svg',
+      content_html: `<p>为进一步加强兴庆校区与创新港校区足球爱好者的互动交流，西安交通大学学生足球协会组织开展了跨校区足球文化交流友谊赛。</p>
+<p>比赛中大家秉持“友谊第一、比赛第二”的精神尽情奔跑，赛后围坐畅谈技战术心得与校园足球文化建设，充分诠释了交大足协“以球会友”的初心。</p>`,
+      is_carousel: 1,
+      carousel_order: 10,
+      published_at: '2026-03-02T09:00:00.000Z',
+    },
+  ];
+
+  db.transaction(() => {
+    for (const item of demoNews) {
+      db.run(
+        `INSERT INTO news (title, category, summary, cover_image, content_html, is_carousel, carousel_order, is_published, views, author_id, author_name, published_at, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?, ?, ?, ?, ?, ?)`,
+        [
+          item.title,
+          item.category,
+          item.summary,
+          item.cover_image,
+          item.content_html,
+          item.is_carousel,
+          item.carousel_order,
+          Math.floor(Math.random() * 70) + 40,
+          authorId,
+          authorName,
+          item.published_at,
+          item.published_at,
+          now,
+        ],
+        { persist: false }
+      );
+    }
+    db.run(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES ('news_demo_seeded', '1', ?)
+       ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+      [now],
+      { persist: false }
+    );
   });
 }
 
@@ -100,6 +225,7 @@ function seedInitialDataIfNeeded() {
 
   const existingUsers = db.get('SELECT COUNT(*) AS cnt FROM users');
   if (existingUsers && Number(existingUsers.cnt) > 0) {
+    seedNewsDemoIfNeeded();
     return;
   }
 
@@ -385,6 +511,8 @@ function seedInitialDataIfNeeded() {
       );
     }
   });
+
+  seedNewsDemoIfNeeded();
 
   console.log(`[Init] 已初始化默认超级管理员账号: ${config.INIT_ADMIN_USERNAME}`);
   if (isDefaultPassword) {

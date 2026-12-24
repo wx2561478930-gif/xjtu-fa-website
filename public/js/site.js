@@ -7,12 +7,21 @@
   const state = {
     settings: null,
     stats: null,
+    newsFilter: { category: '全部', q: '', page: 1 },
     noticeFilter: { category: '全部', q: '', page: 1 },
     resourceFilter: { category: '全部', q: '', page: 1 },
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     lightboxImages: [],
     lightboxIndex: 0,
+    carouselTimer: null,
   };
+
+  function stopCarouselTimer() {
+    if (state.carouselTimer) {
+      clearInterval(state.carouselTimer);
+      state.carouselTimer = null;
+    }
+  }
 
   const mainEl = document.getElementById('appMain');
   const mobileDrawer = document.getElementById('mobileDrawer');
@@ -96,6 +105,26 @@
     if (cat === '招新公告') return 'badge-gold';
     if (cat === '训练安排') return 'badge-blue';
     return 'badge-gray';
+  }
+
+  function renderNewsCard(item) {
+    const cover = item.cover_image || '/assets/hero-default.svg';
+    return `
+      <a class="news-card" href="#/news/${item.id}">
+        <div class="news-card-cover">
+          <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" loading="lazy">
+          <span class="news-card-cat-badge">${escapeHtml(item.category)}</span>
+        </div>
+        <div class="news-card-body">
+          <h3 class="news-card-title">${escapeHtml(item.title)}</h3>
+          ${item.summary ? `<p class="news-card-summary">${escapeHtml(item.summary)}</p>` : ''}
+          <div class="news-card-footer">
+            <span>${formatDate(item.published_at)}</span>
+            <span>阅读 ${Number(item.views || 0)}</span>
+          </div>
+        </div>
+      </a>
+    `;
   }
 
   function renderNoticeCard(n) {
@@ -196,31 +225,30 @@
     `;
   }
 
-  function renderRecruitSection(s) {
+  function renderJoinUsSection(s) {
     const linkBtn = s.recruit_link_url
-      ? `<a class="btn btn-green" href="${escapeHtml(s.recruit_link_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.recruit_link_label || '前往报名问卷')}</a>`
-      : `<a class="btn btn-green" href="#/notices">查看最新招新与赛事通知</a>`;
+      ? `<div style="display:flex;gap:10px;flex-wrap:wrap;">
+          <a class="btn btn-green" href="${escapeHtml(s.recruit_link_url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(s.recruit_link_label || '前往招新问卷')}</a>
+        </div>`
+      : '';
 
     return `
       <section class="section-block">
         <div class="recruit-banner">
           <div>
-            <span class="badge badge-green" style="margin-bottom:10px;">加入我们 · 参与赛事</span>
-            <h2 class="recruit-title">${escapeHtml(s.recruit_title || '加入西交大足协')}</h2>
+            <span class="badge badge-green" style="margin-bottom:10px;">加入我们</span>
+            <h2 class="recruit-title">${escapeHtml(s.recruit_title || '加入我们')}</h2>
             <p class="recruit-desc">${escapeHtml(s.recruit_desc || '')}</p>
-            <div style="display:flex;gap:10px;flex-wrap:wrap;">
-              ${linkBtn}
-              <a class="btn btn-outline" href="#/resources">下载招新与比赛报名表</a>
-            </div>
+            ${linkBtn}
           </div>
           <div class="qr-group">
             <div class="qr-card">
               <img src="${escapeHtml(s.qr_wechat_url || '/assets/qr-placeholder.svg')}" alt="微信公众号二维码" loading="lazy">
-              <div class="qr-card-label">${escapeHtml(s.qr_wechat_label || '官方微信公众号')}</div>
+              <div class="qr-card-label">${escapeHtml(s.qr_wechat_label || '西交大足协官方微信公众号')}</div>
             </div>
             <div class="qr-card">
-              <img src="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}" alt="官方交流群二维码" loading="lazy">
-              <div class="qr-card-label">${escapeHtml(s.qr_group_label || '招新与赛事交流群')}</div>
+              <img src="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}" alt="招新交流群二维码" loading="lazy">
+              <div class="qr-card-label">${escapeHtml(s.qr_group_label || '西交大足协招新交流群')}</div>
             </div>
           </div>
         </div>
@@ -240,6 +268,57 @@
     `;
   }
 
+  function initNewsCarousel(slidesCount) {
+    stopCarouselTimer();
+    const viewport = document.getElementById('newsCarouselViewport');
+    if (!viewport || slidesCount <= 1) return;
+
+    let current = 0;
+    const slides = viewport.querySelectorAll('.news-carousel-slide');
+    const dots = viewport.querySelectorAll('.carousel-dot');
+
+    function goTo(idx) {
+      current = (idx + slidesCount) % slidesCount;
+      slides.forEach((el, i) => el.classList.toggle('active', i === current));
+      dots.forEach((el, i) => el.classList.toggle('active', i === current));
+    }
+
+    const prevBtn = document.getElementById('carouselPrevBtn');
+    const nextBtn = document.getElementById('carouselNextBtn');
+    if (prevBtn) prevBtn.addEventListener('click', () => { goTo(current - 1); restartAuto(); });
+    if (nextBtn) nextBtn.addEventListener('click', () => { goTo(current + 1); restartAuto(); });
+
+    dots.forEach((dot) => {
+      dot.addEventListener('click', () => {
+        goTo(parseInt(dot.getAttribute('data-slide-idx'), 10) || 0);
+        restartAuto();
+      });
+    });
+
+    // 移动端左右滑动支持
+    let touchStartX = 0;
+    viewport.addEventListener('touchstart', (e) => {
+      touchStartX = e.touches && e.touches[0] ? e.touches[0].clientX : 0;
+    }, { passive: true });
+    viewport.addEventListener('touchend', (e) => {
+      const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : 0;
+      const diff = endX - touchStartX;
+      if (Math.abs(diff) > 45) {
+        goTo(diff > 0 ? current - 1 : current + 1);
+        restartAuto();
+      }
+    }, { passive: true });
+
+    function restartAuto() {
+      stopCarouselTimer();
+      state.carouselTimer = setInterval(() => goTo(current + 1), 5000);
+    }
+
+    viewport.addEventListener('mouseenter', stopCarouselTimer);
+    viewport.addEventListener('mouseleave', restartAuto);
+    restartAuto();
+  }
+
   /* ==================== 各页面视图渲染 ==================== */
   async function renderHome() {
     updateActiveNav('home');
@@ -249,100 +328,149 @@
     state.stats = data.stats;
 
     const s = data.settings;
-    const st = data.stats;
     const heroImg = s.hero_image_url || '/assets/hero-default.svg';
+    const carouselList = Array.isArray(data.carouselNews) ? data.carouselNews : [];
+    const latestNews = Array.isArray(data.latestNews) ? data.latestNews : [];
+
+    let carouselHtml = '';
+    if (carouselList.length > 0) {
+      carouselHtml = `
+        <section class="news-carousel-section" aria-label="焦点新闻滚动栏">
+          <div class="news-carousel-viewport" id="newsCarouselViewport">
+            ${carouselList
+              .map(
+                (item, idx) => `
+              <div class="news-carousel-slide ${idx === 0 ? 'active' : ''}">
+                <img src="${escapeHtml(item.cover_image || heroImg)}" alt="${escapeHtml(item.title)}" class="news-carousel-bg">
+                <div class="news-carousel-scrim"></div>
+                <div class="news-carousel-content">
+                  <div class="container">
+                    <div class="news-carousel-meta">
+                      <span class="news-carousel-cat">${escapeHtml(item.category)}</span>
+                      <span class="news-carousel-date">${formatDate(item.published_at)}</span>
+                    </div>
+                    <h1 class="news-carousel-title">${escapeHtml(item.title)}</h1>
+                    ${item.summary ? `<p class="news-carousel-summary">${escapeHtml(item.summary)}</p>` : ''}
+                    <a href="#/news/${item.id}" class="btn btn-primary btn-lg" style="background:linear-gradient(135deg,#e5ba56,#c89b3c);color:#0f172a;font-weight:800;">阅读全文 →</a>
+                  </div>
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+            ${
+              carouselList.length > 1
+                ? `
+              <button type="button" class="carousel-arrow carousel-prev" id="carouselPrevBtn" aria-label="上一条">&#8249;</button>
+              <button type="button" class="carousel-arrow carousel-next" id="carouselNextBtn" aria-label="下一条">&#8250;</button>
+              <div class="carousel-dots">
+                ${carouselList
+                  .map(
+                    (_item, idx) =>
+                      `<button type="button" class="carousel-dot ${idx === 0 ? 'active' : ''}" data-slide-idx="${idx}" aria-label="第 ${idx + 1} 条新闻"></button>`
+                  )
+                  .join('')}
+              </div>
+            `
+                : ''
+            }
+          </div>
+        </section>
+      `;
+    } else {
+      carouselHtml = `
+        <section class="news-carousel-section">
+          <div class="news-carousel-viewport">
+            <div class="news-carousel-slide active">
+              <img src="${escapeHtml(heroImg)}" alt="西交大足协" class="news-carousel-bg">
+              <div class="news-carousel-scrim"></div>
+              <div class="news-carousel-content">
+                <div class="container">
+                  <h1 class="news-carousel-title">${escapeHtml(s.hero_title || '西安交通大学学生足球协会')}</h1>
+                  <p class="news-carousel-summary">${escapeHtml(s.hero_desc || '')}</p>
+                  <a href="#/news" class="btn btn-primary btn-lg" style="background:linear-gradient(135deg,#e5ba56,#c89b3c);color:#0f172a;font-weight:800;">浏览新闻动态 →</a>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+      `;
+    }
 
     mainEl.innerHTML = `
-      <section class="hero-section">
-        <img src="${escapeHtml(heroImg)}" alt="交大绿茵横幅" class="hero-bg-img">
-        <div class="hero-overlay"></div>
-        <div class="container hero-content">
-          <div>
-            <div class="hero-eyebrow">
-              <span>●</span>
-              <span>${escapeHtml(s.site_en_name || 'XJTUFA OFFICIAL WEBSITE')}</span>
-            </div>
-            <h1 class="hero-title">${escapeHtml(s.hero_title || s.site_name)}</h1>
-            <p class="hero-desc">${escapeHtml(s.hero_desc || '')}</p>
-            <div class="hero-actions">
-              <a href="#/notices" class="btn btn-hero-gold btn-lg">查看通知公告</a>
-              <a href="#/resources" class="btn btn-hero-glass btn-lg">下载规程与报名表</a>
-              <a href="#/archives" class="btn btn-hero-glass btn-lg">历届赛事存档</a>
-            </div>
-          </div>
-
-          <div class="hero-stats-panel" aria-label="协会数据概览">
-            <div class="hero-stat-box">
-              <div class="hero-stat-num">${st.notices}</div>
-              <div class="hero-stat-label">官方通知公告</div>
-            </div>
-            <div class="hero-stat-box">
-              <div class="hero-stat-num">${st.resources}</div>
-              <div class="hero-stat-label">公开资料文件</div>
-            </div>
-            <div class="hero-stat-box">
-              <div class="hero-stat-num">${st.archives}</div>
-              <div class="hero-stat-label">历届赛事存档</div>
-            </div>
-            <div class="hero-stat-box">
-              <div class="hero-stat-num">${st.downloads}</div>
-              <div class="hero-stat-label">资料累计下载</div>
-            </div>
-          </div>
-        </div>
-      </section>
+      ${carouselHtml}
 
       <div class="container">
-        <div class="section-block home-split">
-          <section>
-            <div class="section-header">
-              <div class="section-title-wrap">
-                <h2 class="section-title">最新通知公告</h2>
-                <span class="section-sub">赛事安排、招新通知与裁判培训动态</span>
-              </div>
-              <a href="#/notices" class="section-more">全部公告 →</a>
-            </div>
-            ${
-              data.latestNotices.length
-                ? `<div class="notice-list">${data.latestNotices.map(renderNoticeCard).join('')}</div>`
-                : `<div class="card empty-state"><div class="empty-state-title">暂无公开公告</div></div>`
-            }
-          </section>
-
-          <section>
-            <div class="section-header">
-              <div class="section-title-wrap">
-                <h2 class="section-title">常用资料下载</h2>
-                <span class="section-sub">协会章程、竞赛规程与报名表格</span>
-              </div>
-              <a href="#/resources" class="section-more">资料库 →</a>
-            </div>
-            ${
-              data.featuredResources.length
-                ? `<div class="resource-list">${data.featuredResources.map(renderResourceCard).join('')}</div>`
-                : `<div class="card empty-state"><div class="empty-state-title">暂无公开资料</div></div>`
-            }
-          </section>
-        </div>
-
+        <!-- 1. 最首先显示：新闻动态 -->
         <section class="section-block">
           <div class="section-header">
             <div class="section-title-wrap">
-              <h2 class="section-title">精选赛事与记录存档</h2>
-              <span class="section-sub">定格交大绿茵荣耀，留存历届杯赛战绩与青春记忆</span>
+              <h2 class="section-title">新闻动态</h2>
+              <span class="section-sub">聚焦交大绿茵赛场战报、协会要闻与校园足球交流</span>
             </div>
-            <a href="#/archives" class="section-more">进入存档馆 →</a>
+            <a href="#/news" class="section-more">全部新闻 →</a>
+          </div>
+          ${
+            latestNews.length
+              ? `<div class="news-grid">${latestNews.map(renderNewsCard).join('')}</div>`
+              : `<div class="card empty-state"><div class="empty-state-title">暂无新闻动态</div></div>`
+          }
+        </section>
+
+        <!-- 2. 通知公告 -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <h2 class="section-title">通知公告</h2>
+              <span class="section-sub">协会最新通知、招新公告、培训安排与重要公示</span>
+            </div>
+            <a href="#/notices" class="section-more">全部公告 →</a>
+          </div>
+          ${
+            data.latestNotices.length
+              ? `<div class="notice-list">${data.latestNotices.map(renderNoticeCard).join('')}</div>`
+              : `<div class="card empty-state"><div class="empty-state-title">暂无公开公告</div></div>`
+          }
+        </section>
+
+        <!-- 3. 赛事记录 -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <h2 class="section-title">赛事记录</h2>
+              <span class="section-sub">定格交大绿茵荣耀，留存历届赛事战绩与精彩瞬间</span>
+            </div>
+            <a href="#/archives" class="section-more">全部赛事记录 →</a>
           </div>
           ${
             data.featuredArchives.length
               ? `<div class="archive-grid">${data.featuredArchives.map(renderArchiveCard).join('')}</div>`
-              : `<div class="card empty-state"><div class="empty-state-title">暂无赛事存档</div></div>`
+              : `<div class="card empty-state"><div class="empty-state-title">暂无赛事记录</div></div>`
           }
         </section>
 
-        ${renderRecruitSection(s)}
+        <!-- 4. 资料下载（往后排） -->
+        <section class="section-block">
+          <div class="section-header">
+            <div class="section-title-wrap">
+              <h2 class="section-title">资料下载</h2>
+              <span class="section-sub">协会章程、竞赛规程、常用表格与裁判资料</span>
+            </div>
+            <a href="#/resources" class="section-more">全部资料 →</a>
+          </div>
+          ${
+            data.featuredResources.length
+              ? `<div class="resource-grid">${data.featuredResources.map(renderResourceCard).join('')}</div>`
+              : `<div class="card empty-state"><div class="empty-state-title">暂无公开资料</div></div>`
+          }
+        </section>
+
+        <!-- 5. 加入我们（仅在主页最下方显示，不含任何赛事报名元素） -->
+        ${renderJoinUsSection(s)}
       </div>
     `;
+
+    initNewsCarousel(carouselList.length);
   }
 
   async function renderAbout(subTab = 'intro') {
@@ -473,10 +601,115 @@
             ${panelHtml}
           </div>
         </div>
-
-        ${renderRecruitSection(s)}
       </div>
     `;
+  }
+
+  async function renderNews() {
+    updateActiveNav('news');
+    await ensureSiteSettings();
+    mainEl.innerHTML = '<div class="loading-box">正在加载新闻动态...</div>';
+
+    const { category, q, page } = state.newsFilter;
+    const params = new URLSearchParams({ page: String(page), pageSize: '9' });
+    if (category && category !== '全部') params.set('category', category);
+    if (q) params.set('q', q);
+
+    const data = await apiFetch(`/api/public/news?${params.toString()}`);
+    const defaultCats = ['协会要闻', '赛事战报', '绿茵人物', '校园交流'];
+    const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
+
+    mainEl.innerHTML = `
+      <div class="page-banner">
+        <div class="container">
+          <h1>新闻动态</h1>
+          <p>聚焦西安交通大学校园足球最新战报、协会要闻与绿茵文化风采</p>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="filter-toolbar">
+          <div class="filter-pills">
+            ${allCats
+              .map(
+                (cat) =>
+                  `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-news-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+              )
+              .join('')}
+          </div>
+          <form class="filter-search" id="newsSearchForm">
+            <input type="search" class="form-input" id="newsSearchInput" value="${escapeHtml(q)}" placeholder="搜索新闻标题或正文...">
+            <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+          </form>
+        </div>
+
+        ${
+          data.items.length
+            ? `<div class="news-grid">${data.items.map(renderNewsCard).join('')}</div>`
+            : `<div class="card empty-state"><div class="empty-state-title">没有找到符合条件的新闻动态</div><p style="margin:0;font-size:13px;">请尝试切换分类或清空搜索词</p></div>`
+        }
+
+        ${renderPagination(data.page, data.pageSize, data.total, 'news')}
+      </div>
+    `;
+
+    const form = document.getElementById('newsSearchForm');
+    if (form) {
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        state.newsFilter.q = document.getElementById('newsSearchInput').value.trim();
+        state.newsFilter.page = 1;
+        renderNews();
+      });
+    }
+  }
+
+  async function renderNewsDetail(id) {
+    updateActiveNav('news');
+    await ensureSiteSettings();
+    mainEl.innerHTML = '<div class="loading-box">正在加载新闻详情...</div>';
+
+    const data = await apiFetch(`/api/public/news/${id}`);
+    const item = data.item;
+
+    mainEl.innerHTML = `
+      <div class="container detail-container">
+        <div class="detail-breadcrumb">
+          <a href="#/news" class="btn btn-outline btn-sm">← 返回新闻动态列表</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="copyNewsShareBtn">复制本页分享链接</button>
+        </div>
+
+        <article class="detail-card">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-green">${escapeHtml(item.category)}</span>
+          </div>
+          <h1 class="detail-title">${escapeHtml(item.title)}</h1>
+          <div class="detail-meta-bar">
+            <span>发布时间：${formatDate(item.published_at)}</span>
+            <span>编辑：${escapeHtml(item.author_name || '西交大足协')}</span>
+            <span>浏览次数：${Number(item.views || 0)}</span>
+          </div>
+
+          ${
+            item.cover_image
+              ? `<div style="margin-bottom:22px;border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--border-color);">
+                  <img src="${escapeHtml(item.cover_image)}" alt="${escapeHtml(item.title)}" style="width:100%;max-height:420px;object-fit:cover;">
+                </div>`
+              : ''
+          }
+
+          <div class="prose">${item.content_html || ''}</div>
+        </article>
+      </div>
+    `;
+
+    const shareBtn = document.getElementById('copyNewsShareBtn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', async () => {
+        const ok = await copyText(window.location.href);
+        showToast(ok ? '已复制分享链接，可直接发到微信/QQ群' : '复制失败，请手动复制浏览器地址栏', ok ? 'success' : 'warning');
+      });
+    }
   }
 
   async function renderNotices() {
@@ -663,7 +896,7 @@
   async function renderArchives() {
     updateActiveNav('archives');
     await ensureSiteSettings();
-    mainEl.innerHTML = '<div class="loading-box">正在加载历届记录存档...</div>';
+    mainEl.innerHTML = '<div class="loading-box">正在加载历届赛事记录...</div>';
 
     const { year, eventType, q, page } = state.archiveFilter;
     const params = new URLSearchParams({ page: String(page), pageSize: '10' });
@@ -679,7 +912,7 @@
     mainEl.innerHTML = `
       <div class="page-banner">
         <div class="container">
-          <h1>记录存档</h1>
+          <h1>赛事记录</h1>
           <p>按学年与赛事归档西交大历届足球比赛战绩、荣誉榜与精彩绿茵图文回顾</p>
         </div>
       </div>
@@ -715,7 +948,7 @@
         ${
           data.items.length
             ? `<div class="archive-grid">${data.items.map(renderArchiveCard).join('')}</div>`
-            : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的记录存档</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
+            : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事记录</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
         }
 
         ${renderPagination(data.page, data.pageSize, data.total, 'archives')}
@@ -748,7 +981,7 @@
     mainEl.innerHTML = `
       <div class="container detail-container">
         <div class="detail-breadcrumb">
-          <a href="#/archives" class="btn btn-outline btn-sm">← 返回记录存档列表</a>
+          <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事记录列表</a>
           <button type="button" class="btn btn-ghost btn-sm" id="copyArchiveShareBtn">复制本页分享链接</button>
         </div>
 
@@ -861,20 +1094,20 @@
     const keyword = (q || '').trim();
     mainEl.innerHTML = '<div class="loading-box">正在全站检索...</div>';
     const data = await apiFetch(`/api/public/search?q=${encodeURIComponent(keyword)}`);
-
-    const totalCount = data.notices.length + data.resources.length + data.archives.length;
+    const newsList = Array.isArray(data.news) ? data.news : [];
+    const totalCount = newsList.length + data.notices.length + data.resources.length + data.archives.length;
 
     mainEl.innerHTML = `
       <div class="page-banner">
         <div class="container">
           <h1>全站检索结果</h1>
-          <p>${keyword ? `关键词「${escapeHtml(keyword)}」共找到 ${totalCount} 条相关记录` : '请输入关键词搜索公告、资料与赛事存档'}</p>
+          <p>${keyword ? `关键词「${escapeHtml(keyword)}」共找到 ${totalCount} 条相关记录` : '请输入关键词搜索新闻、公告、赛事记录与资料'}</p>
         </div>
       </div>
 
       <div class="container">
         <form class="filter-toolbar" id="pageGlobalSearchForm">
-          <input type="search" class="form-input" id="pageGlobalSearchInput" value="${escapeHtml(keyword)}" placeholder="输入关键词搜索全站公告、资料与历届存档..." style="flex:1;min-width:200px;">
+          <input type="search" class="form-input" id="pageGlobalSearchInput" value="${escapeHtml(keyword)}" placeholder="输入关键词搜索全站新闻、公告、赛事记录与资料..." style="flex:1;min-width:200px;">
           <button type="submit" class="btn btn-primary">重新搜索</button>
         </form>
 
@@ -882,13 +1115,29 @@
           !keyword
             ? '<div class="card empty-state"><div class="empty-state-title">请输入关键词开始搜索</div></div>'
             : totalCount === 0
-            ? '<div class="card empty-state"><div class="empty-state-title">未找到相关内容</div><p style="margin:0;font-size:13px;">建议尝试更简短的关键词，如“交大杯”“报名表”“裁判”</p></div>'
+            ? '<div class="card empty-state"><div class="empty-state-title">未找到相关内容</div><p style="margin:0;font-size:13px;">建议尝试更简短的关键词，如“交大杯”“新生杯”“裁判”</p></div>'
             : `
               ${
-                data.notices.length
+                newsList.length
                   ? `<section class="section-block" style="padding-top:12px;">
+                      <div class="section-header"><h2 class="section-title">相关新闻动态（${newsList.length}）</h2></div>
+                      <div class="news-grid">${newsList.map(renderNewsCard).join('')}</div>
+                    </section>`
+                  : ''
+              }
+              ${
+                data.notices.length
+                  ? `<section class="section-block">
                       <div class="section-header"><h2 class="section-title">相关通知公告（${data.notices.length}）</h2></div>
                       <div class="notice-list">${data.notices.map(renderNoticeCard).join('')}</div>
+                    </section>`
+                  : ''
+              }
+              ${
+                data.archives.length
+                  ? `<section class="section-block">
+                      <div class="section-header"><h2 class="section-title">相关赛事记录（${data.archives.length}）</h2></div>
+                      <div class="archive-grid">${data.archives.map(renderArchiveCard).join('')}</div>
                     </section>`
                   : ''
               }
@@ -897,14 +1146,6 @@
                   ? `<section class="section-block">
                       <div class="section-header"><h2 class="section-title">相关资料下载（${data.resources.length}）</h2></div>
                       <div class="resource-grid">${data.resources.map(renderResourceCard).join('')}</div>
-                    </section>`
-                  : ''
-              }
-              ${
-                data.archives.length
-                  ? `<section class="section-block">
-                      <div class="section-header"><h2 class="section-title">相关记录存档（${data.archives.length}）</h2></div>
-                      <div class="archive-grid">${data.archives.map(renderArchiveCard).join('')}</div>
                     </section>`
                   : ''
               }
@@ -967,6 +1208,14 @@
       return;
     }
 
+    const newsCatBtn = e.target.closest('[data-news-cat]');
+    if (newsCatBtn) {
+      state.newsFilter.category = newsCatBtn.getAttribute('data-news-cat');
+      state.newsFilter.page = 1;
+      renderNews();
+      return;
+    }
+
     const noticeCatBtn = e.target.closest('[data-notice-cat]');
     if (noticeCatBtn) {
       state.noticeFilter.category = noticeCatBtn.getAttribute('data-notice-cat');
@@ -1003,7 +1252,10 @@
     if (pageBtn && !pageBtn.disabled) {
       const type = pageBtn.getAttribute('data-page-type');
       const targetPage = parseInt(pageBtn.getAttribute('data-page'), 10) || 1;
-      if (type === 'notices') {
+      if (type === 'news') {
+        state.newsFilter.page = targetPage;
+        renderNews();
+      } else if (type === 'notices') {
         state.noticeFilter.page = targetPage;
         renderNotices();
       } else if (type === 'resources') {
@@ -1046,6 +1298,7 @@
   /* ==================== Hash 路由器 ==================== */
   async function handleRoute() {
     closeMobileDrawer();
+    stopCarouselTimer();
     const rawHash = window.location.hash || '#/';
     const clean = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
     const [pathPart, queryPart] = clean.split('?');
@@ -1062,6 +1315,11 @@
       } else if (/^\/about\/(intro|leadership|history|identity)$/.test(pathname)) {
         const subTab = pathname.match(/^\/about\/(intro|leadership|history|identity)$/)[1];
         await renderAbout(subTab);
+      } else if (pathname === '/news') {
+        await renderNews();
+      } else if (/^\/news\/(\d+)$/.test(pathname)) {
+        const id = pathname.match(/^\/news\/(\d+)$/)[1];
+        await renderNewsDetail(id);
       } else if (pathname === '/notices') {
         await renderNotices();
       } else if (/^\/notices\/(\d+)$/.test(pathname)) {

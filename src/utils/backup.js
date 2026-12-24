@@ -46,6 +46,7 @@ function createBackupBuffer(exportedBy = 'superadmin') {
 
   const stats = {
     users: Number((db.get('SELECT COUNT(*) AS cnt FROM users') || {}).cnt || 0),
+    news: Number((db.get('SELECT COUNT(*) AS cnt FROM news') || {}).cnt || 0),
     notices: Number((db.get('SELECT COUNT(*) AS cnt FROM notices') || {}).cnt || 0),
     resources: Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0),
     archives: Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0),

@@ -16,6 +16,7 @@
   const state = {
     user: null,
     activeTab: 'dashboard',
+    news: [],
     notices: [],
     resources: [],
     archives: [],
@@ -39,9 +40,10 @@
 
   const TAB_TITLES = {
     dashboard: '工作台概览',
+    news: '新闻动态与首页滚动管理',
     notices: '通知公告管理',
+    archives: '赛事记录管理',
     resources: '资料下载管理',
-    archives: '记录存档管理',
     settings: '协会与站点设置',
     users: '干事账号与换届管理',
     backup: '整站数据备份与恢复',
@@ -258,6 +260,7 @@
 
     try {
       if (tab === 'dashboard') await renderDashboard();
+      else if (tab === 'news') await renderNewsPanel();
       else if (tab === 'notices') await renderNoticesPanel();
       else if (tab === 'resources') await renderResourcesPanel();
       else if (tab === 'archives') await renderArchivesPanel();
@@ -284,19 +287,19 @@
     adminContent.innerHTML = `
       <div class="stat-cards-grid">
         <div class="stat-card">
+          <div class="stat-card-label">新闻动态</div>
+          <div class="stat-card-value">${st.publishedNews || 0}</div>
+          <div class="stat-card-sub">首页大展板滚动 ${st.carouselNews || 0} 篇 · 草稿 ${st.draftNews || 0} 篇</div>
+        </div>
+        <div class="stat-card">
           <div class="stat-card-label">通知公告</div>
           <div class="stat-card-value">${st.publishedNotices}</div>
           <div class="stat-card-sub">已公开发布（另含草稿 ${st.draftNotices} 篇）</div>
         </div>
         <div class="stat-card">
-          <div class="stat-card-label">公开资料文件</div>
-          <div class="stat-card-value">${st.totalResources}</div>
-          <div class="stat-card-sub">全站累计下载 ${st.totalDownloads} 次</div>
-        </div>
-        <div class="stat-card">
-          <div class="stat-card-label">历届赛事与记录存档</div>
-          <div class="stat-card-value">${st.totalArchives}</div>
-          <div class="stat-card-sub">按学年结构化沉淀协会记忆</div>
+          <div class="stat-card-label">赛事记录 / 公开资料</div>
+          <div class="stat-card-value">${st.totalArchives} / ${st.totalResources}</div>
+          <div class="stat-card-sub">资料累计下载 ${st.totalDownloads} 次</div>
         </div>
         <div class="stat-card">
           <div class="stat-card-label">本地数据与附件占用</div>
@@ -311,9 +314,10 @@
           <span style="font-size:12.5px;color:var(--text-muted);">活跃管理员账号：${st.activeUsers} 个</span>
         </div>
         <div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap;">
-          <button type="button" class="btn btn-primary" id="dashNewNoticeBtn">+ 发布通知公告</button>
+          <button type="button" class="btn btn-primary" id="dashNewNewsBtn">+ 发布新闻动态</button>
+          <button type="button" class="btn btn-outline" id="dashNewNoticeBtn">+ 发布通知公告</button>
+          <button type="button" class="btn btn-outline" id="dashNewArchiveBtn">+ 录入赛事记录</button>
           <button type="button" class="btn btn-green" id="dashNewResourceBtn">+ 上传/新增资料</button>
-          <button type="button" class="btn btn-outline" id="dashNewArchiveBtn">+ 录入赛事存档</button>
           ${isSuper ? '<button type="button" class="btn btn-outline" id="dashGoBackupBtn">导出整站防丢备份 (.zip)</button>' : ''}
         </div>
       </div>
@@ -355,11 +359,269 @@
       </div>
     `;
 
+    document.getElementById('dashNewNewsBtn').addEventListener('click', () => openNewsModal(null));
     document.getElementById('dashNewNoticeBtn').addEventListener('click', () => openNoticeModal(null));
     document.getElementById('dashNewResourceBtn').addEventListener('click', () => openResourceModal(null));
     document.getElementById('dashNewArchiveBtn').addEventListener('click', () => openArchiveModal(null));
     const bkBtn = document.getElementById('dashGoBackupBtn');
     if (bkBtn) bkBtn.addEventListener('click', () => switchTab('backup'));
+  }
+
+  /* ==================== 1.5 新闻动态与首页轮播管理 ==================== */
+  async function renderNewsPanel(q = '') {
+    const query = q ? `?q=${encodeURIComponent(q)}` : '';
+    const data = await apiFetch(`/api/admin/news${query}`);
+    state.news = data.items || [];
+    const carouselCount = state.news.filter((n) => n.is_carousel && n.is_published).length;
+
+    adminContent.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="toolbar-inline">
+            <h2 class="panel-title">新闻动态列表（${state.news.length} · 当前首页滚动 ${carouselCount} 篇）</h2>
+            <input type="search" class="form-input" id="adminNewsSearch" value="${escapeHtml(q)}" placeholder="搜索新闻标题..." style="width:220px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminNewsSearchBtn">搜索</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="addNewsBtn">+ 发布新闻动态</button>
+        </div>
+
+        <div style="padding:10px 20px;background:#f8fbff;border-bottom:1px solid var(--border-color);font-size:13px;color:var(--text-secondary);">
+          提示：点击下方表格中的「<strong>加入滚动 / 取消滚动</strong>」按钮，即可随时控制哪些新闻动态出现在主页上方的新闻滚动大展板中（建议配合清晰的横向封面大图，效果最佳）。
+        </div>
+
+        <div class="table-responsive">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th>封面</th>
+                <th>新闻标题</th>
+                <th>分类</th>
+                <th>首页滚动大展板</th>
+                <th>状态</th>
+                <th>发布日期</th>
+                <th>浏览</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                state.news.length
+                  ? state.news
+                      .map(
+                        (item) => `
+                    <tr>
+                      <td>
+                        <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="封面" style="width:68px;height:42px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);">
+                      </td>
+                      <td style="max-width:290px;">
+                        <strong>${escapeHtml(item.title)}</strong>
+                      </td>
+                      <td><span class="badge badge-blue">${escapeHtml(item.category)}</span></td>
+                      <td style="white-space:nowrap;">
+                        ${item.is_carousel ? `<span class="badge badge-gold">首页滚动${item.carousel_order ? ` (#${item.carousel_order})` : ''}</span>` : '<span class="badge badge-gray">未滚动</span>'}
+                        <button type="button" class="btn btn-ghost btn-sm" data-toggle-carousel="${item.id}" style="margin-left:4px;padding:3px 7px;font-size:12px;">
+                          ${item.is_carousel ? '移出' : '加入滚动'}
+                        </button>
+                      </td>
+                      <td>${item.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
+                      <td style="white-space:nowrap;">${formatDate(item.published_at)}</td>
+                      <td>${item.views}</td>
+                      <td>
+                        <div class="table-actions">
+                          <button type="button" class="btn btn-outline btn-sm" data-edit-news="${item.id}">编辑</button>
+                          <button type="button" class="btn btn-danger-outline btn-sm" data-del-news="${item.id}">删除</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `
+                      )
+                      .join('')
+                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">暂无新闻动态，点击右上角发布第一篇新闻</td></tr>'
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    document.getElementById('addNewsBtn').addEventListener('click', () => openNewsModal(null));
+    document.getElementById('adminNewsSearchBtn').addEventListener('click', () => {
+      renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+    });
+    document.getElementById('adminNewsSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') renderNewsPanel(e.target.value.trim());
+    });
+
+    adminContent.querySelectorAll('[data-toggle-carousel]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-toggle-carousel');
+        try {
+          const res = await apiFetch(`/api/admin/news/${id}/carousel`, { method: 'PATCH' });
+          showToast(res.message, 'success');
+          renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+        } catch (err) {
+          showToast(err.message || '切换失败', 'error');
+        }
+      });
+    });
+
+    adminContent.querySelectorAll('[data-edit-news]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-edit-news');
+        try {
+          const res = await apiFetch(`/api/admin/news/${id}`);
+          openNewsModal(res.item);
+        } catch (err) {
+          showToast(err.message || '获取新闻详情失败', 'error');
+        }
+      });
+    });
+
+    adminContent.querySelectorAll('[data-del-news]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const id = btn.getAttribute('data-del-news');
+        if (!window.confirm('确定要永久删除这条新闻动态吗？')) return;
+        try {
+          await apiFetch(`/api/admin/news/${id}`, { method: 'DELETE' });
+          showToast('新闻动态已删除', 'success');
+          renderNewsPanel(document.getElementById('adminNewsSearch').value.trim());
+        } catch (err) {
+          showToast(err.message, 'error');
+        }
+      });
+    });
+  }
+
+  function openNewsModal(existing) {
+    const isEdit = Boolean(existing);
+
+    openModal({
+      title: isEdit ? '编辑新闻动态' : '发布新闻动态',
+      bodyHtml: `
+        <div class="form-group">
+          <label class="form-label" for="nwTitle">新闻标题 *</label>
+          <input type="text" class="form-input" id="nwTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年「交大杯」校园足球联赛精彩落幕" required>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label" for="nwCategory">新闻分类</label>
+            <select class="form-select" id="nwCategory">
+              ${['协会要闻', '赛事战报', '绿茵人物', '校园交流']
+                .map((c) => `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`)
+                .join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="nwDate">发布日期</label>
+            <input type="date" class="form-input" id="nwDate" value="${formatDate(existing ? existing.published_at : new Date().toISOString())}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="nwOrder">轮播排序权重（越大越靠前）</label>
+            <input type="number" class="form-input" id="nwOrder" value="${existing ? Number(existing.carousel_order || 0) : 0}" placeholder="0">
+          </div>
+        </div>
+
+        <div class="form-group" style="display:flex;gap:22px;flex-wrap:wrap;padding:10px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="nwCarousel" ${existing && existing.is_carousel ? 'checked' : ''}> 在主页上方「新闻滚动栏」大展板展示
+          </label>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="nwPublished" ${!existing || existing.is_published ? 'checked' : ''}> 立即公开发布（取消则存为草稿）
+          </label>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">新闻封面大图（强烈建议横向高清图，自动压缩，用于主页滚动大展板与新闻卡片）</label>
+          <div class="upload-preview-box">
+            <img src="${escapeHtml((existing && existing.cover_image) || '/assets/hero-default.svg')}" alt="新闻封面预览" class="upload-thumb upload-thumb-wide" id="nwCoverPreview">
+            <input type="file" id="nwCoverInput" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+            <input type="hidden" id="nwCoverUrl" value="${escapeHtml(existing ? existing.cover_image : '')}">
+            <div style="display:flex;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="nwCoverUploadBtn">上传封面图</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="nwCoverClearBtn">清除封面</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="nwSummary">新闻摘要（可选，留空自动从正文提取）</label>
+          <textarea class="form-textarea" id="nwSummary" style="min-height:60px;" placeholder="显示在首页轮播栏和新闻卡片的简短导语">${escapeHtml(existing ? existing.summary : '')}</textarea>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">新闻正文 *</label>
+          <div id="nwEditorMount"></div>
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="nwCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="nwSaveBtn">${isEdit ? '保存修改' : '确认发布'}</button>
+      `,
+    });
+
+    const editor = window.RichEditor.create(
+      document.getElementById('nwEditorMount'),
+      existing ? existing.content_html : '<p></p>'
+    );
+
+    const coverInput = document.getElementById('nwCoverInput');
+    document.getElementById('nwCoverUploadBtn').addEventListener('click', () => {
+      coverInput.value = '';
+      coverInput.click();
+    });
+    document.getElementById('nwCoverClearBtn').addEventListener('click', () => {
+      document.getElementById('nwCoverUrl').value = '';
+      document.getElementById('nwCoverPreview').src = '/assets/hero-default.svg';
+    });
+    coverInput.addEventListener('change', async () => {
+      const file = coverInput.files && coverInput.files[0];
+      if (!file) return;
+      showToast('正在压缩并上传封面...', 'info', 2000);
+      try {
+        const res = await uploadImageWithCompress(file, 1920);
+        document.getElementById('nwCoverUrl').value = res.url;
+        document.getElementById('nwCoverPreview').src = res.url;
+        showToast('新闻封面上传成功', 'success');
+      } catch (err) {
+        showToast(err.message || '封面上传失败', 'error');
+      }
+    });
+
+    document.getElementById('nwCancelBtn').addEventListener('click', closeModal);
+    document.getElementById('nwSaveBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('nwSaveBtn');
+      const dateStr = document.getElementById('nwDate').value;
+      const payload = {
+        title: document.getElementById('nwTitle').value.trim(),
+        category: document.getElementById('nwCategory').value,
+        summary: document.getElementById('nwSummary').value.trim(),
+        cover_image: document.getElementById('nwCoverUrl').value.trim(),
+        content_html: editor.getHtml(),
+        is_carousel: document.getElementById('nwCarousel').checked,
+        carousel_order: parseInt(document.getElementById('nwOrder').value || '0', 10) || 0,
+        is_published: document.getElementById('nwPublished').checked,
+        published_at: dateStr ? `${dateStr}T09:00:00.000Z` : new Date().toISOString(),
+      };
+
+      btn.disabled = true;
+      try {
+        if (isEdit) {
+          await apiFetch(`/api/admin/news/${existing.id}`, { method: 'PUT', body: payload });
+          showToast('新闻动态已保存', 'success');
+        } else {
+          await apiFetch('/api/admin/news', { method: 'POST', body: payload });
+          showToast('新闻动态发布成功', 'success');
+        }
+        closeModal();
+        if (state.activeTab === 'news') renderNewsPanel();
+        else renderDashboard();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      } finally {
+        btn.disabled = false;
+      }
+    });
   }
 
   /* ==================== 2. 通知公告管理 ==================== */
@@ -856,7 +1118,7 @@
     });
   }
 
-  /* ==================== 4. 记录存档管理 ==================== */
+  /* ==================== 4. 赛事记录管理 ==================== */
   async function renderArchivesPanel(q = '') {
     const query = q ? `?q=${encodeURIComponent(q)}` : '';
     const data = await apiFetch(`/api/admin/archives${query}`);
@@ -866,11 +1128,11 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
-            <h2 class="panel-title">历届赛事与记录存档（${state.archives.length}）</h2>
+            <h2 class="panel-title">历届赛事记录列表（${state.archives.length}）</h2>
             <input type="search" class="form-input" id="adminArchSearch" value="${escapeHtml(q)}" placeholder="搜索赛事名称或冠军..." style="width:220px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminArchSearchBtn">搜索</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addArchBtn">+ 录入新记录存档</button>
+          <button type="button" class="btn btn-primary" id="addArchBtn">+ 录入新赛事记录</button>
         </div>
 
         <div class="table-responsive">
@@ -912,7 +1174,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无记录存档，点击右上角录入第一份历史档案</td></tr>'
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无赛事记录，点击右上角录入第一份历史赛事档案</td></tr>'
               }
             </tbody>
           </table>
@@ -943,10 +1205,10 @@
     adminContent.querySelectorAll('[data-del-arch]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-del-arch');
-        if (!window.confirm('确定要删除这条记录存档吗？')) return;
+        if (!window.confirm('确定要删除这条赛事记录吗？')) return;
         try {
           await apiFetch(`/api/admin/archives/${id}`, { method: 'DELETE' });
-          showToast('记录存档已删除', 'success');
+          showToast('赛事记录已删除', 'success');
           renderArchivesPanel(document.getElementById('adminArchSearch').value.trim());
         } catch (err) {
           showToast(err.message, 'error');
@@ -960,7 +1222,7 @@
     let gallery = existing && Array.isArray(existing.gallery) ? existing.gallery.map((g) => ({ ...g })) : [];
 
     openModal({
-      title: isEdit ? '编辑记录存档' : '录入新记录存档',
+      title: isEdit ? '编辑赛事记录' : '录入新赛事记录',
       bodyHtml: `
         <div class="form-row-3">
           <div class="form-group">
@@ -1052,7 +1314,7 @@
 
         <div class="form-group">
           <label class="checkbox-inline">
-            <input type="checkbox" id="arFeatured" ${existing && existing.is_featured ? 'checked' : ''}> 设为首页「精选赛事与记录存档」推荐展示
+            <input type="checkbox" id="arFeatured" ${existing && existing.is_featured ? 'checked' : ''}> 设为首页「赛事记录」精选推荐展示
           </label>
         </div>
       `,
@@ -1172,10 +1434,10 @@
       try {
         if (isEdit) {
           await apiFetch(`/api/admin/archives/${existing.id}`, { method: 'PUT', body: payload });
-          showToast('记录存档已更新', 'success');
+          showToast('赛事记录已更新', 'success');
         } else {
           await apiFetch('/api/admin/archives', { method: 'POST', body: payload });
-          showToast('记录存档已保存', 'success');
+          showToast('赛事记录已保存', 'success');
         }
         closeModal();
         if (state.activeTab === 'archives') renderArchivesPanel();
@@ -1245,24 +1507,24 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">首页横幅背景图</label>
+            <label class="form-label">首页默认兜底背景图（仅当后台未勾选任何新闻进入主页大展板滚动时展示）</label>
             <div class="upload-preview-box">
               <img src="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}" alt="Hero" class="upload-thumb upload-thumb-wide" id="stHeroPrev">
               <input type="hidden" id="stHeroUrl" value="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}">
               <input type="file" id="stHeroFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
               <div style="display:flex;flex-direction:column;gap:6px;">
-                <button type="button" class="btn btn-outline btn-sm" id="stHeroBtn">上传头图</button>
+                <button type="button" class="btn btn-outline btn-sm" id="stHeroBtn">上传默认背景图</button>
                 <button type="button" class="btn btn-ghost btn-sm" id="stHeroReset">恢复默认绿茵图</button>
               </div>
             </div>
           </div>
 
           <div class="form-group">
-            <label class="form-label" for="stHeroTitle">首页主横幅大标题</label>
+            <label class="form-label" for="stHeroTitle">默认兜底展板标题（无滚动新闻时展示）</label>
             <input type="text" class="form-input" id="stHeroTitle" value="${escapeHtml(s.hero_title || '')}">
           </div>
           <div class="form-group">
-            <label class="form-label" for="stHeroDesc">首页主横幅简介</label>
+            <label class="form-label" for="stHeroDesc">默认兜底展板简介（无滚动新闻时展示）</label>
             <textarea class="form-textarea" id="stHeroDesc">${escapeHtml(s.hero_desc || '')}</textarea>
           </div>
         </div>
@@ -1313,26 +1575,26 @@
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">招新二维码、报名引导与联系方式</h2>
+          <h2 class="panel-title">主页底部「加入我们」与联系方式配置（仅在主页最下方显示）</h2>
         </div>
         <div class="panel-body">
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label" for="stRecruitTitle">招新/报名引导标题</label>
-              <input type="text" class="form-input" id="stRecruitTitle" value="${escapeHtml(s.recruit_title || '')}">
+              <label class="form-label" for="stRecruitTitle">「加入我们」模块标题</label>
+              <input type="text" class="form-input" id="stRecruitTitle" value="${escapeHtml(s.recruit_title || '加入我们')}">
             </div>
             <div class="form-group">
-              <label class="form-label" for="stRecruitUrl">外部报名问卷链接（可选，如问卷星/腾讯问卷）</label>
-              <input type="url" class="form-input" id="stRecruitUrl" value="${escapeHtml(s.recruit_link_url || '')}" placeholder="留空则默认跳转到站内通知公告">
+              <label class="form-label" for="stRecruitUrl">招新问卷外链（可选，留空则不显示跳转按钮）</label>
+              <input type="url" class="form-input" id="stRecruitUrl" value="${escapeHtml(s.recruit_link_url || '')}" placeholder="如：https://...（可选，留空仅展示文字与二维码）">
             </div>
           </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label" for="stRecruitLabel">外链按钮文字</label>
-              <input type="text" class="form-input" id="stRecruitLabel" value="${escapeHtml(s.recruit_link_label || '前往招新/报名问卷')}">
+              <label class="form-label" for="stRecruitLabel">招新问卷按钮文字（填写了上方链接时显示）</label>
+              <input type="text" class="form-input" id="stRecruitLabel" value="${escapeHtml(s.recruit_link_label || '前往招新问卷')}">
             </div>
             <div class="form-group">
-              <label class="form-label" for="stRecruitDesc">招新引导说明文字</label>
+              <label class="form-label" for="stRecruitDesc">「加入我们」引导说明文字</label>
               <input type="text" class="form-input" id="stRecruitDesc" value="${escapeHtml(s.recruit_desc || '')}">
             </div>
           </div>
@@ -1352,14 +1614,14 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label">招新 / 赛事交流群二维码</label>
+              <label class="form-label">足协招新交流群二维码</label>
               <div class="upload-preview-box">
-                <img src="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}" alt="交流群二维码" class="upload-thumb" id="stQrGrpPrev">
+                <img src="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}" alt="招新群二维码" class="upload-thumb" id="stQrGrpPrev">
                 <input type="hidden" id="stQrGrpUrl" value="${escapeHtml(s.qr_group_url || '/assets/qr-placeholder.svg')}">
                 <input type="file" id="stQrGrpFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
                 <div style="flex:1;min-width:150px;display:flex;flex-direction:column;gap:6px;">
                   <input type="text" class="form-input" id="stQrGrpLabel" value="${escapeHtml(s.qr_group_label || '')}" placeholder="二维码标题">
-                  <button type="button" class="btn btn-outline btn-sm" id="stQrGrpBtn">上传交流群二维码</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="stQrGrpBtn">上传招新群二维码</button>
                 </div>
               </div>
             </div>
@@ -1734,7 +1996,7 @@
           <span class="badge badge-green" style="margin-bottom:10px;">防丢与换服务器必备</span>
           <h2 style="margin:0 0 8px;font-size:18px;color:var(--xjtu-blue-dark);">一键导出整站备份 (.zip)</h2>
           <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-secondary);line-height:1.7;">
-            打包下载完整的 <strong>SQLite 数据库（全部公告、资料清单、记录存档、协会配置、账号与日志）</strong> 以及 <strong>所有本地上传的文档与照片</strong>。
+            打包下载完整的 <strong>SQLite 数据库（全部新闻动态、通知公告、赛事记录、资料清单、协会配置、账号与日志）</strong> 以及 <strong>所有本地上传的文档与照片</strong>。
             <br>建议每学期重大赛事结束、换届交接前或每月定期导出一次存到协会网盘/本地电脑。
           </p>
           <a href="/api/admin/system/backup" class="btn btn-primary btn-lg" id="exportBackupBtn">立即下载整站备份包 (.zip)</a>

@@ -84,6 +84,9 @@ function tryCleanupUnreferencedUpload(fileUrl) {
 
 // 仪表盘统计
 router.get('/dashboard', (_req, res) => {
+  const publishedNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 1') || {}).cnt || 0);
+  const carouselNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 1 AND is_carousel = 1') || {}).cnt || 0);
+  const draftNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 0') || {}).cnt || 0);
   const publishedNotices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 1') || {}).cnt || 0);
   const draftNotices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 0') || {}).cnt || 0);
   const totalResources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
@@ -102,6 +105,9 @@ router.get('/dashboard', (_req, res) => {
 
   res.json({
     stats: {
+      publishedNews,
+      carouselNews,
+      draftNews,
       publishedNotices,
       draftNotices,
       totalResources,
@@ -144,6 +150,168 @@ router.post('/upload/file', uploadFile.single('file'), (req, res) => {
     ext,
     size: req.file.size,
   });
+});
+
+// ================= 新闻动态 CRUD =================
+router.get('/news', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const category = String(req.query.category || '').trim();
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR summary LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM news ${whereSql} ORDER BY is_carousel DESC, carousel_order DESC, published_at DESC, id DESC`,
+    params
+  );
+
+  res.json({
+    items: rows.map((row) => ({
+      ...row,
+      id: Number(row.id),
+      is_carousel: Number(row.is_carousel) === 1,
+      carousel_order: Number(row.carousel_order || 0),
+      is_published: Number(row.is_published) === 1,
+      views: Number(row.views || 0),
+    })),
+  });
+});
+
+router.get('/news/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const row = db.get('SELECT * FROM news WHERE id = ?', [id]);
+  if (!row) return res.status(404).json({ error: '新闻动态不存在' });
+  return res.json({
+    item: {
+      ...row,
+      id: Number(row.id),
+      is_carousel: Number(row.is_carousel) === 1,
+      carousel_order: Number(row.carousel_order || 0),
+      is_published: Number(row.is_published) === 1,
+      views: Number(row.views || 0),
+    },
+  });
+});
+
+router.post('/news', (req, res) => {
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '协会要闻').trim() || '协会要闻';
+  const coverImage = sanitizeUrl(body.cover_image || '');
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const summary = String(body.summary || '').trim() || stripHtmlToText(contentHtml, 120);
+  const isCarousel = body.is_carousel ? 1 : 0;
+  const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
+  const isPublished = body.is_published === false ? 0 : 1;
+  const now = db.nowIso();
+  const publishedAt = body.published_at ? String(body.published_at) : now;
+
+  if (!title) return res.status(400).json({ error: '新闻标题不能为空' });
+  if (!stripHtmlToText(contentHtml, 10) && !contentHtml.includes('<img')) {
+    return res.status(400).json({ error: '新闻正文内容不能为空' });
+  }
+
+  const result = db.run(
+    `INSERT INTO news (title, category, summary, cover_image, content_html, is_carousel, carousel_order, is_published, views, author_id, author_name, published_at, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?)`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      summary.slice(0, 300),
+      coverImage,
+      contentHtml,
+      isCarousel,
+      carouselOrder,
+      isPublished,
+      req.user.id,
+      req.user.display_name,
+      publishedAt,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_NEWS', `发布新闻《${title.slice(0, 60)}》`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '新闻动态发布成功' });
+});
+
+router.put('/news/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT * FROM news WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '新闻动态不存在' });
+
+  const body = req.body || {};
+  const title = String(body.title || '').trim();
+  const category = String(body.category || '协会要闻').trim() || '协会要闻';
+  const coverImage = sanitizeUrl(body.cover_image || '');
+  const contentHtml = sanitizeRichHtml(body.content_html || '');
+  const summary = String(body.summary || '').trim() || stripHtmlToText(contentHtml, 120);
+  const isCarousel = body.is_carousel ? 1 : 0;
+  const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
+  const isPublished = body.is_published === false ? 0 : 1;
+  const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
+  const now = db.nowIso();
+
+  if (!title) return res.status(400).json({ error: '新闻标题不能为空' });
+  if (!stripHtmlToText(contentHtml, 10) && !contentHtml.includes('<img')) {
+    return res.status(400).json({ error: '新闻正文内容不能为空' });
+  }
+
+  db.run(
+    `UPDATE news
+     SET title = ?, category = ?, summary = ?, cover_image = ?, content_html = ?, is_carousel = ?, carousel_order = ?, is_published = ?, published_at = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      title.slice(0, 160),
+      category.slice(0, 30),
+      summary.slice(0, 300),
+      coverImage,
+      contentHtml,
+      isCarousel,
+      carouselOrder,
+      isPublished,
+      publishedAt,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_NEWS', `更新新闻《${title.slice(0, 60)}》`);
+  return res.json({ ok: true, message: '新闻动态更新成功' });
+});
+
+// 列表一键开关「首页大展板滚动」
+router.patch('/news/:id/carousel', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id, title, is_carousel FROM news WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '新闻动态不存在' });
+
+  const nextVal = req.body && req.body.is_carousel !== undefined
+    ? (req.body.is_carousel ? 1 : 0)
+    : (Number(existing.is_carousel) === 1 ? 0 : 1);
+
+  db.run('UPDATE news SET is_carousel = ?, updated_at = ? WHERE id = ?', [nextVal, db.nowIso(), id]);
+  db.recordAudit(req.user, 'TOGGLE_NEWS_CAROUSEL', `${nextVal ? '加入' : '移出'}首页轮播《${existing.title}》`);
+  return res.json({ ok: true, is_carousel: nextVal === 1, message: nextVal ? '已加入首页顶部新闻滚动栏' : '已移出首页顶部新闻滚动栏' });
+});
+
+router.delete('/news/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const existing = db.get('SELECT id, title FROM news WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '新闻动态不存在' });
+
+  db.run('DELETE FROM news WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_NEWS', `删除新闻《${existing.title}》`);
+  return res.json({ ok: true, message: '新闻动态已删除' });
 });
 
 // ================= 通知公告 CRUD =================

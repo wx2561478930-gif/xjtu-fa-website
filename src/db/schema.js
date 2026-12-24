@@ -77,6 +77,24 @@ CREATE TABLE IF NOT EXISTS archives (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS news (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  title TEXT NOT NULL,
+  category TEXT NOT NULL DEFAULT '协会要闻',
+  summary TEXT NOT NULL DEFAULT '',
+  cover_image TEXT NOT NULL DEFAULT '',
+  content_html TEXT NOT NULL,
+  is_carousel INTEGER NOT NULL DEFAULT 0,
+  carousel_order INTEGER NOT NULL DEFAULT 0,
+  is_published INTEGER NOT NULL DEFAULT 1,
+  views INTEGER NOT NULL DEFAULT 0,
+  author_id INTEGER,
+  author_name TEXT NOT NULL DEFAULT '西交大足协',
+  published_at TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
@@ -88,6 +106,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
 );
 
 CREATE INDEX IF NOT EXISTS idx_notices_pub ON notices(is_published, is_pinned DESC, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_news_pub ON news(is_published, published_at DESC);
+CREATE INDEX IF NOT EXISTS idx_news_carousel ON news(is_published, is_carousel DESC, carousel_order DESC, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_resources_cat ON resources(category, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_archives_year ON archives(academic_year DESC, event_date DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);

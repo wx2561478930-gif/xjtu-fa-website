@@ -28,11 +28,34 @@ function getSiteSettingsObject() {
 }
 
 function getPublicStats() {
+  const news = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 1') || {}).cnt || 0);
   const notices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 1') || {}).cnt || 0);
   const resources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
   const archives = Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0);
   const downloads = Number((db.get('SELECT COALESCE(SUM(download_count), 0) AS total FROM resources') || {}).total || 0);
-  return { notices, resources, archives, downloads };
+  return { news, notices, resources, archives, downloads };
+}
+
+function formatNews(row, includeContent = false) {
+  if (!row) return null;
+  const item = {
+    id: Number(row.id),
+    title: row.title,
+    category: row.category,
+    summary: row.summary,
+    cover_image: row.cover_image,
+    is_carousel: Number(row.is_carousel) === 1,
+    carousel_order: Number(row.carousel_order || 0),
+    is_published: Number(row.is_published) === 1,
+    views: Number(row.views || 0),
+    author_name: row.author_name,
+    published_at: row.published_at,
+    updated_at: row.updated_at,
+  };
+  if (includeContent) {
+    item.content_html = row.content_html;
+  }
+  return item;
 }
 
 function formatNotice(row, includeContent = false) {
@@ -120,6 +143,26 @@ router.get('/home', (_req, res) => {
   const settings = getSiteSettingsObject();
   const stats = getPublicStats();
 
+  const carouselNews = db
+    .all(
+      `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+       FROM news
+       WHERE is_published = 1 AND is_carousel = 1
+       ORDER BY carousel_order DESC, published_at DESC, id DESC
+       LIMIT 8`
+    )
+    .map((r) => formatNews(r, false));
+
+  const latestNews = db
+    .all(
+      `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+       FROM news
+       WHERE is_published = 1
+       ORDER BY published_at DESC, id DESC
+       LIMIT 6`
+    )
+    .map((r) => formatNews(r, false));
+
   const latestNotices = db
     .all(
       `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
@@ -151,10 +194,74 @@ router.get('/home', (_req, res) => {
   res.json({
     settings,
     stats,
+    carouselNews,
+    latestNews,
     latestNotices,
     featuredArchives,
     featuredResources,
   });
+});
+
+// 新闻动态列表
+router.get('/news', (req, res) => {
+  const category = String(req.query.category || '').trim();
+  const q = String(req.query.q || '').trim();
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
+  const pageSize = Math.min(50, Math.max(1, parseInt(req.query.pageSize || '9', 10) || 9));
+  const offset = (page - 1) * pageSize;
+
+  const where = ['is_published = 1'];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(title LIKE ? OR summary LIKE ? OR content_html LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = `WHERE ${where.join(' AND ')}`;
+  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM news ${whereSql}`, params);
+  const total = Number((totalRow || {}).cnt || 0);
+
+  const rows = db.all(
+    `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+     FROM news
+     ${whereSql}
+     ORDER BY published_at DESC, id DESC
+     LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
+  );
+
+  const catRows = db.all(
+    `SELECT DISTINCT category FROM news WHERE is_published = 1 ORDER BY category ASC`
+  );
+
+  res.json({
+    items: rows.map((r) => formatNews(r, false)),
+    total,
+    page,
+    pageSize,
+    categories: catRows.map((c) => c.category),
+  });
+});
+
+// 单条新闻动态详情
+router.get('/news/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的新闻 ID' });
+  }
+  const row = db.get('SELECT * FROM news WHERE id = ? AND is_published = 1', [id]);
+  if (!row) {
+    return res.status(404).json({ error: '新闻动态不存在或已下线' });
+  }
+  db.run('UPDATE news SET views = views + 1 WHERE id = ?', [id]);
+  row.views = Number(row.views || 0) + 1;
+  return res.json({ item: formatNews(row, true) });
 });
 
 // 通知公告列表
@@ -374,9 +481,20 @@ router.get('/archives/:id', (req, res) => {
 router.get('/search', (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) {
-    return res.json({ q: '', notices: [], resources: [], archives: [] });
+    return res.json({ q: '', news: [], notices: [], resources: [], archives: [] });
   }
   const like = `%${q}%`;
+
+  const news = db
+    .all(
+      `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+       FROM news
+       WHERE is_published = 1 AND (title LIKE ? OR summary LIKE ? OR content_html LIKE ?)
+       ORDER BY published_at DESC
+       LIMIT 10`,
+      [like, like, like]
+    )
+    .map((r) => formatNews(r, false));
 
   const notices = db
     .all(
@@ -410,7 +528,7 @@ router.get('/search', (req, res) => {
     )
     .map((r) => formatArchive(r, false));
 
-  return res.json({ q, notices, resources, archives });
+  return res.json({ q, news, notices, resources, archives });
 });
 
 module.exports = router;
