@@ -55,47 +55,35 @@
   align-items: center;
   justify-content: space-between;
   gap: 16px;
-  min-height: 70px;
+  min-height: 86px;
+  padding: 6px 0;
 }
 
 .brand-link {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 14px;
   color: var(--xjtu-blue-dark);
   text-decoration: none;
   min-width: 0;
+  flex-shrink: 1;
 }
 
 .brand-logo {
-  width: 46px;
-  height: 46px;
+  width: 64px;
+  height: 64px;
   object-fit: contain;
   flex-shrink: 0;
-  border-radius: 8px;
+  border-radius: 10px;
 }
 
-.brand-text {
-  min-width: 0;
-}
-
-.brand-name {
-  font-size: 17px;
-  font-weight: 800;
-  color: var(--xjtu-blue-dark);
-  line-height: 1.25;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.brand-en {
-  font-size: 11px;
-  color: var(--text-muted);
-  letter-spacing: 0.2px;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
+.brand-name-img {
+  height: 52px;
+  width: auto;
+  max-width: 320px;
+  object-fit: contain;
+  object-position: left center;
+  flex-shrink: 1;
 }
 
 .main-nav {
@@ -201,7 +189,28 @@
   gap: 8px;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1120px) {
+  .brand-logo {
+    width: 56px;
+    height: 56px;
+  }
+  .brand-name-img {
+    height: 44px;
+    max-width: 240px;
+  }
+  .header-search {
+    width: 170px;
+  }
+  .nav-link {
+    padding: 8px 10px;
+    font-size: 14px;
+  }
+}
+
+@media (max-width: 980px) {
+  .header-inner {
+    min-height: 72px;
+  }
   .main-nav,
   .header-search {
     display: none;
@@ -209,11 +218,13 @@
   .mobile-menu-btn {
     display: inline-flex;
   }
-  .brand-en {
-    display: none;
+  .brand-logo {
+    width: 50px;
+    height: 50px;
   }
-  .brand-name {
-    font-size: 15.5px;
+  .brand-name-img {
+    height: 40px;
+    max-width: calc(100vw - 140px);
   }
 }
 
@@ -1147,23 +1158,180 @@
   right: 18px;
 }
 
-/* ================= 协会介绍页 ================= */
+/* ================= 协会概况页（高校官网侧边栏双栏布局） ================= */
+.about-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.about-sidebar {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+  position: sticky;
+  top: 104px;
+}
+
+.about-sidebar-header {
+  background: linear-gradient(135deg, var(--xjtu-blue-dark), var(--xjtu-blue));
+  color: #ffffff;
+  padding: 18px 20px;
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.8px;
+}
+
+.about-sidebar-nav {
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.about-nav-item {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 12px 14px;
+  border-radius: var(--radius-sm);
+  font-size: 14.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  border-left: 3px solid transparent;
+  transition: all var(--transition);
+}
+
+.about-nav-item:hover {
+  background: var(--xjtu-blue-tint);
+  color: var(--xjtu-blue);
+}
+
+.about-nav-item.active {
+  background: var(--xjtu-blue-soft);
+  color: var(--xjtu-blue-dark);
+  border-left-color: var(--xjtu-blue);
+  font-weight: 700;
+}
+
+.about-nav-arrow {
+  font-size: 14px;
+  opacity: 0.65;
+}
+
+.about-main-panel {
+  min-width: 0;
+}
+
 .about-card {
   background: #ffffff;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
-  padding: 28px;
+  padding: 30px;
   margin-bottom: 22px;
   box-shadow: var(--shadow-xs);
 }
 
 .about-card h2 {
-  margin: 0 0 14px;
-  font-size: 19px;
+  margin: 0 0 18px;
+  font-size: 21px;
+  font-weight: 800;
   color: var(--xjtu-blue-dark);
+  padding-bottom: 12px;
+  border-bottom: 2px solid var(--border-color);
+  position: relative;
+}
+
+.about-card h2::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: -2px;
+  width: 60px;
+  height: 3px;
+  background: linear-gradient(90deg, var(--xjtu-blue), var(--pitch-green));
+  border-radius: 2px;
+}
+
+/* 协会标识视觉展板 */
+.identity-showcase-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.35fr);
+  gap: 16px;
+  margin-bottom: 24px;
+}
+
+.identity-box {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: linear-gradient(135deg, #ffffff 0%, #f6f9fe 100%);
+  padding: 20px;
   display: flex;
+  flex-direction: column;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 12px;
+  text-align: center;
+}
+
+.identity-box img.identity-logo-img {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+}
+
+.identity-box img.identity-name-img {
+  max-height: 76px;
+  max-width: 100%;
+  object-fit: contain;
+}
+
+.identity-box-label {
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 820px) {
+  .about-layout {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+  .about-sidebar {
+    position: static;
+  }
+  .about-sidebar-header {
+    padding: 12px 16px;
+    font-size: 15px;
+  }
+  .about-sidebar-nav {
+    flex-direction: row;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+  .about-nav-item {
+    flex: 1 1 calc(50% - 6px);
+    justify-content: center;
+    padding: 9px 10px;
+    border-left: none;
+    border-bottom: 2px solid transparent;
+    font-size: 13.5px;
+  }
+  .about-nav-item.active {
+    border-bottom-color: var(--xjtu-blue);
+  }
+  .about-nav-arrow {
+    display: none;
+  }
+  .about-card {
+    padding: 20px 16px;
+  }
+  .identity-showcase-grid {
+    grid-template-columns: 1fr;
+  }
 }
 
 .dept-grid {
@@ -1239,15 +1407,29 @@
 .footer-brand {
   display: flex;
   align-items: center;
-  gap: 12px;
-  margin-bottom: 12px;
+  gap: 14px;
+  margin-bottom: 14px;
+  flex-wrap: nowrap;
 }
 
-.footer-brand img {
-  width: 42px;
-  height: 42px;
+.footer-brand img.footer-logo {
+  width: 58px;
+  height: 58px;
   object-fit: contain;
-  border-radius: 6px;
+  border-radius: 8px;
+  flex-shrink: 0;
+}
+
+.footer-brand img.footer-name-img {
+  height: 46px;
+  width: auto;
+  max-width: min(290px, calc(100vw - 120px));
+  object-fit: contain;
+  object-position: left center;
+}
+
+.footer-brand img.footer-name-img.invert-on-dark {
+  filter: brightness(0) invert(1);
 }
 
 .footer-heading {

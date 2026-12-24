@@ -79,8 +79,31 @@
   });
   sidebarOverlay.addEventListener('click', closeMobileSidebar);
 
+  /* ==================== 后台品牌会徽实时同步 ==================== */
+  function applyAdminLogo(logoUrl) {
+    const safeUrl = logoUrl || '/assets/logo-default.svg';
+    const loginLogo = document.getElementById('adminLoginLogo');
+    const sidebarLogo = document.getElementById('adminSidebarLogo');
+    const favicon = document.getElementById('adminFavicon');
+    if (loginLogo) loginLogo.src = safeUrl;
+    if (sidebarLogo) sidebarLogo.src = safeUrl;
+    if (favicon) favicon.href = safeUrl;
+  }
+
+  async function loadAdminBranding() {
+    try {
+      const data = await apiFetch('/api/public/site');
+      if (data && data.settings && data.settings.logo_url) {
+        applyAdminLogo(data.settings.logo_url);
+      }
+    } catch (_) {
+      // 忽略静默品牌加载失败
+    }
+  }
+
   /* ==================== 认证与初始化 ==================== */
   async function checkSession() {
+    loadAdminBranding();
     try {
       const res = await apiFetch('/api/auth/me');
       if (res.authenticated && res.user) {
@@ -1170,34 +1193,22 @@
     const data = await apiFetch('/api/admin/system/settings');
     const s = data.settings || {};
     state.settings = s;
+    if (s.logo_url) applyAdminLogo(s.logo_url);
+
     let depts = Array.isArray(s.about_departments_list) ? s.about_departments_list.map((d) => ({ ...d })) : [];
+    let friendlyLinks = Array.isArray(s.friendly_links_list) ? s.friendly_links_list.map((l) => ({ ...l })) : [];
+    const invertFooterName = s.footer_name_invert !== 'false';
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">品牌标识、首页头图与二维码配置</h2>
+          <h2 class="panel-title">品牌标识、协会名称图片与首页头图</h2>
           <button type="button" class="btn btn-primary" id="saveSettingsTopBtn">保存全部设置</button>
         </div>
         <div class="panel-body">
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label" for="stSiteName">协会官方中文名</label>
-              <input type="text" class="form-input" id="stSiteName" value="${escapeHtml(s.site_name || '')}">
-            </div>
-            <div class="form-group">
-              <label class="form-label" for="stSiteEn">协会英文全称</label>
-              <input type="text" class="form-input" id="stSiteEn" value="${escapeHtml(s.site_en_name || '')}">
-            </div>
-          </div>
-
-          <div class="form-group">
-            <label class="form-label" for="stSubtitle">顶部标语 / 协会口号</label>
-            <input type="text" class="form-input" id="stSubtitle" value="${escapeHtml(s.site_subtitle || '')}">
-          </div>
-
-          <div class="form-row-2">
-            <div class="form-group">
-              <label class="form-label">足协会徽 Logo</label>
+              <label class="form-label">足协会徽 Logo（同步用于官网顶栏、底栏与管理后台）</label>
               <div class="upload-preview-box">
                 <img src="${escapeHtml(s.logo_url || '/assets/logo-default.svg')}" alt="Logo" class="upload-thumb" id="stLogoPrev">
                 <input type="hidden" id="stLogoUrl" value="${escapeHtml(s.logo_url || '/assets/logo-default.svg')}">
@@ -1210,15 +1221,38 @@
             </div>
 
             <div class="form-group">
-              <label class="form-label">首页横幅背景图</label>
+              <label class="form-label">协会名称图片（上传正式多字体名称，同步用于顶栏与底栏）</label>
               <div class="upload-preview-box">
-                <img src="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}" alt="Hero" class="upload-thumb upload-thumb-wide" id="stHeroPrev">
-                <input type="hidden" id="stHeroUrl" value="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}">
-                <input type="file" id="stHeroFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+                <img src="${escapeHtml(s.name_image_url || '/assets/name-default.svg')}" alt="协会名称图" class="upload-thumb-name" id="stNameImgPrev">
+                <input type="hidden" id="stNameImgUrl" value="${escapeHtml(s.name_image_url || '/assets/name-default.svg')}">
+                <input type="file" id="stNameImgFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
                 <div style="display:flex;flex-direction:column;gap:6px;">
-                  <button type="button" class="btn btn-outline btn-sm" id="stHeroBtn">上传头图</button>
-                  <button type="button" class="btn btn-ghost btn-sm" id="stHeroReset">恢复默认绿茵图</button>
+                  <button type="button" class="btn btn-outline btn-sm" id="stNameImgBtn">上传名称图片</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="stNameImgReset">恢复默认名称图</button>
                 </div>
+              </div>
+              <div style="margin-top:8px;">
+                <label class="checkbox-inline" style="font-size:13px;font-weight:500;color:var(--text-secondary);">
+                  <input type="checkbox" id="stFooterNameInvert" ${invertFooterName ? 'checked' : ''}> 页脚深蓝底自动反白显示名称图（透明底深色字体推荐勾选；彩色或自带白底请取消）
+                </label>
+              </div>
+            </div>
+          </div>
+
+          <div class="form-group">
+            <label class="form-label" for="stSubtitle">顶部标语 / 协会口号</label>
+            <input type="text" class="form-input" id="stSubtitle" value="${escapeHtml(s.site_subtitle || '')}">
+          </div>
+
+          <div class="form-group">
+            <label class="form-label">首页横幅背景图</label>
+            <div class="upload-preview-box">
+              <img src="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}" alt="Hero" class="upload-thumb upload-thumb-wide" id="stHeroPrev">
+              <input type="hidden" id="stHeroUrl" value="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}">
+              <input type="file" id="stHeroFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+              <div style="display:flex;flex-direction:column;gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm" id="stHeroBtn">上传头图</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="stHeroReset">恢复默认绿茵图</button>
               </div>
             </div>
           </div>
@@ -1236,29 +1270,44 @@
 
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">协会介绍页面内容</h2>
+          <h2 class="panel-title">「协会概况」页面四栏内容配置</h2>
         </div>
         <div class="panel-body">
           <div class="form-group">
-            <label class="form-label">协会简介（富文本）</label>
+            <label class="form-label">1. 协会简介（侧边栏第一项）</label>
             <div id="stIntroEditor"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">发展历程与赛事体系（富文本）</label>
+            <label class="form-label">2. 协会领导（侧边栏第二项）</label>
+            <div id="stLeadershipEditor"></div>
+          </div>
+          <div class="form-group">
+            <label class="form-label">3. 会史沿革（侧边栏第三项）</label>
             <div id="stHistoryEditor"></div>
           </div>
           <div class="form-group">
-            <label class="form-label">现任理事会与骨干说明（富文本）</label>
-            <div id="stLeadershipEditor"></div>
+            <label class="form-label">4. 协会标识（侧边栏第四项，前台同时展示会徽与名称标准图）</label>
+            <div id="stIdentityEditor"></div>
           </div>
 
-          <div class="form-group">
+          <div class="form-group" style="margin-top:22px;padding-top:16px;border-top:1px dashed var(--border-color);">
             <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-              <label class="form-label" style="margin:0;">组织与部门架构列表</label>
+              <label class="form-label" style="margin:0;">组织与部门架构列表（显示在「协会简介」下方）</label>
               <button type="button" class="btn btn-outline btn-sm" id="addDeptBtn">+ 新增部门</button>
             </div>
             <div id="deptEditorList" style="display:flex;flex-direction:column;gap:10px;"></div>
           </div>
+        </div>
+      </div>
+
+      <div class="panel-card">
+        <div class="panel-header">
+          <h2 class="panel-title">网站底部「友情链接」配置</h2>
+          <button type="button" class="btn btn-outline btn-sm" id="addFriendLinkBtn">+ 新增友情链接</button>
+        </div>
+        <div class="panel-body">
+          <p class="form-hint" style="margin-top:0;margin-bottom:12px;">配置后将显示在官网底部中间「友情链接」栏目中，访客点击即可在新窗口跳转（网址请以 https:// 或 http:// 开头）。</p>
+          <div id="friendLinkEditorList" style="display:flex;flex-direction:column;gap:10px;"></div>
         </div>
       </div>
 
@@ -1346,10 +1395,11 @@
     `;
 
     const introEditor = window.RichEditor.create(document.getElementById('stIntroEditor'), s.about_intro || '');
-    const historyEditor = window.RichEditor.create(document.getElementById('stHistoryEditor'), s.about_history || '');
     const leadershipEditor = window.RichEditor.create(document.getElementById('stLeadershipEditor'), s.about_leadership || '');
+    const historyEditor = window.RichEditor.create(document.getElementById('stHistoryEditor'), s.about_history || '');
+    const identityEditor = window.RichEditor.create(document.getElementById('stIdentityEditor'), s.about_identity || '');
 
-    function bindImgUploader(btnId, fileId, urlId, prevId, maxEdge) {
+    function bindImgUploader(btnId, fileId, urlId, prevId, maxEdge, onSuccess) {
       const fileEl = document.getElementById(fileId);
       document.getElementById(btnId).addEventListener('click', () => {
         fileEl.value = '';
@@ -1363,6 +1413,7 @@
           const res = await uploadImageWithCompress(file, maxEdge);
           document.getElementById(urlId).value = res.url;
           document.getElementById(prevId).src = res.url;
+          if (typeof onSuccess === 'function') onSuccess(res.url);
           showToast('图片上传成功，别忘了点击「保存全部设置」', 'success');
         } catch (err) {
           showToast(err.message || '上传失败', 'error');
@@ -1370,7 +1421,8 @@
       });
     }
 
-    bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512);
+    bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512, (url) => applyAdminLogo(url));
+    bindImgUploader('stNameImgBtn', 'stNameImgFile', 'stNameImgUrl', 'stNameImgPrev', 1600);
     bindImgUploader('stHeroBtn', 'stHeroFile', 'stHeroUrl', 'stHeroPrev', 1920);
     bindImgUploader('stQrWxBtn', 'stQrWxFile', 'stQrWxUrl', 'stQrWxPrev', 800);
     bindImgUploader('stQrGrpBtn', 'stQrGrpFile', 'stQrGrpUrl', 'stQrGrpPrev', 800);
@@ -1378,6 +1430,11 @@
     document.getElementById('stLogoReset').addEventListener('click', () => {
       document.getElementById('stLogoUrl').value = '/assets/logo-default.svg';
       document.getElementById('stLogoPrev').src = '/assets/logo-default.svg';
+      applyAdminLogo('/assets/logo-default.svg');
+    });
+    document.getElementById('stNameImgReset').addEventListener('click', () => {
+      document.getElementById('stNameImgUrl').value = '/assets/name-default.svg';
+      document.getElementById('stNameImgPrev').src = '/assets/name-default.svg';
     });
     document.getElementById('stHeroReset').addEventListener('click', () => {
       document.getElementById('stHeroUrl').value = '/assets/hero-default.svg';
@@ -1424,19 +1481,61 @@
       renderDeptsEditor();
     });
 
+    function renderFriendlyLinksEditor() {
+      const container = document.getElementById('friendLinkEditorList');
+      if (!friendlyLinks.length) {
+        container.innerHTML = '<div style="font-size:13px;color:var(--text-muted);">暂未添加友情链接，点击右上角「+ 新增友情链接」添加。</div>';
+        return;
+      }
+      container.innerHTML = friendlyLinks
+        .map(
+          (lk, idx) => `
+        <div class="friend-link-row">
+          <input type="text" class="form-input" data-fl-field="name" data-idx="${idx}" value="${escapeHtml(lk.name || '')}" placeholder="链接名称（如 西安交通大学官网）">
+          <input type="url" class="form-input" data-fl-field="url" data-idx="${idx}" value="${escapeHtml(lk.url || '')}" placeholder="网站链接（https://...）">
+          <button type="button" class="btn btn-danger-outline btn-sm" data-fl-del="${idx}">删除</button>
+        </div>
+      `
+        )
+        .join('');
+
+      container.querySelectorAll('[data-fl-field]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          const i = Number(inp.getAttribute('data-idx'));
+          const field = inp.getAttribute('data-fl-field');
+          friendlyLinks[i][field] = inp.value;
+        });
+      });
+      container.querySelectorAll('[data-fl-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          friendlyLinks.splice(Number(b.getAttribute('data-fl-del')), 1);
+          renderFriendlyLinksEditor();
+        });
+      });
+    }
+    renderFriendlyLinksEditor();
+
+    document.getElementById('addFriendLinkBtn').addEventListener('click', () => {
+      friendlyLinks.push({ name: '', url: 'https://' });
+      renderFriendlyLinksEditor();
+    });
+
     async function saveAllSettings() {
+      const logoUrl = document.getElementById('stLogoUrl').value.trim();
       const payload = {
-        site_name: document.getElementById('stSiteName').value.trim(),
-        site_en_name: document.getElementById('stSiteEn').value.trim(),
         site_subtitle: document.getElementById('stSubtitle').value.trim(),
-        logo_url: document.getElementById('stLogoUrl').value.trim(),
+        logo_url: logoUrl,
+        name_image_url: document.getElementById('stNameImgUrl').value.trim(),
+        footer_name_invert: document.getElementById('stFooterNameInvert').checked ? 'true' : 'false',
         hero_image_url: document.getElementById('stHeroUrl').value.trim(),
         hero_title: document.getElementById('stHeroTitle').value.trim(),
         hero_desc: document.getElementById('stHeroDesc').value.trim(),
         about_intro: introEditor.getHtml(),
-        about_history: historyEditor.getHtml(),
         about_leadership: leadershipEditor.getHtml(),
+        about_history: historyEditor.getHtml(),
+        about_identity: identityEditor.getHtml(),
         about_departments_list: depts,
+        friendly_links_list: friendlyLinks,
         recruit_title: document.getElementById('stRecruitTitle').value.trim(),
         recruit_link_url: document.getElementById('stRecruitUrl').value.trim(),
         recruit_link_label: document.getElementById('stRecruitLabel').value.trim(),
@@ -1453,6 +1552,7 @@
 
       try {
         await apiFetch('/api/admin/system/settings', { method: 'PUT', body: payload });
+        applyAdminLogo(logoUrl);
         showToast('协会与站点设置已保存并立即生效', 'success');
       } catch (err) {
         showToast(err.message || '保存失败', 'error');

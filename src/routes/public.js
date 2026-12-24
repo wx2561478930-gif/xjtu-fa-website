@@ -23,6 +23,7 @@ function getSiteSettingsObject() {
     map[row.key] = row.value;
   }
   map.about_departments_list = safeJsonParse(map.about_departments || '[]', []);
+  map.friendly_links_list = safeJsonParse(map.friendly_links || '[]', []);
   return map;
 }
 

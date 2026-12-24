@@ -10,9 +10,15 @@ const { createBackupBuffer, restoreFromBackupZip } = require('../utils/backup');
 const router = express.Router();
 router.use(requireAuth, requireSuperAdmin);
 
-const RICH_SETTING_KEYS = new Set(['about_intro', 'about_history', 'about_leadership']);
+const RICH_SETTING_KEYS = new Set([
+  'about_intro',
+  'about_history',
+  'about_leadership',
+  'about_identity',
+]);
 const URL_SETTING_KEYS = new Set([
   'logo_url',
+  'name_image_url',
   'hero_image_url',
   'recruit_link_url',
   'qr_wechat_url',
@@ -22,6 +28,7 @@ const PLAIN_SETTING_KEYS = new Set([
   'site_name',
   'site_en_name',
   'site_subtitle',
+  'footer_name_invert',
   'hero_title',
   'hero_desc',
   'recruit_title',
@@ -47,6 +54,11 @@ router.get('/settings', (_req, res) => {
   } catch (_) {
     map.about_departments_list = [];
   }
+  try {
+    map.friendly_links_list = JSON.parse(map.friendly_links || '[]');
+  } catch (_) {
+    map.friendly_links_list = [];
+  }
   res.json({ settings: map });
 });
 
@@ -69,6 +81,24 @@ router.put('/settings', (req, res) => {
           `INSERT INTO site_settings (key, value, updated_at) VALUES ('about_departments', ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
           [JSON.stringify(cleanedDepts), now],
+          { persist: false }
+        );
+        continue;
+      }
+
+      if (key === 'friendly_links_list' && Array.isArray(rawVal)) {
+        const cleanedLinks = rawVal
+          .slice(0, 20)
+          .filter((item) => item && typeof item === 'object' && String(item.name || '').trim())
+          .map((item) => ({
+            name: String(item.name || '').trim().slice(0, 60),
+            url: sanitizeUrl(String(item.url || '').trim()),
+          }))
+          .filter((item) => Boolean(item.url));
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES ('friendly_links', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [JSON.stringify(cleanedLinks), now],
           { persist: false }
         );
         continue;

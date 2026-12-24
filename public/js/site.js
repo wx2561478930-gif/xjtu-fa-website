@@ -22,8 +22,9 @@
     if (!settings) return;
     state.settings = settings;
     const siteName = settings.site_name || '西安交通大学学生足球协会';
-    const siteEn = settings.site_en_name || "Xi'an Jiaotong University Student Football Association";
     const logoUrl = settings.logo_url || '/assets/logo-default.svg';
+    const nameImgUrl = settings.name_image_url || '/assets/name-default.svg';
+    const invertFooterName = settings.footer_name_invert !== 'false';
     const subtitle = settings.site_subtitle || '';
 
     document.title = `${siteName}官方网站`;
@@ -36,11 +37,10 @@
       if (el && src) el.src = src;
     };
 
+    const faviconEl = document.getElementById('siteFavicon');
+    if (faviconEl && logoUrl) faviconEl.href = logoUrl;
+
     setText('topSlogan', subtitle);
-    setText('siteName', siteName);
-    setText('siteEnName', siteEn);
-    setText('footerSiteName', siteName);
-    setText('footerEnName', siteEn);
     setText('footerSubtitle', subtitle);
     setText('footerAddress', `地址：${settings.contact_address || '西安交通大学'}`);
     setText('footerEmail', `邮箱：${settings.contact_email || '待补充'}`);
@@ -48,6 +48,28 @@
     setText('footerCopyright', settings.footer_copyright || `© ${siteName}`);
     setImg('siteLogo', logoUrl);
     setImg('footerLogo', logoUrl);
+    setImg('siteNameImg', nameImgUrl);
+    setImg('footerNameImg', nameImgUrl);
+
+    const footerNameImg = document.getElementById('footerNameImg');
+    if (footerNameImg) {
+      footerNameImg.classList.toggle('invert-on-dark', invertFooterName);
+    }
+
+    const linksEl = document.getElementById('footerFriendlyLinks');
+    if (linksEl) {
+      const links = Array.isArray(settings.friendly_links_list) ? settings.friendly_links_list : [];
+      if (links.length) {
+        linksEl.innerHTML = links
+          .map(
+            (lk) =>
+              `<li><a href="${escapeHtml(lk.url)}" target="_blank" rel="noopener noreferrer">${escapeHtml(lk.name)}</a></li>`
+          )
+          .join('');
+      } else {
+        linksEl.innerHTML = '<li style="opacity:.65;">暂未配置友情链接</li>';
+      }
+    }
   }
 
   async function ensureSiteSettings() {
@@ -323,36 +345,33 @@
     `;
   }
 
-  async function renderAbout() {
+  async function renderAbout(subTab = 'intro') {
     updateActiveNav('about');
-    mainEl.innerHTML = '<div class="loading-box">正在加载协会介绍...</div>';
+    mainEl.innerHTML = '<div class="loading-box">正在加载协会概况...</div>';
     const s = await ensureSiteSettings();
     const depts = Array.isArray(s.about_departments_list) ? s.about_departments_list : [];
 
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container">
-          <h1>协会介绍</h1>
-          <p>${escapeHtml(s.site_subtitle || '了解西安交通大学学生足球协会的宗旨、历史与组织架构')}</p>
-        </div>
-      </div>
+    const tabs = [
+      { key: 'intro', label: '协会简介', hash: '#/about/intro' },
+      { key: 'leadership', label: '协会领导', hash: '#/about/leadership' },
+      { key: 'history', label: '会史沿革', hash: '#/about/history' },
+      { key: 'identity', label: '协会标识', hash: '#/about/identity' },
+    ];
+    const activeKey = tabs.some((t) => t.key === subTab) ? subTab : 'intro';
 
-      <div class="container">
+    let panelHtml = '';
+    if (activeKey === 'intro') {
+      panelHtml = `
         <section class="about-card">
           <h2>协会简介</h2>
           <div class="prose">${s.about_intro || '<p>暂无简介内容</p>'}</div>
         </section>
 
-        <section class="about-card">
-          <h2>发展历程与传统赛事体系</h2>
-          <div class="prose">${s.about_history || '<p>暂无发展历程内容</p>'}</div>
-        </section>
-
-        <section class="about-card">
-          <h2>组织与部门架构</h2>
-          ${
-            depts.length
-              ? `<div class="dept-grid">
+        ${
+          depts.length
+            ? `<section class="about-card">
+                <h2>组织与部门架构</h2>
+                <div class="dept-grid">
                   ${depts
                     .map(
                       (d) => `
@@ -364,15 +383,14 @@
                   `
                     )
                     .join('')}
-                </div>`
-              : '<p style="color:var(--text-muted);">暂未配置部门架构</p>'
-          }
-        </section>
+                </div>
+              </section>`
+            : ''
+        }
 
         <section class="about-card">
-          <h2>理事会与联络方式</h2>
-          <div class="prose" style="margin-bottom:18px;">${s.about_leadership || ''}</div>
-          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;">
+          <h2>联络方式</h2>
+          <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
             <div style="background:var(--bg-page);padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-color);">
               <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">办公与活动地点</div>
               <div style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(s.contact_address || '西安交通大学')}</div>
@@ -387,6 +405,74 @@
             </div>
           </div>
         </section>
+      `;
+    } else if (activeKey === 'leadership') {
+      panelHtml = `
+        <section class="about-card">
+          <h2>协会领导</h2>
+          <div class="prose">${s.about_leadership || '<p>暂无协会领导信息，请在后台「协会与站点设置」中更新。</p>'}</div>
+        </section>
+      `;
+    } else if (activeKey === 'history') {
+      panelHtml = `
+        <section class="about-card">
+          <h2>会史沿革</h2>
+          <div class="prose">${s.about_history || '<p>暂无会史沿革内容，请在后台「协会与站点设置」中更新。</p>'}</div>
+        </section>
+      `;
+    } else if (activeKey === 'identity') {
+      const logoUrl = s.logo_url || '/assets/logo-default.svg';
+      const nameImgUrl = s.name_image_url || '/assets/name-default.svg';
+      panelHtml = `
+        <section class="about-card">
+          <h2>协会标识</h2>
+          <div class="identity-showcase-grid">
+            <div class="identity-box">
+              <img src="${escapeHtml(logoUrl)}" alt="协会会徽" class="identity-logo-img">
+              <div class="identity-box-label">协会标准会徽（Logo）</div>
+              <a href="${escapeHtml(logoUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">查看原图</a>
+            </div>
+            <div class="identity-box">
+              <img src="${escapeHtml(nameImgUrl)}" alt="协会正式名称" class="identity-name-img">
+              <div class="identity-box-label">协会正式多字体名称</div>
+              <a href="${escapeHtml(nameImgUrl)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">查看原图</a>
+            </div>
+          </div>
+          <div class="prose">${s.about_identity || '<p>暂无协会标识释义内容，请在后台「协会与站点设置」中更新。</p>'}</div>
+        </section>
+      `;
+    }
+
+    mainEl.innerHTML = `
+      <div class="page-banner">
+        <div class="container">
+          <h1>协会概况</h1>
+          <p>${escapeHtml(s.site_subtitle || '了解西安交通大学学生足球协会的简介、领导成员、会史沿革与视觉标识')}</p>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="about-layout">
+          <aside class="about-sidebar" aria-label="协会概况子栏目">
+            <div class="about-sidebar-header">协会概况</div>
+            <nav class="about-sidebar-nav">
+              ${tabs
+                .map(
+                  (t) => `
+                <a href="${t.hash}" class="about-nav-item ${t.key === activeKey ? 'active' : ''}">
+                  <span>${escapeHtml(t.label)}</span>
+                  <span class="about-nav-arrow">›</span>
+                </a>
+              `
+                )
+                .join('')}
+            </nav>
+          </aside>
+
+          <div class="about-main-panel">
+            ${panelHtml}
+          </div>
+        </div>
 
         ${renderRecruitSection(s)}
       </div>
@@ -971,8 +1057,11 @@
     try {
       if (pathname === '/' || pathname === '') {
         await renderHome();
-      } else if (pathname === '/about') {
-        await renderAbout();
+      } else if (pathname === '/about' || pathname === '/about/') {
+        await renderAbout('intro');
+      } else if (/^\/about\/(intro|leadership|history|identity)$/.test(pathname)) {
+        const subTab = pathname.match(/^\/about\/(intro|leadership|history|identity)$/)[1];
+        await renderAbout(subTab);
       } else if (pathname === '/notices') {
         await renderNotices();
       } else if (/^\/notices\/(\d+)$/.test(pathname)) {

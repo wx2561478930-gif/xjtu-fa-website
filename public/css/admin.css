@@ -494,6 +494,34 @@
   object-fit: cover;
 }
 
+.upload-thumb-name {
+  height: 60px;
+  width: auto;
+  max-width: 280px;
+  padding: 6px 10px;
+  object-fit: contain;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+}
+
+.friend-link-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.4fr) auto;
+  gap: 8px;
+  align-items: center;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  padding: 10px;
+  background: #fafcff;
+}
+
+@media (max-width: 640px) {
+  .friend-link-row {
+    grid-template-columns: 1fr;
+  }
+}
+
 .chip-list {
   display: flex;
   flex-direction: column;

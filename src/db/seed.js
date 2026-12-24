@@ -35,18 +35,27 @@ const DEFAULT_DEPARTMENTS = [
   },
 ];
 
+const DEFAULT_FRIENDLY_LINKS = [
+  { name: '西安交通大学官方网站', url: 'https://www.xjtu.edu.cn/' },
+  { name: '西安交通大学体育中心', url: 'https://tyzx.xjtu.edu.cn/' },
+  { name: '共青团西安交通大学委员会', url: 'https://tuanwei.xjtu.edu.cn/' },
+  { name: '中国学生体育网', url: 'https://www.nssc.org.cn/' },
+];
+
 const DEFAULT_SETTINGS = {
   site_name: '西安交通大学学生足球协会',
   site_en_name: "Xi'an Jiaotong University Student Football Association",
   site_subtitle: '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友',
   logo_url: '/assets/logo-default.svg',
+  name_image_url: '/assets/name-default.svg',
+  footer_name_invert: 'true',
   hero_image_url: '/assets/hero-default.svg',
   hero_title: '西安交通大学学生足球协会',
   hero_desc:
     '立足交大校园，服务全校足球爱好者。致力于组织高水平校内足球赛事、培养校园裁判与管理骨干、传承百年交大体育精神与绿茵文化。',
   about_intro: `<p><strong>西安交通大学学生足球协会（XJTUFA）</strong>是由西安交通大学热爱足球运动的在校学生自愿组成的全校性体育类学生社团，接受校团委与体育中心指导。</p>
 <p>协会以“推广校园足球运动、丰富校园体育文化、提升学生身体素质、凝聚团队拼搏精神”为宗旨，面向兴庆校区、雁塔校区及中国西部科技创新港全体本科生与研究生开展常态化赛事组织、裁判培训与足球交流活动。</p>
-<p><em>（提示：本段为系统默认示范文案，超级管理员登录后台「协会与站点设置」即可随时修改并替换会徽与图片。）</em></p>`,
+<p><em>（提示：本段为系统默认示范文案，超级管理员登录后台「协会与站点设置」即可随时修改并替换会徽与名称图片。）</em></p>`,
   about_history: `<p>多年来，协会依托学校深厚的体育传统，逐步形成了覆盖全学年的校内多层次足球赛事体系：</p>
 <ul>
 <li><strong>秋季学期：</strong>举办面向新生的「新生杯」足球赛，以及院际/校际友谊交流赛，帮助刚入学的足球爱好者迅速融入校园球队；</li>
@@ -54,7 +63,10 @@ const DEFAULT_SETTINGS = {
 <li><strong>常态化建设：</strong>每学期定期开设校园足球裁判员培训班、规则科普与绿茵摄影沙龙，持续沉淀西交大校园足球档案。</li>
 </ul>`,
   about_departments: JSON.stringify(DEFAULT_DEPARTMENTS),
-  about_leadership: `<p>本届理事会由主席团及竞赛部、裁判委员会、秘书处、宣传部、外联与后勤部负责人共同组成。具体换届公示名单与值班联络方式请登录后台「协会与站点设置」更新填写。</p>`,
+  about_leadership: `<p>本届理事会由主席团及竞赛部、裁判委员会、秘书处、宣传部、外联与后勤部负责人共同组成。具体会长、副会长及各部门负责人换届公示名单请登录后台「协会与站点设置 → 协会领导」更新填写。</p>`,
+  about_identity: `<p><strong>西安交通大学学生足球协会视觉标识</strong>由协会会徽与正式多字体中文名称组成，融合交大蓝学院底色、荣誉金镶边与绿茵足球意象，体现西交大足协规范、团结、拼搏的精神风貌。</p>
+<p>协会对外海报、秩序册、官方文件与宣传物料请统一使用本站展示的标准会徽与名称标识，如需修改标识释义或更换标准图样，请登录后台「协会与站点设置」操作。</p>`,
+  friendly_links: JSON.stringify(DEFAULT_FRIENDLY_LINKS),
   recruit_title: '加入我们 · 招新与赛事报名引导',
   recruit_desc:
     '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的赛事组织者，西交大足协都期待你的加入！赛事报名表可在「资料下载」栏目获取，也可扫描下方二维码关注最新动态。',
