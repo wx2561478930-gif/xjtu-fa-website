@@ -681,6 +681,121 @@
   color: var(--text-muted);
 }
 
+/* 后台：吸顶主操作条与可折叠子模块卡片 */
+.sticky-action-bar {
+  position: sticky;
+  top: 68px;
+  z-index: 90;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(8px);
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+  padding: 12px 18px;
+  margin-bottom: 18px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.sticky-bar-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.shift-tip {
+  font-size: 12px;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.admin-accordion {
+  border: 1px solid var(--border-strong);
+  border-left: 4px solid var(--xjtu-blue);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  margin-bottom: 12px;
+  overflow: hidden;
+  transition: border-color var(--transition), box-shadow var(--transition);
+}
+
+.admin-accordion.is-open {
+  box-shadow: var(--shadow-xs);
+}
+
+.admin-accordion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 13px 16px;
+  background: #f8fbff;
+  cursor: pointer;
+  user-select: none;
+  flex-wrap: wrap;
+}
+
+.admin-accordion-head:hover {
+  background: #eef5fc;
+}
+
+.admin-accordion-title-area {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  flex-wrap: wrap;
+  min-width: 0;
+  flex: 1;
+}
+
+.admin-accordion-chevron {
+  font-size: 12px;
+  color: var(--xjtu-blue);
+  width: 18px;
+  text-align: center;
+  transition: transform 0.18s ease;
+  flex-shrink: 0;
+}
+
+.admin-accordion.is-open .admin-accordion-chevron {
+  transform: rotate(90deg);
+}
+
+.accordion-meta-count {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.admin-accordion-actions {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  flex-wrap: wrap;
+  flex-shrink: 0;
+}
+
+.reorder-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.admin-accordion-body {
+  padding: 16px 18px 18px;
+  border-top: 1px solid var(--border-color);
+  background: #ffffff;
+}
+
+.admin-accordion:not(.is-open) .admin-accordion-body {
+  display: none;
+}
+
 /* 后台：协会领导（历届）与协会标识独立管理样式 */
 .term-edit-card {
   border: 1px solid var(--border-strong);
