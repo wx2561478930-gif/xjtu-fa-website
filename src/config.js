@@ -40,7 +40,8 @@ function getOrCreateSessionSecret() {
   return generated;
 }
 
-const PORT = parseInt(process.env.PORT || process.env.SERVER_PORT || '3000', 10) || 3000;
+// 优先读取 Altare/Pterodactyl 注入的 SERVER_PORT，其次读取标准 PORT，本地默认 3000
+const PORT = parseInt(process.env.SERVER_PORT || process.env.PORT || '3000', 10) || 3000;
 const HOST = process.env.HOST || '0.0.0.0';
 
 module.exports = {
