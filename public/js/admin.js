@@ -2168,15 +2168,23 @@
       ? s.header_extra_logos_list.map((b) => ({ ...b }))
       : [];
     const headerBgColor = /^#[0-9a-fA-F]{6}$/.test(s.header_bg_color || '') ? s.header_bg_color : '#ffffff';
-    const isHexDark = (hex) => {
+    const parseHexRgb = (hex) => {
       let raw = String(hex || '').trim().replace(/^#/, '');
       if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
-      if (!/^[0-9a-fA-F]{6}$/.test(raw)) return false;
-      const r = parseInt(raw.slice(0, 2), 16);
-      const g = parseInt(raw.slice(2, 4), 16);
-      const b = parseInt(raw.slice(4, 6), 16);
+      if (!/^[0-9a-fA-F]{6}$/.test(raw)) return { r: 255, g: 255, b: 255 };
+      return {
+        r: parseInt(raw.slice(0, 2), 16),
+        g: parseInt(raw.slice(2, 4), 16),
+        b: parseInt(raw.slice(4, 6), 16),
+      };
+    };
+    const isHexDark = (hex) => {
+      const { r, g, b } = parseHexRgb(hex);
       return 0.299 * r + 0.587 * g + 0.114 * b < 150;
     };
+    let detectedHeaderBgDark = s.header_bg_image
+      ? s.header_bg_dark === 'true' || isHexDark(headerBgColor)
+      : isHexDark(headerBgColor);
 
     adminContent.innerHTML = `
       <div class="sticky-action-bar">
@@ -2239,7 +2247,7 @@
                 <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <input type="color" id="stHeaderBgColor" value="${escapeHtml(headerBgColor)}" style="width:46px;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#fff;cursor:pointer;">
                   <input type="text" class="form-input" id="stHeaderBgColorText" value="${escapeHtml(headerBgColor)}" placeholder="#ffffff" style="width:120px;">
-                  <span class="badge ${isHexDark(headerBgColor) ? 'badge-blue' : 'badge-gray'}" id="stHeaderBgModeBadge">${isHexDark(headerBgColor) ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色'}</span>
+                  <span class="badge ${detectedHeaderBgDark ? 'badge-blue' : 'badge-gray'}" id="stHeaderBgModeBadge">${detectedHeaderBgDark ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色'}</span>
                 </div>
               </div>
               <div class="form-group">
@@ -2455,34 +2463,76 @@
       });
     }
 
+    const bgColorPicker = document.getElementById('stHeaderBgColor');
+    const bgColorText = document.getElementById('stHeaderBgColorText');
+    const bgModeBadge = document.getElementById('stHeaderBgModeBadge');
+    const updateHeaderBgBadgeUI = (isDark) => {
+      detectedHeaderBgDark = Boolean(isDark);
+      if (!bgModeBadge) return;
+      bgModeBadge.className = `badge ${detectedHeaderBgDark ? 'badge-blue' : 'badge-gray'}`;
+      bgModeBadge.textContent = detectedHeaderBgDark ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色';
+    };
+    const refreshHeaderBgDetection = () => {
+      const curColor = (bgColorText.value || '').trim() || '#ffffff';
+      const curImg = (document.getElementById('stHeaderBgImgUrl').value || '').trim();
+      const colorDark = isHexDark(curColor);
+      if (!curImg) {
+        updateHeaderBgBadgeUI(colorDark);
+        return;
+      }
+      const probe = new Image();
+      if (/^https?:\/\//i.test(curImg) && !curImg.startsWith(window.location.origin)) {
+        probe.crossOrigin = 'anonymous';
+      }
+      probe.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const cw = 32;
+          const ch = 16;
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return updateHeaderBgBadgeUI(colorDark);
+          const bgRgb = parseHexRgb(curColor);
+          ctx.fillStyle = `rgb(${bgRgb.r},${bgRgb.g},${bgRgb.b})`;
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(probe, 0, 0, cw, ch);
+          const sampleW = Math.max(1, Math.round(cw * 0.6));
+          const pixels = ctx.getImageData(0, 0, sampleW, ch).data;
+          let sum = 0;
+          const count = pixels.length / 4;
+          for (let i = 0; i < pixels.length; i += 4) {
+            sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          }
+          updateHeaderBgBadgeUI(count > 0 ? sum / count < 150 : colorDark);
+        } catch (_) {
+          updateHeaderBgBadgeUI(colorDark);
+        }
+      };
+      probe.onerror = () => updateHeaderBgBadgeUI(colorDark);
+      probe.src = curImg;
+    };
+
     bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512, (url) => applyAdminLogo(url));
     bindImgUploader('stNameImgBtn', 'stNameImgFile', 'stNameImgUrl', 'stNameImgPrev', 1600);
     bindImgUploader('stHeaderBgImgBtn', 'stHeaderBgImgFile', 'stHeaderBgImgUrl', 'stHeaderBgImgPrev', 1920, () => {
       const p = document.getElementById('stHeaderBgImgPrev');
       if (p) p.style.opacity = '1';
+      refreshHeaderBgDetection();
     });
     bindImgUploader('stHeroBtn', 'stHeroFile', 'stHeroUrl', 'stHeroPrev', 1920);
     bindImgUploader('stQrWxBtn', 'stQrWxFile', 'stQrWxUrl', 'stQrWxPrev', 800);
     bindImgUploader('stQrGrpBtn', 'stQrGrpFile', 'stQrGrpUrl', 'stQrGrpPrev', 800);
 
-    const bgColorPicker = document.getElementById('stHeaderBgColor');
-    const bgColorText = document.getElementById('stHeaderBgColorText');
-    const bgModeBadge = document.getElementById('stHeaderBgModeBadge');
-    const syncHeaderBgModeBadge = (hexVal) => {
-      if (!bgModeBadge) return;
-      const dark = isHexDark(hexVal);
-      bgModeBadge.className = `badge ${dark ? 'badge-blue' : 'badge-gray'}`;
-      bgModeBadge.textContent = dark ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色';
-    };
     bgColorPicker.addEventListener('input', () => {
       bgColorText.value = bgColorPicker.value;
-      syncHeaderBgModeBadge(bgColorPicker.value);
+      refreshHeaderBgDetection();
     });
     bgColorText.addEventListener('input', () => {
       const val = bgColorText.value.trim();
       if (/^#[0-9a-fA-F]{6}$/.test(val)) {
         bgColorPicker.value = val;
-        syncHeaderBgModeBadge(val);
+        refreshHeaderBgDetection();
       }
     });
 
@@ -2491,7 +2541,9 @@
       const prev = document.getElementById('stHeaderBgImgPrev');
       prev.src = '/assets/hero-default.svg';
       prev.style.opacity = '0.35';
+      refreshHeaderBgDetection();
     });
+    refreshHeaderBgDetection();
 
     function renderHeaderExtraLogosEditor() {
       const box = document.getElementById('headerExtraLogosList');
@@ -2704,13 +2756,15 @@
     async function saveAllSettings() {
       const logoUrl = document.getElementById('stLogoUrl').value.trim();
       const chosenBgColor = document.getElementById('stHeaderBgColorText').value.trim() || '#ffffff';
+      const chosenBgImg = document.getElementById('stHeaderBgImgUrl').value.trim();
       const payload = {
         site_subtitle: document.getElementById('stSubtitle').value.trim(),
         logo_url: logoUrl,
         name_image_url: document.getElementById('stNameImgUrl').value.trim(),
         header_bg_color: chosenBgColor,
-        header_bg_image: document.getElementById('stHeaderBgImgUrl').value.trim(),
-        header_bg_dark: isHexDark(chosenBgColor) ? 'true' : 'false',
+        header_bg_image: chosenBgImg,
+        header_bg_dark: detectedHeaderBgDark ? 'true' : 'false',
+        header_bg_dark_key: `${chosenBgColor}|${chosenBgImg}`,
         header_extra_logos_list: headerExtraLogos,
         footer_name_invert: 'true',
         hero_image_url: document.getElementById('stHeroUrl').value.trim(),

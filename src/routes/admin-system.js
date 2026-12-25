@@ -39,6 +39,7 @@ const PLAIN_SETTING_KEYS = new Set([
   'site_subtitle',
   'header_bg_color',
   'header_bg_dark',
+  'header_bg_dark_key',
   'footer_name_invert',
   'hero_title',
   'hero_desc',

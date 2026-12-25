@@ -86,8 +86,22 @@
   border-bottom-color: rgba(255, 255, 255, 0.18);
 }
 
-.site-header.header-is-dark .brand-name-img {
+.site-header.header-is-dark .brand-name-img,
+[data-header-dark="1"] .site-header .brand-name-img {
   filter: brightness(0) invert(1);
+}
+
+[data-header-dark="0"] .site-header .brand-name-img {
+  filter: none;
+}
+
+.site-header.header-contrast-pending .brand-name-img {
+  opacity: 0;
+}
+
+[data-header-ready="1"] .site-header.header-contrast-pending .brand-name-img,
+[data-theme="dark"] .site-header.header-contrast-pending .brand-name-img {
+  opacity: 1;
 }
 
 .header-brand-row {
@@ -126,6 +140,7 @@
   object-fit: contain;
   object-position: left center;
   flex-shrink: 1;
+  transition: opacity 0.16s ease;
 }
 
 .header-extra-logos {

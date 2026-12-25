@@ -160,23 +160,55 @@
     return 0.299 * r + 0.587 * g + 0.114 * b < 150;
   }
 
-  // 根据页首背景色及（如有）背景图左侧品牌区平均亮度，自动判断黑色名称图是否需要反白
+  // 根据页首背景色及（如有）背景图左侧品牌区平均亮度，自动判断黑色名称图是否需要反白并写入本地缓存供首屏 0ms 复用
   const headerContrastCache = new Map();
   function applyAdaptiveHeaderContrast(siteHeader, bgColor, bgImage) {
     const colorDark = isHexColorDark(bgColor);
-    siteHeader.classList.toggle('header-is-dark', colorDark);
-    if (!bgImage) return;
-    const cacheKey = `${bgColor}|${bgImage}`;
-    if (headerContrastCache.has(cacheKey)) {
-      siteHeader.classList.toggle('header-is-dark', headerContrastCache.get(cacheKey));
+    const cacheKey = `${bgColor}|${bgImage || ''}`;
+
+    const commitContrast = (isDark, persistCache) => {
+      siteHeader.classList.toggle('header-is-dark', isDark);
+      siteHeader.classList.remove('header-contrast-pending');
+      document.documentElement.setAttribute('data-header-dark', isDark ? '1' : '0');
+      document.documentElement.setAttribute('data-header-ready', '1');
+      headerContrastCache.set(cacheKey, isDark);
+      if (persistCache) {
+        try {
+          localStorage.setItem('xjtufa_header_dark_cache', JSON.stringify({ key: cacheKey, dark: isDark }));
+        } catch (_) {
+          // 忽略存储不可用
+        }
+      }
+    };
+
+    if (!bgImage) {
+      commitContrast(colorDark, true);
       return;
     }
+
+    if (headerContrastCache.has(cacheKey)) {
+      commitContrast(headerContrastCache.get(cacheKey), false);
+      return;
+    }
+
+    // 兜底定时释放，防止异常网络下名称图长时间透明
+    let settled = false;
+    const fallbackTimer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        const curDark = siteHeader.classList.contains('header-is-dark') || colorDark;
+        commitContrast(curDark, false);
+      }
+    }, 650);
+
     try {
       const probe = new Image();
       if (/^https?:\/\//i.test(bgImage) && !bgImage.startsWith(window.location.origin)) {
         probe.crossOrigin = 'anonymous';
       }
       probe.onload = () => {
+        clearTimeout(fallbackTimer);
+        let finalDark = colorDark;
         try {
           const canvas = document.createElement('canvas');
           const cw = 32;
@@ -184,31 +216,39 @@
           canvas.width = cw;
           canvas.height = ch;
           const ctx = canvas.getContext('2d');
-          if (!ctx) return;
-          const bgRgb = parseHexRgb(bgColor);
-          ctx.fillStyle = `rgb(${bgRgb.r},${bgRgb.g},${bgRgb.b})`;
-          ctx.fillRect(0, 0, cw, ch);
-          ctx.drawImage(probe, 0, 0, cw, ch);
-          // 采样左侧品牌名称所在区域（宽 0~60%）平均亮度
-          const sampleW = Math.max(1, Math.round(cw * 0.6));
-          const pixels = ctx.getImageData(0, 0, sampleW, ch).data;
-          let sum = 0;
-          const count = pixels.length / 4;
-          for (let i = 0; i < pixels.length; i += 4) {
-            sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
-          }
-          if (count > 0) {
-            const isDark = sum / count < 150;
-            headerContrastCache.set(cacheKey, isDark);
-            siteHeader.classList.toggle('header-is-dark', isDark);
+          if (ctx) {
+            const bgRgb = parseHexRgb(bgColor);
+            ctx.fillStyle = `rgb(${bgRgb.r},${bgRgb.g},${bgRgb.b})`;
+            ctx.fillRect(0, 0, cw, ch);
+            ctx.drawImage(probe, 0, 0, cw, ch);
+            const sampleW = Math.max(1, Math.round(cw * 0.6));
+            const pixels = ctx.getImageData(0, 0, sampleW, ch).data;
+            let sum = 0;
+            const count = pixels.length / 4;
+            for (let i = 0; i < pixels.length; i += 4) {
+              sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+            }
+            if (count > 0) {
+              finalDark = sum / count < 150;
+            }
           }
         } catch (_) {
           // 跨域图片无法采样时保持背景色亮度判定结果
         }
+        settled = true;
+        commitContrast(finalDark, true);
+      };
+      probe.onerror = () => {
+        clearTimeout(fallbackTimer);
+        if (!settled) {
+          settled = true;
+          commitContrast(colorDark, false);
+        }
       };
       probe.src = bgImage;
     } catch (_) {
-      // 静默降级为背景色判定
+      clearTimeout(fallbackTimer);
+      commitContrast(colorDark, false);
     }
   }
 

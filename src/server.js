@@ -136,7 +136,7 @@ async function bootstrap() {
         `SELECT key, value FROM site_settings
          WHERE key IN (
            'logo_url', 'name_image_url', 'hero_image_url', 'site_subtitle', 'footer_copyright',
-           'header_bg_color', 'header_bg_image', 'header_extra_logos', 'contact_extra'
+           'header_bg_color', 'header_bg_image', 'header_bg_dark', 'header_bg_dark_key', 'header_extra_logos', 'contact_extra'
          )`
       );
       const map = {};
@@ -176,21 +176,36 @@ async function bootstrap() {
             : '<li id="footerExtra" class="hidden"></li>'
       );
 
-      // 注入页首品牌横栏背景设置（根据背景颜色明暗自动判断是否反白名称图）、右侧其他标识与首屏并行预加载提示
+      // 注入页首品牌横栏背景设置（根据背景色与已采样入库的背景图亮度在首字节直接决定反白状态）与右侧其他标识
       if (fileName === 'index.html') {
         const bgColorRaw = String(map.header_bg_color || '').trim();
         const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
         const bgImgRaw = String(map.header_bg_image || '').trim();
         const safeBgImg = (/^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(bgImgRaw) && !/["'()<>]/.test(bgImgRaw)) ? bgImgRaw : '';
-        const isHeaderDark = isHexColorDark(safeBgColor);
+        const currentBgKey = `${safeBgColor}|${safeBgImg}`;
+        const hasVerifiedBgDark = Boolean(safeBgImg) && String(map.header_bg_dark_key || '') === currentBgKey;
+        const isHeaderDark = !safeBgImg
+          ? isHexColorDark(safeBgColor)
+          : hasVerifiedBgDark
+          ? map.header_bg_dark === 'true'
+          : map.header_bg_dark === 'true' || isHexColorDark(safeBgColor);
+        const isContrastPending = Boolean(safeBgImg) && !hasVerifiedBgDark;
+
+        html = html.replace(
+          '<meta name="x-hdr-bg" content="">',
+          `<meta name="x-hdr-bg" content="${escapeAttr(currentBgKey)}">`
+        );
 
         const styleParts = [`background-color:${safeBgColor}`];
         if (safeBgImg) {
           styleParts.push(`background-image:url('${safeBgImg}')`, 'background-size:cover', 'background-position:center');
         }
+        const headerClasses = ['site-header'];
+        if (isHeaderDark) headerClasses.push('header-is-dark');
+        if (isContrastPending) headerClasses.push('header-contrast-pending');
         html = html.replace(
           '<header class="site-header" id="siteHeader">',
-          `<header class="site-header${isHeaderDark ? ' header-is-dark' : ''}" id="siteHeader" style="${styleParts.join(';')}">`
+          `<header class="${headerClasses.join(' ')}" id="siteHeader" style="${styleParts.join(';')}">`
         );
 
         let extraLogos = [];
@@ -217,7 +232,7 @@ async function bootstrap() {
           );
         }
 
-        // 注入首屏 /api/public/home 与首张焦点轮播图预加载，消除 JS 加载后再请求数据的串行等待
+        // 注入首屏 /api/public/home、页首背景图与首张焦点轮播图预加载，消除串行等待
         const firstSlide = db.get(
           `SELECT cover_image FROM news
            WHERE is_published = 1 AND is_carousel = 1
@@ -226,6 +241,9 @@ async function bootstrap() {
         );
         const preloadHeroRaw = (firstSlide && firstSlide.cover_image) || map.hero_image_url || '';
         const preloadTags = ['<link rel="preload" as="fetch" href="/api/public/home" crossorigin="anonymous">'];
+        if (safeBgImg) {
+          preloadTags.push(`<link rel="preload" as="image" href="${escapeAttr(safeBgImg)}" fetchpriority="high">`);
+        }
         if (preloadHeroRaw && /^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(preloadHeroRaw)) {
           preloadTags.push(`<link rel="preload" as="image" href="${escapeAttr(preloadHeroRaw)}" fetchpriority="high">`);
         }
