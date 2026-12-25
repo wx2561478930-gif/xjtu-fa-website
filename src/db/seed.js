@@ -47,6 +47,8 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   news: '新闻动态与轮播',
   notices: '通知公告管理',
   archives: '赛事记录管理',
+  teams: '队伍管理',
+  players: '球员管理',
   resources: '资料下载管理',
   settings: '协会与站点设置',
   leadership: '协会领导管理',
@@ -56,6 +58,15 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   backup: '整站备份与恢复',
   logs: '操作留痕日志',
 };
+
+const DEFAULT_PUBLISHERS = [
+  '西安交通大学学生足球协会',
+  '主席团',
+  '竞赛部',
+  '宣传部',
+  '秘书处',
+  '裁判委员会',
+];
 
 const DEFAULT_LEADERSHIP_TERMS = [
   {
@@ -108,6 +119,10 @@ const DEFAULT_SETTINGS = {
   site_subtitle: '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友',
   logo_url: '/assets/logo-default.svg',
   name_image_url: '/assets/name-default.svg',
+  header_bg_color: '#ffffff',
+  header_bg_image: '',
+  header_bg_dark: 'false',
+  header_extra_logos: '[]',
   footer_name_invert: 'true',
   hero_image_url: '/assets/hero-default.svg',
   hero_title: '西安交通大学学生足球协会',
@@ -144,7 +159,7 @@ const DEFAULT_SETTINGS = {
   qr_group_label: '西交大足协招新交流群',
   contact_address: '西安交通大学兴庆校区体育中心 / 创新港校区文体中心',
   contact_email: 'xjtufa@example.edu.cn',
-  contact_extra: '建议在后台补充官方 QQ 群号、微信公众号名称及招新时间',
+  contact_extra: '',
   footer_copyright: '© 西安交通大学学生足球协会（XJTUFA）',
 };
 
@@ -327,8 +342,33 @@ function seedNewsDemoIfNeeded() {
   });
 }
 
+function ensureDefaultPublishers() {
+  const flag = db.get("SELECT value FROM site_settings WHERE key = 'publishers_seeded_v1'");
+  if (flag && flag.value === '1') return;
+  const now = db.nowIso();
+  db.transaction(() => {
+    const existing = db.get('SELECT COUNT(*) AS cnt FROM publishers');
+    if (!existing || Number(existing.cnt) === 0) {
+      DEFAULT_PUBLISHERS.forEach((name, idx) => {
+        db.run(
+          `INSERT OR IGNORE INTO publishers (name, sort_order, created_at) VALUES (?, ?, ?)`,
+          [name, idx * 10, now],
+          { persist: false }
+        );
+      });
+    }
+    db.run(
+      `INSERT INTO site_settings (key, value, updated_at) VALUES ('publishers_seeded_v1', '1', ?)
+       ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+      [now],
+      { persist: false }
+    );
+  });
+}
+
 function seedInitialDataIfNeeded() {
   ensureDefaultSettings();
+  ensureDefaultPublishers();
 
   const existingUsers = db.get('SELECT COUNT(*) AS cnt FROM users');
   if (existingUsers && Number(existingUsers.cnt) > 0) {
@@ -633,6 +673,8 @@ module.exports = {
   DEFAULT_ADMIN_NAV_LABELS,
   DEFAULT_LEADERSHIP_TERMS,
   DEFAULT_IDENTITY_CONFIG,
+  DEFAULT_PUBLISHERS,
   ensureDefaultSettings,
+  ensureDefaultPublishers,
   seedInitialDataIfNeeded,
 };

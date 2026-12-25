@@ -4,6 +4,13 @@ const path = require('path');
 const config = require('../config');
 const db = require('../db/database');
 const { sanitizeUrl } = require('../utils/sanitize');
+const {
+  getAllTeamStatsMap,
+  getAllPlayerStatsMap,
+  getTeamDetail,
+  getPlayerDetail,
+  getArchiveCompetitionData,
+} = require('../utils/football-stats');
 
 const router = express.Router();
 
@@ -26,6 +33,7 @@ function getSiteSettingsObject() {
   map.friendly_links_list = safeJsonParse(map.friendly_links || '[]', []);
   map.leadership_terms_list = safeJsonParse(map.leadership_terms || '[]', []);
   map.identity_config_obj = safeJsonParse(map.identity_config || '{}', {});
+  map.header_extra_logos_list = safeJsonParse(map.header_extra_logos || '[]', []);
   return map;
 }
 
@@ -34,8 +42,10 @@ function getPublicStats() {
   const notices = Number((db.get('SELECT COUNT(*) AS cnt FROM notices WHERE is_published = 1') || {}).cnt || 0);
   const resources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
   const archives = Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0);
+  const teams = Number((db.get('SELECT COUNT(*) AS cnt FROM teams') || {}).cnt || 0);
+  const players = Number((db.get('SELECT COUNT(*) AS cnt FROM players') || {}).cnt || 0);
   const downloads = Number((db.get('SELECT COALESCE(SUM(download_count), 0) AS total FROM resources') || {}).total || 0);
-  return { news, notices, resources, archives, downloads };
+  return { news, notices, resources, archives, teams, players, downloads };
 }
 
 function formatNews(row, includeContent = false) {
@@ -111,8 +121,10 @@ function formatArchive(row, includeContent = false) {
     event_type: row.event_type,
     title: row.title,
     event_date: row.event_date,
+    end_date: row.end_date || '',
     campus: row.campus,
     champion: row.champion,
+    champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
     runner_up: row.runner_up,
     third_place: row.third_place,
     awards_summary: row.awards_summary,
@@ -177,7 +189,7 @@ router.get('/home', (_req, res) => {
 
   const featuredArchives = db
     .all(
-      `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+      `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
        FROM archives
        ORDER BY is_featured DESC, academic_year DESC, event_date DESC, id DESC
        LIMIT 4`
@@ -445,7 +457,7 @@ router.get('/archives', (req, res) => {
   const total = Number((totalRow || {}).cnt || 0);
 
   const rows = db.all(
-    `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+    `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
      FROM archives
      ${whereSql}
      ORDER BY academic_year DESC, event_date DESC, id DESC
@@ -466,7 +478,7 @@ router.get('/archives', (req, res) => {
   });
 });
 
-// 单条记录存档详情
+// 单条记录存档详情（含参赛球队、注册名单、赛程赛果、赛中事件与射手/助攻榜）
 router.get('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -476,14 +488,150 @@ router.get('/archives/:id', (req, res) => {
   if (!row) {
     return res.status(404).json({ error: '记录存档不存在' });
   }
-  return res.json({ item: formatArchive(row, true) });
+  const item = formatArchive(row, true);
+  item.competition = getArchiveCompetitionData(id);
+  return res.json({ item });
+});
+
+// 注册球队列表（分「书院足球队」和「老乡杯足球队」两大类）
+router.get('/teams', (req, res) => {
+  const category = String(req.query.category || '').trim();
+  const q = String(req.query.q || '').trim();
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部') {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR captain_name LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT id, name, category, logo_url, founded_year, sort_order
+     FROM teams ${whereSql}
+     ORDER BY sort_order ASC, id ASC`,
+    params
+  );
+
+  const statsMap = getAllTeamStatsMap();
+  res.json({
+    items: rows.map((r) => {
+      const id = Number(r.id);
+      const st = statsMap.get(id);
+      return {
+        id,
+        name: r.name,
+        category: r.category,
+        logo_url: r.logo_url || '',
+        founded_year: r.founded_year || '',
+        honors_count: st ? st.honors_count : 0,
+        players_count: st ? st.players_count : 0,
+      };
+    }),
+  });
+});
+
+// 单支球队详情（荣誉数量、近期比赛、球队数据与注册球员）
+router.get('/teams/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的球队 ID' });
+  }
+  const detail = getTeamDetail(id);
+  if (!detail) return res.status(404).json({ error: '球队不存在' });
+  return res.json({ item: detail });
+});
+
+// 注册球员列表
+router.get('/players', (req, res) => {
+  const teamId = parseInt(req.query.team_id || '0', 10) || 0;
+  const sort = String(req.query.sort || 'default').trim();
+  const q = String(req.query.q || '').trim();
+  const where = [];
+  const params = [];
+
+  if (teamId > 0) {
+    where.push('(college_team_id = ? OR hometown_team_id = ?)');
+    params.push(teamId, teamId);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY id DESC`, params);
+
+  const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
+  const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
+  const statsMap = getAllPlayerStatsMap();
+
+  let items = rows.map((r) => {
+    const id = Number(r.id);
+    const st = statsMap.get(id) || {
+      goals: Number(r.base_goals || 0),
+      assists: Number(r.base_assists || 0),
+      honors_count: Number(r.base_honors || 0),
+      yellow_cards: 0,
+      red_cards: 0,
+      penalty_goals: 0,
+      penalty_misses: 0,
+    };
+    const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
+    const ht = r.hometown_team_id ? teamMap.get(Number(r.hometown_team_id)) : null;
+    return {
+      id,
+      name: r.name,
+      student_id: r.student_id || '',
+      class_name: r.class_name || '',
+      photo_url: r.photo_url || '',
+      position: r.position || '',
+      jersey_number: r.jersey_number || '',
+      college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
+      hometown_team: ht ? { id: Number(ht.id), name: ht.name, logo_url: ht.logo_url || '' } : null,
+      goals: st.goals,
+      assists: st.assists,
+      honors_count: st.honors_count,
+      yellow_cards: st.yellow_cards,
+      red_cards: st.red_cards,
+    };
+  });
+
+  if (sort === 'goals') {
+    items.sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.id - b.id);
+  } else if (sort === 'assists') {
+    items.sort((a, b) => b.assists - a.assists || b.goals - a.goals || a.id - b.id);
+  } else if (sort === 'honors') {
+    items.sort((a, b) => b.honors_count - a.honors_count || b.goals - a.goals || a.id - b.id);
+  }
+
+  res.json({
+    items,
+    teams: teamRows.map((t) => ({ id: Number(t.id), name: t.name, category: t.category })),
+  });
+});
+
+// 单个球员详情
+router.get('/players/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的球员 ID' });
+  }
+  const detail = getPlayerDetail(id);
+  if (!detail) return res.status(404).json({ error: '球员不存在' });
+  return res.json({ item: detail });
 });
 
 // 全站跨板块搜索
 router.get('/search', (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) {
-    return res.json({ q: '', news: [], notices: [], resources: [], archives: [] });
+    return res.json({ q: '', news: [], notices: [], resources: [], archives: [], teams: [], players: [] });
   }
   const like = `%${q}%`;
 
@@ -521,7 +669,7 @@ router.get('/search', (req, res) => {
 
   const archives = db
     .all(
-      `SELECT id, academic_year, event_type, title, event_date, campus, champion, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+      `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
        FROM archives
        WHERE title LIKE ? OR academic_year LIKE ? OR champion LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?
        ORDER BY academic_year DESC, event_date DESC
@@ -530,7 +678,41 @@ router.get('/search', (req, res) => {
     )
     .map((r) => formatArchive(r, false));
 
-  return res.json({ q, news, notices, resources, archives });
+  const teams = db
+    .all(
+      `SELECT id, name, category, logo_url FROM teams
+       WHERE name LIKE ? OR captain_name LIKE ? OR intro LIKE ?
+       ORDER BY sort_order ASC, id ASC LIMIT 10`,
+      [like, like, like]
+    )
+    .map((t) => ({ id: Number(t.id), name: t.name, category: t.category, logo_url: t.logo_url || '' }));
+
+  const playerStats = getAllPlayerStatsMap();
+  const players = db
+    .all(
+      `SELECT id, name, student_id, class_name, photo_url, position, jersey_number
+       FROM players
+       WHERE name LIKE ? OR student_id LIKE ? OR class_name LIKE ?
+       ORDER BY id DESC LIMIT 12`,
+      [like, like, like]
+    )
+    .map((p) => {
+      const st = playerStats.get(Number(p.id)) || { goals: 0, assists: 0, honors_count: 0 };
+      return {
+        id: Number(p.id),
+        name: p.name,
+        student_id: p.student_id || '',
+        class_name: p.class_name || '',
+        photo_url: p.photo_url || '',
+        position: p.position || '',
+        jersey_number: p.jersey_number || '',
+        goals: st.goals,
+        assists: st.assists,
+        honors_count: st.honors_count,
+      };
+    });
+
+  return res.json({ q, news, notices, resources, archives, teams, players });
 });
 
 module.exports = router;

@@ -18,6 +18,8 @@
     news: '新闻动态与轮播',
     notices: '通知公告管理',
     archives: '赛事记录管理',
+    teams: '队伍管理',
+    players: '球员管理',
     resources: '资料下载管理',
     settings: '协会与站点设置',
     leadership: '协会领导管理',
@@ -349,6 +351,8 @@
       else if (tab === 'notices') await renderNoticesPanel('', '全部');
       else if (tab === 'resources') await renderResourcesPanel('', '全部');
       else if (tab === 'archives') await renderArchivesPanel('', '全部', '全部');
+      else if (tab === 'teams') await window.AdminFootball.renderTeamsPanel('全部', '');
+      else if (tab === 'players') await window.AdminFootball.renderPlayersPanel(0, '');
       else if (tab === 'settings') await renderSettingsPanel();
       else if (tab === 'leadership') await renderLeadershipPanel();
       else if (tab === 'identity') await renderIdentityPanel();
@@ -384,9 +388,9 @@
           <div class="stat-card-sub">已发布 · 草稿 ${st.draftNotices}</div>
         </div>
         <div class="stat-card">
-          <div class="stat-card-label">赛事记录 / 资料</div>
-          <div class="stat-card-value">${st.totalArchives} / ${st.totalResources}</div>
-          <div class="stat-card-sub">资料下载 ${st.totalDownloads} 次</div>
+          <div class="stat-card-label">赛事 / 球队 / 球员</div>
+          <div class="stat-card-value" style="font-size:24px;">${st.totalArchives} / ${st.totalTeams || 0} / ${st.totalPlayers || 0}</div>
+          <div class="stat-card-sub">比赛 ${st.totalMatches || 0} 场 · 资料 ${st.totalResources} 份</div>
         </div>
         <div class="stat-card">
           <div class="stat-card-label">存储占用</div>
@@ -478,7 +482,10 @@
             <h2 class="panel-title">首页新闻滚动（${carouselItems.length}）</h2>
             <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">拖动卡片调序并自动保存；Shift+点击 ← / → 置顶/置底</div>
           </div>
-          <button type="button" class="btn btn-primary" id="addNewsBtn">+ 发布新闻</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="newsManagePubBtn">发布人管理</button>
+            <button type="button" class="btn btn-primary" id="addNewsBtn">+ 发布新闻</button>
+          </div>
         </div>
         <div class="panel-body">
           <div id="carouselSortMount"></div>
@@ -506,6 +513,7 @@
                 <th>封面</th>
                 <th>新闻标题</th>
                 <th>分类</th>
+                <th>发布人</th>
                 <th>首页滚动</th>
                 <th>状态</th>
                 <th>发布日期</th>
@@ -523,10 +531,11 @@
                       <td>
                         <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="封面" style="width:68px;height:42px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);">
                       </td>
-                      <td style="max-width:290px;">
+                      <td style="max-width:260px;">
                         <strong>${escapeHtml(item.title)}</strong>
                       </td>
                       <td><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
+                      <td style="white-space:nowrap;">${escapeHtml(item.author_name || '西交大足协')}</td>
                       <td style="white-space:nowrap;">
                         ${item.is_carousel ? '<span class="badge badge-gold">首页滚动</span>' : '<span class="badge badge-gray">未滚动</span>'}
                         <button type="button" class="btn btn-ghost btn-sm" data-toggle-carousel="${item.id}" style="margin-left:4px;padding:3px 7px;font-size:12px;">
@@ -546,7 +555,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的新闻动态</td></tr>'
+                  : '<tr><td colspan="9" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的新闻动态</td></tr>'
               }
             </tbody>
           </table>
@@ -684,6 +693,7 @@
 
     renderCarouselSortCards();
 
+    document.getElementById('newsManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal());
     document.getElementById('addNewsBtn').addEventListener('click', () => openNewsModal(null));
     document.getElementById('adminNewsCatFilter').addEventListener('change', () => {
       const f = getFilterValues();
@@ -742,8 +752,9 @@
     });
   }
 
-  function openNewsModal(existing) {
+  async function openNewsModal(existing) {
     const isEdit = Boolean(existing);
+    const publishers = await window.AdminFootball.fetchPublishers();
 
     openModal({
       title: isEdit ? '编辑新闻动态' : '发布新闻动态',
@@ -753,7 +764,7 @@
           <input type="text" class="form-input" id="nwTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年「交大杯」校园足球联赛精彩落幕" required>
         </div>
 
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="nwCategory">新闻分类</label>
             <select class="form-select" id="nwCategory">
@@ -761,6 +772,15 @@
                 .map((c) => `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`)
                 .join('')}
             </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="nwAuthor">发布人</label>
+            <div style="display:flex;gap:6px;">
+              <select class="form-select" id="nwAuthor" style="flex:1;min-width:0;">
+                ${window.AdminFootball.buildPublisherOptionsHtml(publishers, existing ? existing.author_name : '')}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="nwAddPubBtn" style="white-space:nowrap;">+ 新增</button>
+            </div>
           </div>
           <div class="form-group">
             <label class="form-label" for="nwDate">发布日期</label>
@@ -810,6 +830,7 @@
       document.getElementById('nwEditorMount'),
       existing ? existing.content_html : '<p></p>'
     );
+    window.AdminFootball.bindInlineAddPublisher('nwAuthor', 'nwAddPubBtn');
 
     const coverInput = document.getElementById('nwCoverInput');
     document.getElementById('nwCoverUploadBtn').addEventListener('click', () => {
@@ -841,6 +862,7 @@
       const payload = {
         title: document.getElementById('nwTitle').value.trim(),
         category: document.getElementById('nwCategory').value,
+        author_name: document.getElementById('nwAuthor').value,
         summary: document.getElementById('nwSummary').value.trim(),
         cover_image: document.getElementById('nwCoverUrl').value.trim(),
         content_html: editor.getHtml(),
@@ -899,7 +921,10 @@
             <input type="search" class="form-input" id="adminNoticeSearch" value="${escapeHtml(q)}" placeholder="搜索公告标题..." style="width:210px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminNoticeSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addNoticeBtn">+ 发布新公告</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="noticeManagePubBtn">发布人管理</button>
+            <button type="button" class="btn btn-primary" id="addNoticeBtn">+ 发布新公告</button>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -956,6 +981,7 @@
       );
     };
 
+    document.getElementById('noticeManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal());
     document.getElementById('addNoticeBtn').addEventListener('click', () => openNoticeModal(null));
     document.getElementById('adminNoticeCatFilter').addEventListener('change', reloadNotices);
     document.getElementById('adminNoticeSearchBtn').addEventListener('click', reloadNotices);
@@ -990,9 +1016,10 @@
     });
   }
 
-  function openNoticeModal(existing) {
+  async function openNoticeModal(existing) {
     const isEdit = Boolean(existing);
     let attachments = existing && Array.isArray(existing.attachments) ? [...existing.attachments] : [];
+    const publishers = await window.AdminFootball.fetchPublishers();
 
     openModal({
       title: isEdit ? '编辑通知公告' : '发布新通知公告',
@@ -1014,17 +1041,27 @@
             </select>
           </div>
           <div class="form-group">
+            <label class="form-label" for="ntAuthor">发布人</label>
+            <div style="display:flex;gap:6px;">
+              <select class="form-select" id="ntAuthor" style="flex:1;min-width:0;">
+                ${window.AdminFootball.buildPublisherOptionsHtml(publishers, existing ? existing.author_name : '')}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="ntAddPubBtn" style="white-space:nowrap;">+ 新增</button>
+            </div>
+          </div>
+          <div class="form-group">
             <label class="form-label" for="ntDate">发布日期</label>
             <input type="date" class="form-input" id="ntDate" value="${formatDate(existing ? existing.published_at : new Date().toISOString())}">
           </div>
-          <div class="form-group" style="display:flex;flex-direction:column;justify-content:flex-end;gap:8px;padding-bottom:6px;">
-            <label class="checkbox-inline">
-              <input type="checkbox" id="ntPinned" ${existing && existing.is_pinned ? 'checked' : ''}> 置顶
-            </label>
-            <label class="checkbox-inline">
-              <input type="checkbox" id="ntPublished" ${!existing || existing.is_published ? 'checked' : ''}> 公开发布
-            </label>
-          </div>
+        </div>
+
+        <div class="form-group" style="display:flex;gap:22px;flex-wrap:wrap;padding:10px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="ntPinned" ${existing && existing.is_pinned ? 'checked' : ''}> 置顶
+          </label>
+          <label class="checkbox-inline">
+            <input type="checkbox" id="ntPublished" ${!existing || existing.is_published ? 'checked' : ''}> 公开发布
+          </label>
         </div>
 
         <div class="form-group">
@@ -1056,6 +1093,7 @@
       document.getElementById('ntEditorMount'),
       existing ? existing.content_html : '<p></p>'
     );
+    window.AdminFootball.bindInlineAddPublisher('ntAuthor', 'ntAddPubBtn');
 
     function renderAttachList() {
       const listEl = document.getElementById('ntAttachList');
@@ -1108,6 +1146,7 @@
       const payload = {
         title: document.getElementById('ntTitle').value.trim(),
         category: document.getElementById('ntCategory').value,
+        author_name: document.getElementById('ntAuthor').value,
         summary: document.getElementById('ntSummary').value.trim(),
         content_html: editor.getHtml(),
         is_pinned: document.getElementById('ntPinned').checked,
@@ -1451,11 +1490,10 @@
             <thead>
               <tr>
                 <th>学年</th>
-                <th>赛事/活动名称</th>
-                <th>类别</th>
-                <th>冠军 / 核心荣誉</th>
-                <th>图集</th>
-                <th>日期</th>
+                <th>赛事名称</th>
+                <th>起止日期</th>
+                <th>参赛队 / 比赛</th>
+                <th>冠军</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -1470,13 +1508,16 @@
                       <td style="max-width:260px;">
                         ${a.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">精选</span>' : ''}
                         <strong>${escapeHtml(a.title)}</strong>
+                        <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(a.event_type)}</div>
                       </td>
-                      <td>${escapeHtml(a.event_type)}</td>
-                      <td style="max-width:180px;">${escapeHtml(a.champion || '—')}</td>
-                      <td>${Array.isArray(a.gallery) ? a.gallery.length : 0} 张</td>
-                      <td style="white-space:nowrap;">${escapeHtml(a.event_date)}</td>
+                      <td style="white-space:nowrap;">${escapeHtml(a.event_date)}${a.end_date && a.end_date !== a.event_date ? ` ~ ${escapeHtml(a.end_date)}` : ''}</td>
+                      <td style="white-space:nowrap;">
+                        <span class="badge badge-gray">${a.teams_count || 0} 队 · ${a.matches_count || 0} 场</span>
+                      </td>
+                      <td style="max-width:160px;">${escapeHtml(a.champion || '—')}</td>
                       <td>
                         <div class="table-actions">
+                          <button type="button" class="btn btn-green btn-sm" data-comp-arch="${a.id}">名单与赛程</button>
                           <button type="button" class="btn btn-outline btn-sm" data-edit-arch="${a.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-arch="${a.id}">删除</button>
                         </div>
@@ -1485,7 +1526,7 @@
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的赛事记录</td></tr>'
+                  : '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的赛事记录</td></tr>'
               }
             </tbody>
           </table>
@@ -1507,6 +1548,13 @@
     document.getElementById('adminArchSearchBtn').addEventListener('click', reloadArch);
     document.getElementById('adminArchSearch').addEventListener('keydown', (e) => {
       if (e.key === 'Enter') reloadArch();
+    });
+
+    adminContent.querySelectorAll('[data-comp-arch]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.getAttribute('data-comp-arch'));
+        window.AdminFootball.renderArchiveCompetitionPanel(id, 'matches');
+      });
     });
 
     adminContent.querySelectorAll('[data-edit-arch]').forEach((btn) => {
@@ -1536,17 +1584,39 @@
     });
   }
 
-  function openArchiveModal(existing) {
+  async function openArchiveModal(existing) {
     const isEdit = Boolean(existing);
     let gallery = existing && Array.isArray(existing.gallery) ? existing.gallery.map((g) => ({ ...g })) : [];
+    let allTeams = [];
+    try {
+      const tRes = await apiFetch('/api/admin/teams');
+      allTeams = Array.isArray(tRes.items) ? tRes.items : [];
+    } catch (_) {
+      allTeams = [];
+    }
 
     openModal({
       title: isEdit ? '编辑赛事记录' : '录入新赛事记录',
       bodyHtml: `
-        <div class="form-row-3">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="arTitle">赛事名称 *</label>
+            <input type="text" class="form-input" id="arTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年西安交通大学「交大杯」足球联赛" required>
+          </div>
           <div class="form-group">
             <label class="form-label" for="arYear">学年 *</label>
             <input type="text" class="form-input" id="arYear" value="${escapeHtml(existing ? existing.academic_year : '2025-2026学年')}" placeholder="例如：2025-2026学年" required>
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label" for="arDate">开始日期 *</label>
+            <input type="text" class="form-input" id="arDate" value="${escapeHtml(existing ? existing.event_date : new Date().toISOString().slice(0, 10))}" placeholder="例如：2026-03-15">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arEndDate">结束日期</label>
+            <input type="text" class="form-input" id="arEndDate" value="${escapeHtml(existing ? existing.end_date || '' : '')}" placeholder="如：2026-05-20（单日可留空）">
           </div>
           <div class="form-group">
             <label class="form-label" for="arType">赛事类别</label>
@@ -1556,20 +1626,24 @@
                 .join('')}
             </select>
           </div>
-          <div class="form-group">
-            <label class="form-label" for="arDate">日期 *</label>
-            <input type="text" class="form-input" id="arDate" value="${escapeHtml(existing ? existing.event_date : new Date().toISOString().slice(0, 10))}" placeholder="例如：2026-05-20">
-          </div>
         </div>
 
         <div class="form-row-2">
           <div class="form-group">
-            <label class="form-label" for="arTitle">赛事名称 *</label>
-            <input type="text" class="form-input" id="arTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年西安交通大学「交大杯」足球联赛" required>
-          </div>
-          <div class="form-group">
             <label class="form-label" for="arCampus">校区 / 场地</label>
             <input type="text" class="form-input" id="arCampus" value="${escapeHtml(existing ? existing.campus : '兴庆校区 / 创新港校区')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arChampTeamId">关联冠军球队 <span style="font-weight:400;color:var(--text-muted);">（自动计入球队与名单荣誉）</span></label>
+            <select class="form-select" id="arChampTeamId">
+              <option value="">不绑定注册球队</option>
+              ${allTeams
+                .map(
+                  (t) =>
+                    `<option value="${t.id}" ${existing && existing.champion_team_id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`
+                )
+                .join('')}
+            </select>
           </div>
         </div>
 
@@ -1647,6 +1721,16 @@
       document.getElementById('arEditorMount'),
       existing ? existing.content_html : '<p></p>'
     );
+
+    const champTeamSel = document.getElementById('arChampTeamId');
+    champTeamSel.addEventListener('change', () => {
+      const tid = Number(champTeamSel.value || 0);
+      const found = allTeams.find((t) => t.id === tid);
+      const champInp = document.getElementById('arChamp');
+      if (found && champInp && !champInp.value.trim()) {
+        champInp.value = found.name;
+      }
+    });
 
     const coverInput = document.getElementById('arCoverInput');
     document.getElementById('arCoverUploadBtn').addEventListener('click', () => {
@@ -1736,8 +1820,10 @@
         event_type: document.getElementById('arType').value,
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
+        end_date: document.getElementById('arEndDate').value.trim(),
         campus: document.getElementById('arCampus').value.trim(),
         champion: document.getElementById('arChamp').value.trim(),
+        champion_team_id: document.getElementById('arChampTeamId').value || null,
         runner_up: document.getElementById('arRunner').value.trim(),
         third_place: document.getElementById('arThird').value.trim(),
         awards_summary: document.getElementById('arAwards').value.trim(),
@@ -1784,7 +1870,12 @@
 
     let depts = Array.isArray(s.about_departments_list) ? s.about_departments_list.map((d) => ({ ...d })) : [];
     let friendlyLinks = Array.isArray(s.friendly_links_list) ? s.friendly_links_list.map((l) => ({ ...l })) : [];
+    let headerExtraLogos = Array.isArray(s.header_extra_logos_list)
+      ? s.header_extra_logos_list.map((b) => ({ ...b }))
+      : [];
     const invertFooterName = s.footer_name_invert !== 'false';
+    const headerBgDark = s.header_bg_dark === 'true';
+    const headerBgColor = /^#[0-9a-fA-F]{6}$/.test(s.header_bg_color || '') ? s.header_bg_color : '#ffffff';
 
     adminContent.innerHTML = `
       <div class="sticky-action-bar">
@@ -1838,6 +1929,46 @@
           <div class="form-group">
             <label class="form-label" for="stSubtitle">顶部标语</label>
             <input type="text" class="form-input" id="stSubtitle" value="${escapeHtml(s.site_subtitle || '')}">
+          </div>
+
+          <!-- 页首会徽横栏背景与右对齐其他标识设置 -->
+          <div style="margin:18px 0;padding:16px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:#fafcff;">
+            <div style="font-size:14.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">页首品牌横栏设置（背景与右对齐其他标识）</div>
+            <div class="form-row-2">
+              <div class="form-group">
+                <label class="form-label">横栏背景色</label>
+                <div style="display:flex;gap:8px;align-items:center;">
+                  <input type="color" id="stHeaderBgColor" value="${escapeHtml(headerBgColor)}" style="width:46px;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#fff;cursor:pointer;">
+                  <input type="text" class="form-input" id="stHeaderBgColorText" value="${escapeHtml(headerBgColor)}" placeholder="#ffffff" style="width:130px;">
+                  <label class="checkbox-inline" style="font-size:13px;font-weight:500;color:var(--text-secondary);">
+                    <input type="checkbox" id="stHeaderBgDark" ${headerBgDark ? 'checked' : ''}> 深色背景（反白名称图）
+                  </label>
+                </div>
+              </div>
+              <div class="form-group">
+                <label class="form-label">横栏背景图（可选）</label>
+                <div class="upload-preview-box" style="padding:8px 10px;">
+                  <img src="${escapeHtml(s.header_bg_image || '/assets/hero-default.svg')}" alt="横栏背景预览" class="upload-thumb upload-thumb-wide" id="stHeaderBgImgPrev" style="height:48px;width:96px;${s.header_bg_image ? '' : 'opacity:0.35;'}">
+                  <input type="hidden" id="stHeaderBgImgUrl" value="${escapeHtml(s.header_bg_image || '')}">
+                  <input type="file" id="stHeaderBgImgFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+                  <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                    <button type="button" class="btn btn-outline btn-sm" id="stHeaderBgImgBtn">上传背景图</button>
+                    <button type="button" class="btn btn-ghost btn-sm" id="stHeaderBgImgClear">清除</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="form-group" style="margin-bottom:0;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
+                <label class="form-label" style="margin:0;">页首右侧其他标识（右对齐展示）</label>
+                <div>
+                  <input type="file" id="stAddHeaderLogoFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+                  <button type="button" class="btn btn-outline btn-sm" id="stAddHeaderLogoBtn">+ 上传添加标识</button>
+                </div>
+              </div>
+              <div id="headerExtraLogosList" style="display:flex;flex-direction:column;gap:8px;"></div>
+            </div>
           </div>
 
           <div class="form-group">
@@ -2029,9 +2160,106 @@
 
     bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512, (url) => applyAdminLogo(url));
     bindImgUploader('stNameImgBtn', 'stNameImgFile', 'stNameImgUrl', 'stNameImgPrev', 1600);
+    bindImgUploader('stHeaderBgImgBtn', 'stHeaderBgImgFile', 'stHeaderBgImgUrl', 'stHeaderBgImgPrev', 1920, () => {
+      const p = document.getElementById('stHeaderBgImgPrev');
+      if (p) p.style.opacity = '1';
+    });
     bindImgUploader('stHeroBtn', 'stHeroFile', 'stHeroUrl', 'stHeroPrev', 1920);
     bindImgUploader('stQrWxBtn', 'stQrWxFile', 'stQrWxUrl', 'stQrWxPrev', 800);
     bindImgUploader('stQrGrpBtn', 'stQrGrpFile', 'stQrGrpUrl', 'stQrGrpPrev', 800);
+
+    const bgColorPicker = document.getElementById('stHeaderBgColor');
+    const bgColorText = document.getElementById('stHeaderBgColorText');
+    bgColorPicker.addEventListener('input', () => {
+      bgColorText.value = bgColorPicker.value;
+    });
+    bgColorText.addEventListener('input', () => {
+      if (/^#[0-9a-fA-F]{6}$/.test(bgColorText.value.trim())) {
+        bgColorPicker.value = bgColorText.value.trim();
+      }
+    });
+
+    document.getElementById('stHeaderBgImgClear').addEventListener('click', () => {
+      document.getElementById('stHeaderBgImgUrl').value = '';
+      const prev = document.getElementById('stHeaderBgImgPrev');
+      prev.src = '/assets/hero-default.svg';
+      prev.style.opacity = '0.35';
+    });
+
+    function renderHeaderExtraLogosEditor() {
+      const box = document.getElementById('headerExtraLogosList');
+      if (!headerExtraLogos.length) {
+        box.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加页首右侧其他标识</div>';
+        return;
+      }
+      box.innerHTML = headerExtraLogos
+        .map(
+          (b, idx) => `
+        <div class="identity-edit-file-row" style="margin-bottom:0;background:#fff;">
+          <img src="${escapeHtml(b.image_url)}" alt="标识" class="identity-edit-thumb">
+          <div style="display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;min-width:0;">
+            <input type="text" class="form-input" data-hl-field="title" data-idx="${idx}" value="${escapeHtml(b.title || '')}" placeholder="标识名称/提示">
+            <input type="url" class="form-input" data-hl-field="link_url" data-idx="${idx}" value="${escapeHtml(b.link_url || '')}" placeholder="点击跳转链接（可选）">
+          </div>
+          <div class="reorder-actions">
+            <button type="button" class="btn btn-outline btn-sm" data-hl-up="${idx}" ${idx === 0 ? 'disabled' : ''} title="上移（Shift+点击置顶）" style="padding:4px 8px;">↑</button>
+            <button type="button" class="btn btn-outline btn-sm" data-hl-down="${idx}" ${idx === headerExtraLogos.length - 1 ? 'disabled' : ''} title="下移（Shift+点击置底）" style="padding:4px 8px;">↓</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" data-hl-del="${idx}" style="padding:4px 8px;">删除</button>
+          </div>
+        </div>
+      `
+        )
+        .join('');
+
+      box.querySelectorAll('[data-hl-field]').forEach((inp) => {
+        inp.addEventListener('input', () => {
+          headerExtraLogos[Number(inp.getAttribute('data-idx'))][inp.getAttribute('data-hl-field')] = inp.value;
+        });
+      });
+      box.querySelectorAll('[data-hl-up]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          if (!reorderArray(headerExtraLogos, Number(b.getAttribute('data-hl-up')), 'up', e.shiftKey)) return;
+          renderHeaderExtraLogosEditor();
+          if (e.shiftKey) showToast('已置顶', 'info', 1400);
+        });
+      });
+      box.querySelectorAll('[data-hl-down]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          if (!reorderArray(headerExtraLogos, Number(b.getAttribute('data-hl-down')), 'down', e.shiftKey)) return;
+          renderHeaderExtraLogosEditor();
+          if (e.shiftKey) showToast('已置底', 'info', 1400);
+        });
+      });
+      box.querySelectorAll('[data-hl-del]').forEach((b) => {
+        b.addEventListener('click', () => {
+          headerExtraLogos.splice(Number(b.getAttribute('data-hl-del')), 1);
+          renderHeaderExtraLogosEditor();
+        });
+      });
+    }
+    renderHeaderExtraLogosEditor();
+
+    const addHlFile = document.getElementById('stAddHeaderLogoFile');
+    document.getElementById('stAddHeaderLogoBtn').addEventListener('click', () => {
+      addHlFile.value = '';
+      addHlFile.click();
+    });
+    addHlFile.addEventListener('change', async () => {
+      const f = addHlFile.files && addHlFile.files[0];
+      if (!f) return;
+      try {
+        const res = await uploadImageWithCompress(f, 800);
+        headerExtraLogos.push({
+          image_url: res.url,
+          title: (res.originalName || f.name || '').replace(/\.[^.]+$/, ''),
+          link_url: '',
+        });
+        renderHeaderExtraLogosEditor();
+        showToast('标识上传成功，请点击顶部「保存全部设置」生效', 'success');
+      } catch (err) {
+        showToast(err.message || '上传失败', 'error');
+      }
+    });
 
     document.getElementById('stLogoReset').addEventListener('click', () => {
       document.getElementById('stLogoUrl').value = '/assets/logo-default.svg';
@@ -2172,6 +2400,10 @@
         site_subtitle: document.getElementById('stSubtitle').value.trim(),
         logo_url: logoUrl,
         name_image_url: document.getElementById('stNameImgUrl').value.trim(),
+        header_bg_color: document.getElementById('stHeaderBgColorText').value.trim() || '#ffffff',
+        header_bg_image: document.getElementById('stHeaderBgImgUrl').value.trim(),
+        header_bg_dark: document.getElementById('stHeaderBgDark').checked ? 'true' : 'false',
+        header_extra_logos_list: headerExtraLogos,
         footer_name_invert: document.getElementById('stFooterNameInvert').checked ? 'true' : 'false',
         hero_image_url: document.getElementById('stHeroUrl').value.trim(),
         hero_title: document.getElementById('stHeroTitle').value.trim(),
@@ -3011,6 +3243,8 @@
       { key: 'news', group: '内容维护' },
       { key: 'notices', group: '内容维护' },
       { key: 'archives', group: '内容维护' },
+      { key: 'teams', group: '内容维护' },
+      { key: 'players', group: '内容维护' },
       { key: 'resources', group: '内容维护' },
       { key: 'settings', group: '协会与系统' },
       { key: 'leadership', group: '协会与系统' },
@@ -3363,6 +3597,17 @@
     const reloadLogs = () => renderLogsPanel(document.getElementById('adminLogActionFilter').value);
     document.getElementById('adminLogActionFilter').addEventListener('change', reloadLogs);
     document.getElementById('refreshLogsBtn').addEventListener('click', reloadLogs);
+  }
+
+  if (window.AdminFootball && typeof window.AdminFootball.init === 'function') {
+    window.AdminFootball.init({
+      adminContent,
+      openModal,
+      closeModal,
+      reorderArray,
+      showToast,
+      switchTab,
+    });
   }
 
   // 启动认证检查

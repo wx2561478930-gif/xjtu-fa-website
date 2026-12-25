@@ -24,6 +24,7 @@ const RICH_SETTING_KEYS = new Set([
 const URL_SETTING_KEYS = new Set([
   'logo_url',
   'name_image_url',
+  'header_bg_image',
   'hero_image_url',
   'recruit_link_url',
   'qr_wechat_url',
@@ -36,6 +37,8 @@ const PLAIN_SETTING_KEYS = new Set([
   'site_name',
   'site_en_name',
   'site_subtitle',
+  'header_bg_color',
+  'header_bg_dark',
   'footer_name_invert',
   'hero_title',
   'hero_desc',
@@ -67,6 +70,11 @@ router.get('/settings', (_req, res) => {
   } catch (_) {
     map.friendly_links_list = [];
   }
+  try {
+    map.header_extra_logos_list = JSON.parse(map.header_extra_logos || '[]');
+  } catch (_) {
+    map.header_extra_logos_list = [];
+  }
   res.json({ settings: map });
 });
 
@@ -89,6 +97,25 @@ router.put('/settings', (req, res) => {
           `INSERT INTO site_settings (key, value, updated_at) VALUES ('about_departments', ?, ?)
            ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
           [JSON.stringify(cleanedDepts), now],
+          { persist: false }
+        );
+        continue;
+      }
+
+      if (key === 'header_extra_logos_list' && Array.isArray(rawVal)) {
+        const cleanedBadges = rawVal
+          .slice(0, 12)
+          .filter((item) => item && typeof item === 'object' && String(item.image_url || '').trim())
+          .map((item) => ({
+            image_url: sanitizeUrl(String(item.image_url || '').trim()),
+            title: String(item.title || '').trim().slice(0, 80),
+            link_url: item.link_url ? sanitizeUrl(String(item.link_url).trim()) : '',
+          }))
+          .filter((item) => Boolean(item.image_url));
+        db.run(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES ('header_extra_logos', ?, ?)
+           ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+          [JSON.stringify(cleanedBadges), now],
           { persist: false }
         );
         continue;

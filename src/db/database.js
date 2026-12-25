@@ -1,7 +1,7 @@
 const fs = require('fs');
 const initSqlJs = require('sql.js');
 const config = require('../config');
-const { SCHEMA_SQL, REQUIRED_TABLES } = require('./schema');
+const { SCHEMA_SQL, REQUIRED_TABLES, runSchemaMigrations } = require('./schema');
 
 let SQL = null;
 let db = null;
@@ -27,6 +27,7 @@ async function initDatabase() {
   }
 
   db.run(SCHEMA_SQL);
+  runSchemaMigrations(db);
   saveToDisk();
   return db;
 }
@@ -163,6 +164,7 @@ function reloadFromBuffer(buffer) {
   const stats = validateDatabaseBuffer(buffer);
   const newDb = new SQL.Database(buffer);
   newDb.run(SCHEMA_SQL);
+  runSchemaMigrations(newDb);
   if (db) {
     try {
       db.close();

@@ -1,0 +1,829 @@
+const express = require('express');
+const db = require('../db/database');
+const { requireAuth } = require('../middleware/auth');
+const { sanitizeUrl } = require('../utils/sanitize');
+const {
+  getAllTeamStatsMap,
+  getAllPlayerStatsMap,
+  getTeamDetail,
+  getPlayerDetail,
+  getArchiveCompetitionData,
+} = require('../utils/football-stats');
+
+const router = express.Router();
+router.use(requireAuth);
+
+const VALID_TEAM_CATEGORIES = new Set(['书院足球队', '老乡杯足球队']);
+const VALID_EVENT_TYPES = new Set([
+  'goal',
+  'penalty_goal',
+  'own_goal',
+  'penalty_miss',
+  'assist',
+  'yellow_card',
+  'red_card',
+  'substitution',
+]);
+
+function sanitizeHonorsList(list) {
+  if (!Array.isArray(list)) return [];
+  return list
+    .slice(0, 60)
+    .filter((h) => h && typeof h === 'object' && String(h.title || '').trim())
+    .map((h) => ({
+      year: String(h.year || '').trim().slice(0, 24),
+      title: String(h.title || '').trim().slice(0, 120),
+    }));
+}
+
+function parseNullableInt(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = parseInt(val, 10);
+  return Number.isInteger(n) ? n : null;
+}
+
+function parsePositiveId(val) {
+  if (val === null || val === undefined || val === '') return null;
+  const n = parseInt(val, 10);
+  return Number.isInteger(n) && n > 0 ? n : null;
+}
+
+/* ==================== 1. 新闻与公告独立发布人管理 ==================== */
+router.get('/publishers', (_req, res) => {
+  const rows = db.all('SELECT id, name, sort_order, created_at FROM publishers ORDER BY sort_order ASC, id ASC');
+  res.json({
+    items: rows.map((r) => ({
+      id: Number(r.id),
+      name: r.name,
+      sort_order: Number(r.sort_order || 0),
+      created_at: r.created_at,
+    })),
+  });
+});
+
+router.post('/publishers', (req, res) => {
+  const name = String((req.body && req.body.name) || '').trim().slice(0, 50);
+  if (!name) return res.status(400).json({ error: '发布人名称不能为空' });
+
+  const dup = db.get('SELECT id FROM publishers WHERE name = ?', [name]);
+  if (dup) return res.status(409).json({ error: '该发布人名称已存在' });
+
+  const maxOrder = Number((db.get('SELECT COALESCE(MAX(sort_order), 0) AS mx FROM publishers') || {}).mx || 0);
+  const result = db.run(
+    'INSERT INTO publishers (name, sort_order, created_at) VALUES (?, ?, ?)',
+    [name, maxOrder + 10, db.nowIso()]
+  );
+
+  db.recordAudit(req.user, 'CREATE_PUBLISHER', `新增发布人「${name}」`);
+  return res.status(201).json({
+    id: result.lastInsertRowid,
+    item: { id: result.lastInsertRowid, name, sort_order: maxOrder + 10 },
+    message: '发布人已添加',
+  });
+});
+
+router.put('/publishers/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的发布人 ID' });
+  const existing = db.get('SELECT id, name FROM publishers WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '发布人不存在' });
+
+  const name = String((req.body && req.body.name) || '').trim().slice(0, 50);
+  if (!name) return res.status(400).json({ error: '发布人名称不能为空' });
+
+  const dup = db.get('SELECT id FROM publishers WHERE name = ? AND id != ?', [name, id]);
+  if (dup) return res.status(409).json({ error: '该发布人名称已存在' });
+
+  db.run('UPDATE publishers SET name = ? WHERE id = ?', [name, id]);
+  db.recordAudit(req.user, 'UPDATE_PUBLISHER', `修改发布人「${existing.name}」→「${name}」`);
+  return res.json({ ok: true, message: '发布人已更新' });
+});
+
+router.delete('/publishers/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的发布人 ID' });
+  const existing = db.get('SELECT id, name FROM publishers WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '发布人不存在' });
+
+  db.run('DELETE FROM publishers WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_PUBLISHER', `删除发布人「${existing.name}」`);
+  return res.json({ ok: true, message: '发布人已删除' });
+});
+
+/* ==================== 2. 注册球队管理（书院足球队 / 老乡杯足球队） ==================== */
+router.get('/teams', (req, res) => {
+  const category = String(req.query.category || '').trim();
+  const q = String(req.query.q || '').trim();
+  const where = [];
+  const params = [];
+
+  if (category && category !== '全部' && VALID_TEAM_CATEGORIES.has(category)) {
+    where.push('category = ?');
+    params.push(category);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR captain_name LIKE ? OR intro LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM teams ${whereSql} ORDER BY category ASC, sort_order ASC, id ASC`,
+    params
+  );
+
+  const statsMap = getAllTeamStatsMap();
+  res.json({
+    items: rows.map((r) => {
+      const id = Number(r.id);
+      const st = statsMap.get(id) || {
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        goals_for: 0,
+        goals_against: 0,
+        goal_diff: 0,
+        points: 0,
+        win_rate: 0,
+        honors_count: Number(r.base_honors || 0),
+        manual_honors_list: [],
+        auto_honors_list: [],
+        players_count: 0,
+      };
+      return {
+        id,
+        name: r.name,
+        category: r.category,
+        logo_url: r.logo_url || '',
+        founded_year: r.founded_year || '',
+        captain_name: r.captain_name || '',
+        intro: r.intro || '',
+        base_honors: Number(r.base_honors || 0),
+        honors_list: st.manual_honors_list,
+        auto_honors_list: st.auto_honors_list,
+        sort_order: Number(r.sort_order || 0),
+        stats: {
+          played: st.played,
+          wins: st.wins,
+          draws: st.draws,
+          losses: st.losses,
+          goals_for: st.goals_for,
+          goals_against: st.goals_against,
+          goal_diff: st.goal_diff,
+          win_rate: st.win_rate,
+          honors_count: st.honors_count,
+          players_count: st.players_count,
+        },
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    }),
+  });
+});
+
+router.get('/teams/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球队 ID' });
+  const detail = getTeamDetail(id);
+  if (!detail) return res.status(404).json({ error: '球队不存在' });
+  return res.json({ item: detail });
+});
+
+router.post('/teams', (req, res) => {
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 80);
+  const category = VALID_TEAM_CATEGORIES.has(body.category) ? body.category : '书院足球队';
+  const logoUrl = sanitizeUrl(body.logo_url || '');
+  const foundedYear = String(body.founded_year || '').trim().slice(0, 20);
+  const captainName = String(body.captain_name || '').trim().slice(0, 40);
+  const intro = String(body.intro || '').trim().slice(0, 1500);
+  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
+  const honorsList = sanitizeHonorsList(body.honors_list);
+  const sortOrder = parseInt(body.sort_order || '0', 10) || 0;
+  const now = db.nowIso();
+
+  if (!name) return res.status(400).json({ error: '球队名称不能为空' });
+
+  const result = db.run(
+    `INSERT INTO teams (name, category, logo_url, founded_year, captain_name, intro, base_honors, honors_json, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      category,
+      logoUrl,
+      foundedYear,
+      captainName,
+      intro,
+      baseHonors,
+      JSON.stringify(honorsList),
+      sortOrder,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_TEAM', `注册球队「${name}」（${category}）`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '球队注册成功' });
+});
+
+router.put('/teams/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球队 ID' });
+  const existing = db.get('SELECT id FROM teams WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '球队不存在' });
+
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 80);
+  const category = VALID_TEAM_CATEGORIES.has(body.category) ? body.category : '书院足球队';
+  const logoUrl = sanitizeUrl(body.logo_url || '');
+  const foundedYear = String(body.founded_year || '').trim().slice(0, 20);
+  const captainName = String(body.captain_name || '').trim().slice(0, 40);
+  const intro = String(body.intro || '').trim().slice(0, 1500);
+  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
+  const honorsList = sanitizeHonorsList(body.honors_list);
+  const sortOrder = parseInt(body.sort_order || '0', 10) || 0;
+  const now = db.nowIso();
+
+  if (!name) return res.status(400).json({ error: '球队名称不能为空' });
+
+  db.run(
+    `UPDATE teams
+     SET name = ?, category = ?, logo_url = ?, founded_year = ?, captain_name = ?, intro = ?,
+         base_honors = ?, honors_json = ?, sort_order = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      name,
+      category,
+      logoUrl,
+      foundedYear,
+      captainName,
+      intro,
+      baseHonors,
+      JSON.stringify(honorsList),
+      sortOrder,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_TEAM', `更新球队「${name}」`);
+  return res.json({ ok: true, message: '球队信息已更新' });
+});
+
+router.delete('/teams/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球队 ID' });
+  const existing = db.get('SELECT id, name FROM teams WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '球队不存在' });
+
+  db.transaction(() => {
+    const matchRows = db.all('SELECT id FROM matches WHERE home_team_id = ? OR away_team_id = ?', [id, id]);
+    for (const m of matchRows) {
+      db.run('DELETE FROM match_events WHERE match_id = ?', [m.id], { persist: false });
+    }
+    db.run('DELETE FROM matches WHERE home_team_id = ? OR away_team_id = ?', [id, id], { persist: false });
+    db.run('DELETE FROM archive_rosters WHERE team_id = ?', [id], { persist: false });
+    db.run('DELETE FROM archive_teams WHERE team_id = ?', [id], { persist: false });
+    db.run('UPDATE players SET college_team_id = NULL WHERE college_team_id = ?', [id], { persist: false });
+    db.run('UPDATE players SET hometown_team_id = NULL WHERE hometown_team_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET champion_team_id = NULL WHERE champion_team_id = ?', [id], { persist: false });
+    db.run('DELETE FROM teams WHERE id = ?', [id], { persist: false });
+  });
+
+  db.recordAudit(req.user, 'DELETE_TEAM', `删除球队「${existing.name}」`);
+  return res.json({ ok: true, message: '球队已删除' });
+});
+
+/* ==================== 3. 注册球员管理 ==================== */
+router.get('/players', (req, res) => {
+  const teamId = parsePositiveId(req.query.team_id);
+  const q = String(req.query.q || '').trim();
+  const where = [];
+  const params = [];
+
+  if (teamId) {
+    where.push('(college_team_id = ? OR hometown_team_id = ?)');
+    params.push(teamId, teamId);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY id DESC`, params);
+
+  const teamRows = db.all('SELECT id, name, category, logo_url FROM teams');
+  const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
+  const statsMap = getAllPlayerStatsMap();
+
+  res.json({
+    items: rows.map((r) => {
+      const id = Number(r.id);
+      const st = statsMap.get(id) || {
+        goals: Number(r.base_goals || 0),
+        match_goals: 0,
+        assists: Number(r.base_assists || 0),
+        match_assists: 0,
+        penalty_goals: 0,
+        penalty_misses: 0,
+        yellow_cards: 0,
+        red_cards: 0,
+        honors_count: Number(r.base_honors || 0),
+        manual_honors_list: [],
+        auto_honors_list: [],
+        tournaments_count: 0,
+      };
+      const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
+      const ht = r.hometown_team_id ? teamMap.get(Number(r.hometown_team_id)) : null;
+      return {
+        id,
+        name: r.name,
+        student_id: r.student_id || '',
+        class_name: r.class_name || '',
+        photo_url: r.photo_url || '',
+        position: r.position || '',
+        jersey_number: r.jersey_number || '',
+        college_team_id: r.college_team_id ? Number(r.college_team_id) : null,
+        college_team_name: ct ? ct.name : '',
+        hometown_team_id: r.hometown_team_id ? Number(r.hometown_team_id) : null,
+        hometown_team_name: ht ? ht.name : '',
+        base_goals: Number(r.base_goals || 0),
+        base_assists: Number(r.base_assists || 0),
+        base_honors: Number(r.base_honors || 0),
+        honors_list: st.manual_honors_list,
+        auto_honors_list: st.auto_honors_list,
+        bio: r.bio || '',
+        stats: {
+          goals: st.goals,
+          match_goals: st.match_goals,
+          assists: st.assists,
+          match_assists: st.match_assists,
+          penalty_goals: st.penalty_goals,
+          penalty_misses: st.penalty_misses,
+          yellow_cards: st.yellow_cards,
+          red_cards: st.red_cards,
+          honors_count: st.honors_count,
+          tournaments_count: st.tournaments_count,
+        },
+        created_at: r.created_at,
+        updated_at: r.updated_at,
+      };
+    }),
+  });
+});
+
+router.get('/players/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球员 ID' });
+  const detail = getPlayerDetail(id);
+  if (!detail) return res.status(404).json({ error: '球员不存在' });
+  return res.json({ item: detail });
+});
+
+router.post('/players', (req, res) => {
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 50);
+  const studentId = String(body.student_id || '').trim().slice(0, 40);
+  const className = String(body.class_name || '').trim().slice(0, 60);
+  const photoUrl = sanitizeUrl(body.photo_url || '');
+  const position = String(body.position || '').trim().slice(0, 30);
+  const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
+  const collegeTeamId = parsePositiveId(body.college_team_id);
+  const hometownTeamId = parsePositiveId(body.hometown_team_id);
+  const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
+  const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
+  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
+  const honorsList = sanitizeHonorsList(body.honors_list);
+  const bio = String(body.bio || '').trim().slice(0, 1000);
+  const now = db.nowIso();
+
+  if (!name) return res.status(400).json({ error: '球员姓名不能为空' });
+
+  const result = db.run(
+    `INSERT INTO players (
+      name, student_id, class_name, photo_url, position, jersey_number,
+      college_team_id, hometown_team_id,
+      base_goals, base_assists, base_honors, honors_json, bio,
+      created_at, updated_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [
+      name,
+      studentId,
+      className,
+      photoUrl,
+      position,
+      jerseyNumber,
+      collegeTeamId,
+      hometownTeamId,
+      baseGoals,
+      baseAssists,
+      baseHonors,
+      JSON.stringify(honorsList),
+      bio,
+      now,
+      now,
+    ]
+  );
+
+  db.recordAudit(req.user, 'CREATE_PLAYER', `注册球员「${name}」${studentId ? `（${studentId}）` : ''}`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '球员注册成功' });
+});
+
+router.put('/players/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球员 ID' });
+  const existing = db.get('SELECT id FROM players WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '球员不存在' });
+
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 50);
+  const studentId = String(body.student_id || '').trim().slice(0, 40);
+  const className = String(body.class_name || '').trim().slice(0, 60);
+  const photoUrl = sanitizeUrl(body.photo_url || '');
+  const position = String(body.position || '').trim().slice(0, 30);
+  const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
+  const collegeTeamId = parsePositiveId(body.college_team_id);
+  const hometownTeamId = parsePositiveId(body.hometown_team_id);
+  const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
+  const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
+  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
+  const honorsList = sanitizeHonorsList(body.honors_list);
+  const bio = String(body.bio || '').trim().slice(0, 1000);
+  const now = db.nowIso();
+
+  if (!name) return res.status(400).json({ error: '球员姓名不能为空' });
+
+  db.run(
+    `UPDATE players
+     SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = ?, jersey_number = ?,
+         college_team_id = ?, hometown_team_id = ?,
+         base_goals = ?, base_assists = ?, base_honors = ?, honors_json = ?, bio = ?,
+         updated_at = ?
+     WHERE id = ?`,
+    [
+      name,
+      studentId,
+      className,
+      photoUrl,
+      position,
+      jerseyNumber,
+      collegeTeamId,
+      hometownTeamId,
+      baseGoals,
+      baseAssists,
+      baseHonors,
+      JSON.stringify(honorsList),
+      bio,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_PLAYER', `更新球员「${name}」`);
+  return res.json({ ok: true, message: '球员信息已更新' });
+});
+
+router.delete('/players/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的球员 ID' });
+  const existing = db.get('SELECT id, name FROM players WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '球员不存在' });
+
+  db.transaction(() => {
+    db.run('DELETE FROM archive_rosters WHERE player_id = ?', [id], { persist: false });
+    db.run('UPDATE match_events SET player_id = NULL WHERE player_id = ?', [id], { persist: false });
+    db.run('UPDATE match_events SET related_player_id = NULL WHERE related_player_id = ?', [id], { persist: false });
+    db.run('DELETE FROM players WHERE id = ?', [id], { persist: false });
+  });
+
+  db.recordAudit(req.user, 'DELETE_PLAYER', `删除球员「${existing.name}」`);
+  return res.json({ ok: true, message: '球员已删除' });
+});
+
+/* ==================== 4. 赛事竞赛中心（参赛队、注册名单、赛程赛果、赛中事件） ==================== */
+router.get('/archives/:id/competition', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
+  const archive = db.get('SELECT id, title, academic_year, event_date, end_date, champion_team_id FROM archives WHERE id = ?', [archiveId]);
+  if (!archive) return res.status(404).json({ error: '赛事记录不存在' });
+
+  const comp = getArchiveCompetitionData(archiveId);
+  return res.json({
+    archive: {
+      ...archive,
+      id: Number(archive.id),
+      champion_team_id: archive.champion_team_id ? Number(archive.champion_team_id) : null,
+    },
+    ...comp,
+  });
+});
+
+// 添加参赛球队
+router.post('/archives/:id/teams', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.body && req.body.team_id);
+  const groupName = String((req.body && req.body.group_name) || '').trim().slice(0, 30);
+
+  if (!archiveId || !teamId) return res.status(400).json({ error: '请选择有效的赛事和球队' });
+  const arch = db.get('SELECT id, title FROM archives WHERE id = ?', [archiveId]);
+  if (!arch) return res.status(404).json({ error: '赛事不存在' });
+  const team = db.get('SELECT id, name FROM teams WHERE id = ?', [teamId]);
+  if (!team) return res.status(404).json({ error: '球队不存在' });
+
+  db.run(
+    `INSERT INTO archive_teams (archive_id, team_id, group_name, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(archive_id, team_id) DO UPDATE SET group_name = excluded.group_name`,
+    [archiveId, teamId, groupName, db.nowIso()]
+  );
+
+  db.recordAudit(req.user, 'ENROLL_TEAM', `赛事《${arch.title}》添加参赛队「${team.name}」`);
+  return res.status(201).json({ ok: true, message: `已添加参赛队「${team.name}」` });
+});
+
+router.delete('/archives/:id/teams/:teamId', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.params.teamId);
+  if (!archiveId || !teamId) return res.status(400).json({ error: '无效参数' });
+
+  db.transaction(() => {
+    db.run('DELETE FROM archive_rosters WHERE archive_id = ? AND team_id = ?', [archiveId, teamId], { persist: false });
+    db.run('DELETE FROM archive_teams WHERE archive_id = ? AND team_id = ?', [archiveId, teamId], { persist: false });
+  });
+
+  db.recordAudit(req.user, 'REMOVE_ENROLLED_TEAM', `赛事 #${archiveId} 移除参赛队 #${teamId}`);
+  return res.json({ ok: true, message: '已移除该参赛队及本届名单' });
+});
+
+// 注册单名球员到赛事球队名单
+router.post('/archives/:id/rosters', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.body && req.body.team_id);
+  const playerId = parsePositiveId(req.body && req.body.player_id);
+  const jerseyNumber = String((req.body && req.body.jersey_number) || '').trim().slice(0, 12);
+  const position = String((req.body && req.body.position) || '').trim().slice(0, 30);
+
+  if (!archiveId || !teamId || !playerId) {
+    return res.status(400).json({ error: '请选择有效的球队和球员' });
+  }
+
+  const now = db.nowIso();
+  db.transaction(() => {
+    db.run(
+      `INSERT OR IGNORE INTO archive_teams (archive_id, team_id, group_name, created_at) VALUES (?, ?, '', ?)`,
+      [archiveId, teamId, now],
+      { persist: false }
+    );
+    db.run(
+      `INSERT INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(archive_id, team_id, player_id)
+       DO UPDATE SET jersey_number = excluded.jersey_number, position = excluded.position`,
+      [archiveId, teamId, playerId, jerseyNumber, position, now],
+      { persist: false }
+    );
+  });
+
+  return res.status(201).json({ ok: true, message: '已添加到本届注册名单' });
+});
+
+// 一键导入某支球队的全部已注册球员到本届赛事名单
+router.post('/archives/:id/rosters/import-team', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.body && req.body.team_id);
+  if (!archiveId || !teamId) return res.status(400).json({ error: '参数无效' });
+
+  const teamPlayers = db.all(
+    'SELECT id, jersey_number, position FROM players WHERE college_team_id = ? OR hometown_team_id = ?',
+    [teamId, teamId]
+  );
+  if (!teamPlayers.length) {
+    return res.status(400).json({ error: '该球队暂未绑定任何已注册球员，请先在「球员管理」中设置所属球队' });
+  }
+
+  const now = db.nowIso();
+  let added = 0;
+  db.transaction(() => {
+    db.run(
+      `INSERT OR IGNORE INTO archive_teams (archive_id, team_id, group_name, created_at) VALUES (?, ?, '', ?)`,
+      [archiveId, teamId, now],
+      { persist: false }
+    );
+    for (const p of teamPlayers) {
+      const r = db.run(
+        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [archiveId, teamId, Number(p.id), p.jersey_number || '', p.position || '', now],
+        { persist: false }
+      );
+      if (r.changes > 0) added += 1;
+    }
+  });
+
+  return res.json({ ok: true, added, total: teamPlayers.length, message: `已导入 ${added} 名新注册球员（共 ${teamPlayers.length} 名队员）` });
+});
+
+router.delete('/archives/:id/rosters/:rosterId', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const rosterId = parsePositiveId(req.params.rosterId);
+  if (!archiveId || !rosterId) return res.status(400).json({ error: '参数无效' });
+
+  db.run('DELETE FROM archive_rosters WHERE id = ? AND archive_id = ?', [rosterId, archiveId]);
+  return res.json({ ok: true, message: '已移出注册名单' });
+});
+
+// 新增比赛赛程 / 赛果
+router.post('/archives/:id/matches', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
+  const arch = db.get('SELECT id, title FROM archives WHERE id = ?', [archiveId]);
+  if (!arch) return res.status(404).json({ error: '赛事不存在' });
+
+  const body = req.body || {};
+  const homeTeamId = parsePositiveId(body.home_team_id);
+  const awayTeamId = parsePositiveId(body.away_team_id);
+  if (!homeTeamId || !awayTeamId) return res.status(400).json({ error: '请选择主队和客队' });
+  if (homeTeamId === awayTeamId) return res.status(400).json({ error: '主队与客队不能为同一支球队' });
+
+  const status = body.status === 'completed' ? 'completed' : 'scheduled';
+  const homeScore = status === 'completed' ? Math.max(0, parseNullableInt(body.home_score) ?? 0) : null;
+  const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
+  const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
+  const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const roundName = String(body.round_name || '').trim().slice(0, 40);
+  const matchTime = String(body.match_time || '').trim().slice(0, 40);
+  const venue = String(body.venue || '').trim().slice(0, 80);
+  const notes = String(body.notes || '').trim().slice(0, 300);
+  const sortOrder = parseInt(body.sort_order || '0', 10) || 0;
+  const now = db.nowIso();
+
+  let newMatchId = 0;
+  db.transaction(() => {
+    db.run(
+      `INSERT OR IGNORE INTO archive_teams (archive_id, team_id, group_name, created_at) VALUES (?, ?, '', ?)`,
+      [archiveId, homeTeamId, now],
+      { persist: false }
+    );
+    db.run(
+      `INSERT OR IGNORE INTO archive_teams (archive_id, team_id, group_name, created_at) VALUES (?, ?, '', ?)`,
+      [archiveId, awayTeamId, now],
+      { persist: false }
+    );
+    const resIns = db.run(
+      `INSERT INTO matches (
+        archive_id, round_name, match_time, venue,
+        home_team_id, away_team_id,
+        home_score, away_score, home_penalty_score, away_penalty_score,
+        status, notes, sort_order, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      [
+        archiveId,
+        roundName,
+        matchTime,
+        venue,
+        homeTeamId,
+        awayTeamId,
+        homeScore,
+        awayScore,
+        homePen,
+        awayPen,
+        status,
+        notes,
+        sortOrder,
+        now,
+        now,
+      ],
+      { persist: false }
+    );
+    newMatchId = resIns.lastInsertRowid;
+  });
+
+  db.recordAudit(req.user, 'CREATE_MATCH', `赛事《${arch.title}》新增比赛（${roundName || '赛程'}）`);
+  return res.status(201).json({ id: newMatchId, message: '比赛已添加' });
+});
+
+// 编辑比赛赛程 / 赛果
+router.put('/matches/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的比赛 ID' });
+  const existing = db.get('SELECT * FROM matches WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '比赛不存在' });
+
+  const body = req.body || {};
+  const homeTeamId = parsePositiveId(body.home_team_id) || Number(existing.home_team_id);
+  const awayTeamId = parsePositiveId(body.away_team_id) || Number(existing.away_team_id);
+  if (homeTeamId === awayTeamId) return res.status(400).json({ error: '主队与客队不能为同一支球队' });
+
+  const status = body.status === 'completed' ? 'completed' : 'scheduled';
+  const homeScore = status === 'completed' ? Math.max(0, parseNullableInt(body.home_score) ?? 0) : null;
+  const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
+  const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
+  const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const roundName = String(body.round_name !== undefined ? body.round_name : existing.round_name).trim().slice(0, 40);
+  const matchTime = String(body.match_time !== undefined ? body.match_time : existing.match_time).trim().slice(0, 40);
+  const venue = String(body.venue !== undefined ? body.venue : existing.venue).trim().slice(0, 80);
+  const notes = String(body.notes !== undefined ? body.notes : existing.notes).trim().slice(0, 300);
+  const sortOrder = body.sort_order !== undefined ? (parseInt(body.sort_order, 10) || 0) : Number(existing.sort_order || 0);
+  const now = db.nowIso();
+
+  db.run(
+    `UPDATE matches
+     SET round_name = ?, match_time = ?, venue = ?,
+         home_team_id = ?, away_team_id = ?,
+         home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
+         status = ?, notes = ?, sort_order = ?, updated_at = ?
+     WHERE id = ?`,
+    [
+      roundName,
+      matchTime,
+      venue,
+      homeTeamId,
+      awayTeamId,
+      homeScore,
+      awayScore,
+      homePen,
+      awayPen,
+      status,
+      notes,
+      sortOrder,
+      now,
+      id,
+    ]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_MATCH', `更新比赛 #${id}（${status === 'completed' ? `${homeScore}:${awayScore}` : '未开始'}）`);
+  return res.json({ ok: true, message: '比赛信息已更新，相关球队与球员数据已自动同步' });
+});
+
+router.delete('/matches/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的比赛 ID' });
+  const existing = db.get('SELECT id FROM matches WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '比赛不存在' });
+
+  db.transaction(() => {
+    db.run('DELETE FROM match_events WHERE match_id = ?', [id], { persist: false });
+    db.run('DELETE FROM matches WHERE id = ?', [id], { persist: false });
+  });
+
+  db.recordAudit(req.user, 'DELETE_MATCH', `删除比赛 #${id}`);
+  return res.json({ ok: true, message: '比赛及赛中事件已删除' });
+});
+
+// 添加赛中事件（进球、点球、失点球、乌龙球、助攻、黄牌、红牌、换人）
+router.post('/matches/:id/events', (req, res) => {
+  const matchId = parsePositiveId(req.params.id);
+  if (!matchId) return res.status(400).json({ error: '无效的比赛 ID' });
+  const match = db.get('SELECT * FROM matches WHERE id = ?', [matchId]);
+  if (!match) return res.status(404).json({ error: '比赛不存在' });
+  if (match.status !== 'completed') {
+    return res.status(400).json({ error: '仅已完赛的比赛可添加赛中事件，请先将比赛状态改为「已完赛」' });
+  }
+
+  const body = req.body || {};
+  const teamId = parsePositiveId(body.team_id);
+  if (teamId !== Number(match.home_team_id) && teamId !== Number(match.away_team_id)) {
+    return res.status(400).json({ error: '事件所属球队必须是本场比赛的主队或客队' });
+  }
+
+  const eventType = String(body.event_type || '').trim();
+  if (!VALID_EVENT_TYPES.has(eventType)) {
+    return res.status(400).json({ error: '无效的赛中事件类型' });
+  }
+
+  const minute = Math.min(180, Math.max(0, parseInt(body.minute || '0', 10) || 0));
+  const extraMinute = Math.min(30, Math.max(0, parseInt(body.extra_minute || '0', 10) || 0));
+  const playerId = parsePositiveId(body.player_id);
+  const relatedPlayerId = parsePositiveId(body.related_player_id);
+  const note = String(body.note || '').trim().slice(0, 120);
+
+  if (!playerId) {
+    return res.status(400).json({ error: '请选择关联的注册球员' });
+  }
+
+  const resIns = db.run(
+    `INSERT INTO match_events (match_id, team_id, minute, extra_minute, event_type, player_id, related_player_id, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [matchId, teamId, minute, extraMinute, eventType, playerId, relatedPlayerId, note, db.nowIso()]
+  );
+
+  db.recordAudit(req.user, 'ADD_MATCH_EVENT', `比赛 #${matchId} 新增赛中事件（${eventType} · ${minute}'）`);
+  return res.status(201).json({ id: resIns.lastInsertRowid, message: '赛中事件已记录，球员与球队数据已自动更新' });
+});
+
+router.delete('/match-events/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的事件 ID' });
+  const existing = db.get('SELECT id, match_id FROM match_events WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '赛中事件不存在' });
+
+  db.run('DELETE FROM match_events WHERE id = ?', [id]);
+  db.recordAudit(req.user, 'DELETE_MATCH_EVENT', `删除比赛 #${existing.match_id} 赛中事件 #${id}`);
+  return res.json({ ok: true, message: '赛中事件已删除，统计数据已同步更新' });
+});
+
+module.exports = router;

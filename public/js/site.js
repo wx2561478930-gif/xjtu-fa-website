@@ -11,6 +11,8 @@
     noticeFilter: { category: '全部', q: '', page: 1 },
     resourceFilter: { category: '全部', q: '', page: 1 },
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
+    teamFilter: { category: '书院足球队', q: '' },
+    playerFilter: { teamId: 0, sort: 'default', q: '' },
     lightboxImages: [],
     lightboxIndex: 0,
     carouselTimer: null,
@@ -24,8 +26,16 @@
   }
 
   const mainEl = document.getElementById('appMain');
+  const homeCarouselHost = document.getElementById('homeCarouselHost');
   const mobileDrawer = document.getElementById('mobileDrawer');
   const mobileMenuBtn = document.getElementById('mobileMenuBtn');
+
+  function clearHomeCarouselHost() {
+    if (homeCarouselHost) {
+      homeCarouselHost.innerHTML = '';
+      homeCarouselHost.classList.add('hidden');
+    }
+  }
 
   function applySiteBranding(settings) {
     if (!settings) return;
@@ -55,12 +65,49 @@
     setText('footerSubtitle', subtitle);
     setText('footerAddress', `地址：${settings.contact_address || '西安交通大学'}`);
     setText('footerEmail', `邮箱：${settings.contact_email || '待补充'}`);
-    setText('footerExtra', settings.contact_extra || '');
+    const extraText = (settings.contact_extra || '').trim();
+    const footerExtraEl = document.getElementById('footerExtra');
+    if (footerExtraEl) {
+      footerExtraEl.textContent = extraText;
+      footerExtraEl.classList.toggle('hidden', !extraText);
+    }
     setText('footerCopyright', settings.footer_copyright || `© ${siteName}`);
     setImg('siteLogo', logoUrl);
     setImg('footerLogo', logoUrl);
     setImg('siteNameImg', nameImgUrl);
     setImg('footerNameImg', nameImgUrl);
+
+    // 页首品牌横幅背景与右侧其他标识
+    const siteHeader = document.getElementById('siteHeader');
+    if (siteHeader) {
+      const bgColor = (settings.header_bg_color || '').trim() || '#ffffff';
+      const bgImage = (settings.header_bg_image || '').trim();
+      const isHeaderDark = settings.header_bg_dark === 'true';
+      siteHeader.style.backgroundColor = bgColor;
+      if (bgImage) {
+        siteHeader.style.backgroundImage = `url('${bgImage.replace(/'/g, '')}')`;
+        siteHeader.style.backgroundSize = 'cover';
+        siteHeader.style.backgroundPosition = 'center';
+      } else {
+        siteHeader.style.backgroundImage = '';
+      }
+      siteHeader.classList.toggle('header-is-dark', isHeaderDark);
+    }
+
+    const extraLogosEl = document.getElementById('headerExtraLogos');
+    if (extraLogosEl) {
+      const list = Array.isArray(settings.header_extra_logos_list) ? settings.header_extra_logos_list : [];
+      extraLogosEl.innerHTML = list
+        .filter((it) => it && it.image_url)
+        .map((it) => {
+          const img = `<img src="${escapeHtml(it.image_url)}" alt="${escapeHtml(it.title || '标识')}" title="${escapeHtml(it.title || '')}" class="header-extra-logo-img">`;
+          if (it.link_url) {
+            return `<a href="${escapeHtml(it.link_url)}" target="_blank" rel="noopener noreferrer" class="header-extra-logo-link">${img}</a>`;
+          }
+          return `<span class="header-extra-logo-item">${img}</span>`;
+        })
+        .join('');
+    }
 
     const footerNameImg = document.getElementById('footerNameImg');
     if (footerNameImg) {
@@ -225,41 +272,7 @@
   }
 
   function renderArchiveCard(a) {
-    const cover = a.cover_image || '/assets/hero-default.svg';
-    const podiumRows = [];
-    if (a.champion) {
-      podiumRows.push(`<div class="podium-row"><span class="podium-label podium-gold">冠军/荣誉</span><span>${escapeHtml(a.champion)}</span></div>`);
-    }
-    if (a.runner_up) {
-      podiumRows.push(`<div class="podium-row"><span class="podium-label podium-silver">亚军</span><span>${escapeHtml(a.runner_up)}</span></div>`);
-    }
-    if (a.third_place) {
-      podiumRows.push(`<div class="podium-row"><span class="podium-label podium-bronze">季军</span><span>${escapeHtml(a.third_place)}</span></div>`);
-    }
-
-    return `
-      <a class="archive-card" href="#/archives/${a.id}">
-        <div class="archive-cover-wrap">
-          <img src="${escapeHtml(cover)}" alt="${escapeHtml(a.title)}" class="archive-cover-img" loading="lazy">
-          <span class="archive-year-ribbon">${escapeHtml(a.academic_year)}</span>
-          <span class="archive-type-tag">${escapeHtml(a.event_type)}</span>
-        </div>
-        <div class="archive-body">
-          <h3 class="archive-title">${escapeHtml(a.title)}</h3>
-          ${podiumRows.length ? `<div class="archive-podium">${podiumRows.join('')}</div>` : ''}
-          ${
-            a.awards_summary
-              ? `<div style="font-size:12.5px;color:var(--text-secondary);line-height:1.5;">${escapeHtml(a.awards_summary)}</div>`
-              : ''
-          }
-          <div class="archive-footer-meta">
-            <span>日期：${escapeHtml(a.event_date)}</span>
-            <span>${escapeHtml(a.campus || '西交大校区')}</span>
-            ${a.gallery_count > 0 ? `<span class="badge badge-blue">图集 ${a.gallery_count} 张</span>` : ''}
-          </div>
-        </div>
-      </a>
-    `;
+    return window.SiteFootball.renderArchiveRowCard(a);
   }
 
   function renderJoinUsSection(s) {
@@ -434,9 +447,12 @@
       `;
     }
 
-    mainEl.innerHTML = `
-      ${carouselHtml}
+    if (homeCarouselHost) {
+      homeCarouselHost.innerHTML = carouselHtml;
+      homeCarouselHost.classList.remove('hidden');
+    }
 
+    mainEl.innerHTML = `
       <div class="container">
         <!-- 1. 最首先显示：新闻动态 -->
         <section class="section-block">
@@ -468,7 +484,7 @@
           }
         </section>
 
-        <!-- 3. 赛事记录 -->
+        <!-- 3. 赛事记录（纵向横栏分布） -->
         <section class="section-block">
           <div class="section-header">
             <div class="section-title-wrap">
@@ -478,7 +494,7 @@
           </div>
           ${
             data.featuredArchives.length
-              ? `<div class="archive-grid">${data.featuredArchives.map(renderArchiveCard).join('')}</div>`
+              ? `<div class="archive-vertical-list">${data.featuredArchives.map(renderArchiveCard).join('')}</div>`
               : `<div class="card empty-state"><div class="empty-state-title">暂无赛事记录</div></div>`
           }
         </section>
@@ -668,10 +684,14 @@
               <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">官方联系邮箱</div>
               <div style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(s.contact_email || '待补充')}</div>
             </div>
-            <div style="background:var(--bg-page);padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-color);">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">其他渠道说明</div>
-              <div style="font-weight:600;color:var(--text-primary);">${escapeHtml(s.contact_extra || '待补充')}</div>
-            </div>
+            ${
+              (s.contact_extra || '').trim()
+                ? `<div style="background:var(--bg-page);padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-color);">
+                    <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">其他渠道说明</div>
+                    <div style="font-weight:600;color:var(--text-primary);">${escapeHtml(s.contact_extra.trim())}</div>
+                  </div>`
+                : ''
+            }
           </div>
         </section>
       `;
@@ -816,12 +836,12 @@
                   <span class="about-nav-arrow">›</span>
                 </a>
                 ${
-                  t.key === 'identity'
+                  t.key === 'identity' && activeKey === 'identity'
                     ? `<div class="about-subnav">
                         ${identityTabs
                           .map(
                             (it) =>
-                              `<a href="${it.hash}" class="about-subnav-item ${activeKey === 'identity' && it.key === activeIdTab ? 'active' : ''}">${escapeHtml(it.label)}</a>`
+                              `<a href="${it.hash}" class="about-subnav-item ${it.key === activeIdTab ? 'active' : ''}">${escapeHtml(it.label)}</a>`
                           )
                           .join('')}
                       </div>`
@@ -1179,7 +1199,7 @@
 
         ${
           data.items.length
-            ? `<div class="archive-grid">${data.items.map(renderArchiveCard).join('')}</div>`
+            ? `<div class="archive-vertical-list">${data.items.map(renderArchiveCard).join('')}</div>`
             : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事记录</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
         }
 
@@ -1225,7 +1245,7 @@
           </div>
           <h1 class="detail-title">${escapeHtml(a.title)}</h1>
           <div class="detail-meta-bar">
-            <span>赛事/活动日期：${escapeHtml(a.event_date)}</span>
+            <span>起止日期：${escapeHtml(window.SiteFootball.formatDateRange(a.event_date, a.end_date))}</span>
             <span>归档人：${escapeHtml(a.author_name || '西交大足协')}</span>
             <span>更新时间：${formatDate(a.updated_at)}</span>
           </div>
@@ -1247,7 +1267,11 @@
                       a.champion
                         ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
                             <div class="honor-medal-rank">冠军 / 核心荣誉</div>
-                            <div class="honor-medal-team">${escapeHtml(a.champion)}</div>
+                            <div class="honor-medal-team">${
+                              a.champion_team_id
+                                ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
+                                : escapeHtml(a.champion)
+                            }</div>
                           </div>`
                         : ''
                     }
@@ -1278,6 +1302,8 @@
           }
 
           <div class="prose">${a.content_html || '<p>暂无详细图文回顾。</p>'}</div>
+
+          ${window.SiteFootball.renderArchiveCompetitionSection(a.competition)}
 
           ${
             a.external_media_url
@@ -1320,6 +1346,30 @@
     }
   }
 
+  async function renderTeams() {
+    updateActiveNav('teams');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderTeamsPage(mainEl, state.teamFilter, renderTeams);
+  }
+
+  async function renderTeamDetail(id) {
+    updateActiveNav('teams');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderTeamDetailPage(mainEl, id);
+  }
+
+  async function renderPlayers() {
+    updateActiveNav('players');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderPlayersPage(mainEl, state.playerFilter, renderPlayers);
+  }
+
+  async function renderPlayerDetail(id) {
+    updateActiveNav('players');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderPlayerDetailPage(mainEl, id);
+  }
+
   async function renderSearch(q) {
     updateActiveNav('');
     await ensureSiteSettings();
@@ -1327,19 +1377,22 @@
     mainEl.innerHTML = '<div class="loading-box">正在全站检索...</div>';
     const data = await apiFetch(`/api/public/search?q=${encodeURIComponent(keyword)}`);
     const newsList = Array.isArray(data.news) ? data.news : [];
-    const totalCount = newsList.length + data.notices.length + data.resources.length + data.archives.length;
+    const teamsList = Array.isArray(data.teams) ? data.teams : [];
+    const playersList = Array.isArray(data.players) ? data.players : [];
+    const totalCount =
+      newsList.length + data.notices.length + data.resources.length + data.archives.length + teamsList.length + playersList.length;
 
     mainEl.innerHTML = `
       <div class="page-banner">
         <div class="container">
           <h1>全站检索结果</h1>
-          <p>${keyword ? `关键词「${escapeHtml(keyword)}」共找到 ${totalCount} 条相关记录` : '请输入关键词搜索新闻、公告、赛事记录与资料'}</p>
+          <p>${keyword ? `关键词「${escapeHtml(keyword)}」共找到 ${totalCount} 条相关记录` : '请输入关键词搜索新闻、公告、赛事、球队、球员与资料'}</p>
         </div>
       </div>
 
       <div class="container">
         <form class="filter-toolbar" id="pageGlobalSearchForm">
-          <input type="search" class="form-input" id="pageGlobalSearchInput" value="${escapeHtml(keyword)}" placeholder="输入关键词搜索全站新闻、公告、赛事记录与资料..." style="flex:1;min-width:200px;">
+          <input type="search" class="form-input" id="pageGlobalSearchInput" value="${escapeHtml(keyword)}" placeholder="输入关键词搜索新闻、公告、赛事、球队、球员与资料..." style="flex:1;min-width:200px;">
           <button type="submit" class="btn btn-primary">重新搜索</button>
         </form>
 
@@ -1347,7 +1400,7 @@
           !keyword
             ? '<div class="card empty-state"><div class="empty-state-title">请输入关键词开始搜索</div></div>'
             : totalCount === 0
-            ? '<div class="card empty-state"><div class="empty-state-title">未找到相关内容</div><p style="margin:0;font-size:13px;">建议尝试更简短的关键词，如“交大杯”“新生杯”“裁判”</p></div>'
+            ? '<div class="card empty-state"><div class="empty-state-title">未找到相关内容</div><p style="margin:0;font-size:13px;">建议尝试更简短的关键词，如“交大杯”“书院”“裁判”</p></div>'
             : `
               ${
                 newsList.length
@@ -1369,7 +1422,27 @@
                 data.archives.length
                   ? `<section class="section-block">
                       <div class="section-header"><h2 class="section-title">相关赛事记录（${data.archives.length}）</h2></div>
-                      <div class="archive-grid">${data.archives.map(renderArchiveCard).join('')}</div>
+                      <div class="archive-vertical-list">${data.archives.map(renderArchiveCard).join('')}</div>
+                    </section>`
+                  : ''
+              }
+              ${
+                teamsList.length
+                  ? `<section class="section-block">
+                      <div class="section-header"><h2 class="section-title">相关球队（${teamsList.length}）</h2></div>
+                      <div class="team-crest-grid">${teamsList
+                        .map(
+                          (t) => `<a href="#/teams/${t.id}" class="team-crest-card"><div class="team-crest-logo-wrap"><img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy"></div><h3 class="team-crest-name">${escapeHtml(t.name)}</h3></a>`
+                        )
+                        .join('')}</div>
+                    </section>`
+                  : ''
+              }
+              ${
+                playersList.length
+                  ? `<section class="section-block">
+                      <div class="section-header"><h2 class="section-title">相关球员（${playersList.length}）</h2></div>
+                      <div class="player-grid">${playersList.map((p) => window.SiteFootball.renderPlayerCard(p)).join('')}</div>
                     </section>`
                   : ''
               }
@@ -1491,6 +1564,20 @@
       return;
     }
 
+    const teamCatBtn = e.target.closest('[data-team-cat]');
+    if (teamCatBtn) {
+      state.teamFilter.category = teamCatBtn.getAttribute('data-team-cat');
+      renderTeams();
+      return;
+    }
+
+    const playerSortBtn = e.target.closest('[data-player-sort]');
+    if (playerSortBtn) {
+      state.playerFilter.sort = playerSortBtn.getAttribute('data-player-sort');
+      renderPlayers();
+      return;
+    }
+
     const pageBtn = e.target.closest('[data-page-type]');
     if (pageBtn && !pageBtn.disabled) {
       const type = pageBtn.getAttribute('data-page-type');
@@ -1542,6 +1629,7 @@
   async function handleRoute() {
     closeMobileDrawer();
     stopCarouselTimer();
+    clearHomeCarouselHost();
     const rawHash = window.location.hash || '#/';
     const clean = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
     const [pathPart, queryPart] = clean.split('?');
@@ -1578,6 +1666,16 @@
       } else if (/^\/archives\/(\d+)$/.test(pathname)) {
         const id = pathname.match(/^\/archives\/(\d+)$/)[1];
         await renderArchiveDetail(id);
+      } else if (pathname === '/teams') {
+        await renderTeams();
+      } else if (/^\/teams\/(\d+)$/.test(pathname)) {
+        const id = pathname.match(/^\/teams\/(\d+)$/)[1];
+        await renderTeamDetail(id);
+      } else if (pathname === '/players') {
+        await renderPlayers();
+      } else if (/^\/players\/(\d+)$/.test(pathname)) {
+        const id = pathname.match(/^\/players\/(\d+)$/)[1];
+        await renderPlayerDetail(id);
       } else if (pathname === '/search') {
         await renderSearch(query.get('q') || '');
       } else {

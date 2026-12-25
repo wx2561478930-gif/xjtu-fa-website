@@ -32,6 +32,36 @@
   flex-shrink: 0;
 }
 
+.top-accent-tools {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.top-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  border: 1px solid rgba(255, 255, 255, 0.28);
+  background: rgba(255, 255, 255, 0.1);
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  line-height: 1.45;
+  white-space: nowrap;
+  transition: background var(--transition), border-color var(--transition), color var(--transition);
+}
+
+.top-tool-btn:hover {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: #f3d37a;
+  color: #ffffff;
+}
+
 .top-accent-links a {
   color: rgba(255, 255, 255, 0.85);
 }
@@ -39,28 +69,36 @@
   color: #f3d37a;
 }
 
-/* 吸顶单行横向主导航（宽容度更大，让 Logo + 名称图 + 6 大号栏位 + 搜索框舒展排在同一行） */
+/* 页首品牌横幅栏（支持背景色/背景图与右对齐其他标识） */
 .header-wide-container {
   max-width: 1380px;
 }
 
 .site-header {
-  position: sticky;
-  top: 0;
-  z-index: 200;
-  background: rgba(255, 255, 255, 0.98);
-  backdrop-filter: blur(10px);
-  border-bottom: 2px solid var(--xjtu-blue);
-  box-shadow: 0 3px 14px rgba(0, 78, 151, 0.09);
+  position: relative;
+  z-index: 100;
+  background-color: #ffffff;
+  border-bottom: 1px solid var(--border-color);
+  transition: background-color 0.2s ease;
 }
 
-.header-inner {
+.site-header.header-is-dark {
+  border-bottom-color: rgba(255, 255, 255, 0.18);
+}
+
+.site-header.header-is-dark .brand-name-img {
+  filter: brightness(0) invert(1);
+}
+
+.header-brand-row {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 16px;
-  min-height: 94px;
-  padding: 8px 0;
+  gap: 20px;
+  min-height: 102px;
+  padding-top: 12px;
+  padding-bottom: 12px;
+  flex-wrap: wrap;
 }
 
 .brand-link {
@@ -74,20 +112,76 @@
 }
 
 .brand-logo {
-  width: 72px;
-  height: 72px;
+  width: 74px;
+  height: 74px;
   object-fit: contain;
   flex-shrink: 0;
   border-radius: 10px;
 }
 
 .brand-name-img {
-  height: 58px;
+  height: 60px;
   width: auto;
-  max-width: 340px;
+  max-width: 380px;
   object-fit: contain;
   object-position: left center;
   flex-shrink: 1;
+}
+
+.header-extra-logos {
+  margin-left: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 14px;
+  flex-wrap: wrap;
+}
+
+.header-extra-logos:empty {
+  display: none;
+}
+
+.header-extra-logo-link,
+.header-extra-logo-item {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  transition: transform var(--transition), opacity var(--transition);
+}
+
+.header-extra-logo-link:hover {
+  transform: translateY(-1px);
+  opacity: 0.9;
+}
+
+.header-extra-logo-img {
+  height: 54px;
+  width: auto;
+  max-width: 180px;
+  object-fit: contain;
+  display: block;
+}
+
+/* 吸顶主导航与搜索横栏（位于首页滚动新闻栏下方） */
+.main-nav-bar {
+  position: sticky;
+  top: 0;
+  z-index: 200;
+  background: rgba(255, 255, 255, 0.98);
+  backdrop-filter: blur(10px);
+  border-top: 1px solid var(--border-color);
+  border-bottom: 2px solid var(--xjtu-blue);
+  box-shadow: 0 3px 14px rgba(0, 78, 151, 0.09);
+}
+
+.nav-bar-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  min-height: 58px;
+  padding-top: 6px;
+  padding-bottom: 6px;
 }
 
 .main-nav {
@@ -98,9 +192,9 @@
 }
 
 .nav-link {
-  padding: 10px 14px;
+  padding: 9px 14px;
   border-radius: var(--radius-sm);
-  font-size: 16.5px;
+  font-size: 16px;
   font-weight: 700;
   letter-spacing: 0.3px;
   color: var(--text-primary);
@@ -137,7 +231,7 @@
   border: 1px solid var(--border-strong);
   border-radius: 999px;
   padding: 4px 5px 4px 14px;
-  width: 196px;
+  width: 224px;
   flex-shrink: 0;
   transition: border-color var(--transition), box-shadow var(--transition);
 }
@@ -171,13 +265,27 @@
   flex-shrink: 0;
 }
 
+.mobile-nav-bar-row {
+  display: none;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.mobile-nav-bar-label {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
 .mobile-menu-btn {
   display: none;
   border: 1px solid var(--border-strong);
   background: #ffffff;
   color: var(--xjtu-blue-dark);
-  width: 44px;
-  height: 44px;
+  width: 40px;
+  height: 40px;
   border-radius: var(--radius-sm);
   cursor: pointer;
   align-items: center;
@@ -208,34 +316,21 @@
   gap: 8px;
 }
 
-@media (max-width: 1280px) {
-  .brand-logo {
-    width: 62px;
-    height: 62px;
-  }
-  .brand-name-img {
-    height: 50px;
-    max-width: 260px;
-  }
+@media (max-width: 1220px) {
   .nav-link {
-    padding: 9px 10px;
-    font-size: 15.5px;
+    padding: 8px 10px;
+    font-size: 15px;
   }
   .header-search {
-    width: 158px;
+    width: 180px;
   }
 }
 
-@media (max-width: 1080px) {
-  .header-inner {
+@media (max-width: 1020px) {
+  .header-brand-row {
     min-height: 78px;
-  }
-  .main-nav,
-  .header-search {
-    display: none;
-  }
-  .mobile-menu-btn {
-    display: inline-flex;
+    padding-top: 10px;
+    padding-bottom: 10px;
   }
   .brand-logo {
     width: 56px;
@@ -243,7 +338,31 @@
   }
   .brand-name-img {
     height: 46px;
-    max-width: calc(100vw - 148px);
+    max-width: calc(100vw - 110px);
+  }
+  .header-extra-logo-img {
+    height: 40px;
+  }
+  .main-nav,
+  .header-search {
+    display: none;
+  }
+  .mobile-nav-bar-row {
+    display: flex;
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+}
+
+@media (max-width: 600px) {
+  .top-accent-inner {
+    flex-wrap: wrap;
+    row-gap: 4px;
+  }
+  .top-tool-btn {
+    padding: 2px 8px;
+    font-size: 11.5px;
   }
 }
 
@@ -2096,4 +2215,560 @@
   padding: 56px 20px;
   color: var(--text-muted);
   font-size: 14.5px;
+}
+
+/* ================= 赛事记录纵向横栏列表（仅显示封面、名称、学年、起止日期） ================= */
+.archive-vertical-list {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.archive-row-card {
+  display: grid;
+  grid-template-columns: 260px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 22px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  padding-right: 24px;
+  color: inherit;
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+
+.archive-row-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-md);
+  color: inherit;
+}
+
+.archive-row-cover {
+  width: 260px;
+  height: 148px;
+  background: linear-gradient(135deg, #004e97, #0d5c48);
+  overflow: hidden;
+  flex-shrink: 0;
+}
+
+.archive-row-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.35s ease;
+}
+
+.archive-row-card:hover .archive-row-cover img {
+  transform: scale(1.04);
+}
+
+.archive-row-info {
+  min-width: 0;
+  padding: 16px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.archive-row-title {
+  margin: 0;
+  font-size: 19px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  line-height: 1.4;
+}
+
+.archive-row-card:hover .archive-row-title {
+  color: var(--xjtu-blue);
+}
+
+.archive-row-meta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.archive-row-arrow {
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--xjtu-blue);
+  white-space: nowrap;
+}
+
+@media (max-width: 760px) {
+  .archive-row-card {
+    grid-template-columns: 1fr;
+    gap: 0;
+    padding-right: 0;
+  }
+  .archive-row-cover {
+    width: 100%;
+    height: 175px;
+  }
+  .archive-row-info {
+    padding: 16px;
+  }
+  .archive-row-arrow {
+    display: none;
+  }
+}
+
+/* ================= 赛事详情竞赛中心（赛程赛果、赛中事件、参赛名单、射手助攻榜） ================= */
+.comp-section {
+  margin-top: 28px;
+  padding-top: 22px;
+  border-top: 2px solid var(--border-color);
+}
+
+.comp-section-title {
+  margin: 0 0 16px;
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
+.match-card-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.match-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.match-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 16px;
+  background: #f8fbff;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12.5px;
+  color: var(--text-muted);
+  flex-wrap: wrap;
+}
+
+.match-card-main {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 14px;
+  padding: 16px 18px;
+}
+
+.match-team-side {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  text-decoration: none;
+  color: var(--text-primary);
+  font-weight: 800;
+  font-size: 15.5px;
+}
+
+.match-team-side:hover {
+  color: var(--xjtu-blue);
+}
+
+.match-team-side.home {
+  justify-content: flex-end;
+  text-align: right;
+}
+
+.match-team-logo {
+  width: 34px;
+  height: 34px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.match-score-box {
+  text-align: center;
+  min-width: 96px;
+}
+
+.match-score-num {
+  font-size: 22px;
+  font-weight: 900;
+  color: var(--xjtu-blue-dark);
+  letter-spacing: 2px;
+}
+
+.match-score-vs {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--text-muted);
+}
+
+.match-score-pen {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 2px;
+}
+
+.match-events-details {
+  border-top: 1px dashed var(--border-color);
+  background: #fafcff;
+}
+
+.match-events-details summary {
+  padding: 9px 16px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--xjtu-blue);
+  cursor: pointer;
+  user-select: none;
+}
+
+.match-events-timeline {
+  padding: 6px 16px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.match-event-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 13.5px;
+  padding: 6px 10px;
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.match-event-min {
+  font-weight: 800;
+  color: var(--xjtu-blue);
+  min-width: 38px;
+}
+
+.roster-team-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(195px, 1fr));
+  gap: 10px;
+  margin-top: 10px;
+}
+
+.roster-player-chip {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 9px 11px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  color: inherit;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.roster-player-chip:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  color: inherit;
+}
+
+.roster-player-avatar {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  background: var(--xjtu-blue-soft);
+  flex-shrink: 0;
+}
+
+.leaderboard-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 720px) {
+  .leaderboard-grid {
+    grid-template-columns: 1fr;
+  }
+  .match-card-main {
+    grid-template-columns: 1fr;
+    gap: 8px;
+    text-align: center;
+  }
+  .match-team-side,
+  .match-team-side.home {
+    justify-content: center;
+    text-align: center;
+  }
+}
+
+/* ================= 队伍栏目（一级页只显示球队 Logo 与队名；详情页完整数据） ================= */
+.team-category-tabs {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.team-cat-tab {
+  padding: 10px 22px;
+  border-radius: 999px;
+  border: 2px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 15.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.team-cat-tab:hover {
+  border-color: var(--xjtu-blue);
+  color: var(--xjtu-blue);
+}
+
+.team-cat-tab.active {
+  background: var(--xjtu-blue);
+  border-color: var(--xjtu-blue);
+  color: #ffffff;
+  box-shadow: 0 4px 12px rgba(0, 78, 151, 0.24);
+}
+
+.team-crest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 20px;
+}
+
+.team-crest-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 26px 18px 22px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  gap: 14px;
+  color: inherit;
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+
+.team-crest-card:hover {
+  transform: translateY(-4px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-md);
+  color: inherit;
+}
+
+.team-crest-logo-wrap {
+  width: 108px;
+  height: 108px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #f8fbff, #edf4fc);
+  border: 1px solid var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 12px;
+}
+
+.team-crest-logo {
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+.team-crest-name {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  line-height: 1.35;
+}
+
+.team-hero-card,
+.player-hero-card {
+  display: flex;
+  align-items: center;
+  gap: 24px;
+  background: linear-gradient(135deg, #ffffff 0%, #f4f8ff 100%);
+  border: 1px solid #cbdcf5;
+  border-radius: var(--radius-lg);
+  padding: 26px;
+  margin-bottom: 22px;
+  flex-wrap: wrap;
+}
+
+.team-hero-logo {
+  width: 112px;
+  height: 112px;
+  object-fit: contain;
+  border-radius: 16px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  padding: 10px;
+  flex-shrink: 0;
+}
+
+.player-hero-photo {
+  width: 118px;
+  height: 144px;
+  object-fit: cover;
+  border-radius: 14px;
+  border: 2px solid #cbdcf5;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.football-stat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(135px, 1fr));
+  gap: 12px;
+  margin-bottom: 22px;
+}
+
+.football-stat-box {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-top: 3px solid var(--xjtu-blue);
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  text-align: center;
+}
+
+.football-stat-val {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--xjtu-blue-dark);
+  line-height: 1.2;
+}
+
+.football-stat-label {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.outcome-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 28px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+}
+
+.outcome-win {
+  background: #dcfce7;
+  color: #15803d;
+}
+.outcome-draw {
+  background: #fef3c7;
+  color: #b45309;
+}
+.outcome-loss {
+  background: #fee2e2;
+  color: #b91c1c;
+}
+.outcome-scheduled {
+  background: #e2e8f0;
+  color: #475569;
+}
+
+/* ================= 球员列表卡片 ================= */
+.player-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(260px, 1fr));
+  gap: 18px;
+}
+
+.player-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  color: inherit;
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+
+.player-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-md);
+  color: inherit;
+}
+
+.player-card-top {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.player-card-photo {
+  width: 68px;
+  height: 82px;
+  border-radius: 10px;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  background: var(--xjtu-blue-tint);
+  flex-shrink: 0;
+}
+
+.player-card-meta {
+  min-width: 0;
+  flex: 1;
+}
+
+.player-card-name {
+  margin: 0 0 4px;
+  font-size: 17px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
+.player-card-sub {
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  line-height: 1.5;
+}
+
+.player-card-stats {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+  text-align: center;
+}
+
+.player-mini-stat-val {
+  font-size: 18px;
+  font-weight: 800;
+  color: var(--xjtu-blue);
+}
+
+.player-mini-stat-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
 }

@@ -18,6 +18,13 @@ CREATE TABLE IF NOT EXISTS users (
   last_login_at TEXT
 );
 
+CREATE TABLE IF NOT EXISTS publishers (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS notices (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   title TEXT NOT NULL,
@@ -60,8 +67,10 @@ CREATE TABLE IF NOT EXISTS archives (
   event_type TEXT NOT NULL DEFAULT '校内杯赛',
   title TEXT NOT NULL,
   event_date TEXT NOT NULL,
+  end_date TEXT NOT NULL DEFAULT '',
   campus TEXT NOT NULL DEFAULT '兴庆 / 创新港校区',
   champion TEXT NOT NULL DEFAULT '',
+  champion_team_id INTEGER,
   runner_up TEXT NOT NULL DEFAULT '',
   third_place TEXT NOT NULL DEFAULT '',
   awards_summary TEXT NOT NULL DEFAULT '',
@@ -95,6 +104,95 @@ CREATE TABLE IF NOT EXISTS news (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS teams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  category TEXT NOT NULL CHECK(category IN ('书院足球队', '老乡杯足球队')) DEFAULT '书院足球队',
+  logo_url TEXT NOT NULL DEFAULT '',
+  founded_year TEXT NOT NULL DEFAULT '',
+  captain_name TEXT NOT NULL DEFAULT '',
+  intro TEXT NOT NULL DEFAULT '',
+  base_honors INTEGER NOT NULL DEFAULT 0,
+  honors_json TEXT NOT NULL DEFAULT '[]',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS players (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  student_id TEXT NOT NULL DEFAULT '',
+  class_name TEXT NOT NULL DEFAULT '',
+  photo_url TEXT NOT NULL DEFAULT '',
+  position TEXT NOT NULL DEFAULT '',
+  jersey_number TEXT NOT NULL DEFAULT '',
+  college_team_id INTEGER,
+  hometown_team_id INTEGER,
+  base_goals INTEGER NOT NULL DEFAULT 0,
+  base_assists INTEGER NOT NULL DEFAULT 0,
+  base_honors INTEGER NOT NULL DEFAULT 0,
+  honors_json TEXT NOT NULL DEFAULT '[]',
+  bio TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS archive_teams (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  archive_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  group_name TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(archive_id, team_id)
+);
+
+CREATE TABLE IF NOT EXISTS archive_rosters (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  archive_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  player_id INTEGER NOT NULL,
+  jersey_number TEXT NOT NULL DEFAULT '',
+  position TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  UNIQUE(archive_id, team_id, player_id)
+);
+
+CREATE TABLE IF NOT EXISTS matches (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  archive_id INTEGER NOT NULL,
+  round_name TEXT NOT NULL DEFAULT '',
+  match_time TEXT NOT NULL DEFAULT '',
+  venue TEXT NOT NULL DEFAULT '',
+  home_team_id INTEGER NOT NULL,
+  away_team_id INTEGER NOT NULL,
+  home_score INTEGER,
+  away_score INTEGER,
+  home_penalty_score INTEGER,
+  away_penalty_score INTEGER,
+  status TEXT NOT NULL CHECK(status IN ('scheduled', 'completed')) DEFAULT 'scheduled',
+  notes TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS match_events (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  minute INTEGER NOT NULL DEFAULT 0,
+  extra_minute INTEGER NOT NULL DEFAULT 0,
+  event_type TEXT NOT NULL CHECK(event_type IN (
+    'goal', 'penalty_goal', 'own_goal', 'penalty_miss',
+    'assist', 'yellow_card', 'red_card', 'substitution'
+  )),
+  player_id INTEGER,
+  related_player_id INTEGER,
+  note TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
@@ -110,6 +208,14 @@ CREATE INDEX IF NOT EXISTS idx_news_pub ON news(is_published, published_at DESC)
 CREATE INDEX IF NOT EXISTS idx_news_carousel ON news(is_published, is_carousel DESC, carousel_order DESC, published_at DESC);
 CREATE INDEX IF NOT EXISTS idx_resources_cat ON resources(category, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_archives_year ON archives(academic_year DESC, event_date DESC);
+CREATE INDEX IF NOT EXISTS idx_teams_cat ON teams(category, sort_order ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_players_name ON players(name ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_archive_teams_arch ON archive_teams(archive_id, team_id);
+CREATE INDEX IF NOT EXISTS idx_archive_rosters_arch ON archive_rosters(archive_id, team_id, player_id);
+CREATE INDEX IF NOT EXISTS idx_matches_arch ON matches(archive_id, sort_order ASC, match_time ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id, minute ASC, extra_minute ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_match_events_player ON match_events(player_id);
+CREATE INDEX IF NOT EXISTS idx_match_events_related ON match_events(related_player_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 `;
 
@@ -122,7 +228,32 @@ const REQUIRED_TABLES = [
   'audit_logs',
 ];
 
+function getTableColumns(instance, tableName) {
+  const cols = new Set();
+  const stmt = instance.prepare(`PRAGMA table_info(${tableName})`);
+  try {
+    while (stmt.step()) {
+      const row = stmt.getAsObject();
+      if (row && row.name) cols.add(String(row.name));
+    }
+  } finally {
+    stmt.free();
+  }
+  return cols;
+}
+
+function runSchemaMigrations(instance) {
+  const archCols = getTableColumns(instance, 'archives');
+  if (!archCols.has('end_date')) {
+    instance.run("ALTER TABLE archives ADD COLUMN end_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!archCols.has('champion_team_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN champion_team_id INTEGER');
+  }
+}
+
 module.exports = {
   SCHEMA_SQL,
   REQUIRED_TABLES,
+  runSchemaMigrations,
 };

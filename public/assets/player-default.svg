@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 160 190" role="img" aria-label="默认球员头像">
+  <rect width="160" height="190" fill="#e6f0fa"/>
+  <circle cx="80" cy="68" r="32" fill="#004e97" opacity="0.28"/>
+  <path d="M26 176c4-34 26-54 54-54s50 20 54 54" fill="#004e97" opacity="0.28"/>
+</svg>

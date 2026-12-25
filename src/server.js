@@ -12,6 +12,7 @@ const { seedInitialDataIfNeeded } = require('./db/seed');
 const publicRoutes = require('./routes/public');
 const authRoutes = require('./routes/auth');
 const adminContentRoutes = require('./routes/admin-content');
+const adminFootballRoutes = require('./routes/admin-football');
 const adminSystemRoutes = require('./routes/admin-system');
 
 async function bootstrap() {
@@ -64,6 +65,7 @@ async function bootstrap() {
   app.use('/api/public', publicRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/admin/system', adminSystemRoutes);
+  app.use('/api/admin', adminFootballRoutes);
   app.use('/api/admin', adminContentRoutes);
 
   // 静态托管上传目录（图片与附件），防止浏览器 MIME 嗅探
@@ -98,7 +100,11 @@ async function bootstrap() {
     const filePath = path.join(publicDir, fileName);
     let html = fs.readFileSync(filePath, 'utf8');
     const rows = db.all(
-      "SELECT key, value FROM site_settings WHERE key IN ('logo_url', 'name_image_url', 'footer_name_invert', 'site_subtitle', 'footer_copyright')"
+      `SELECT key, value FROM site_settings
+       WHERE key IN (
+         'logo_url', 'name_image_url', 'footer_name_invert', 'site_subtitle', 'footer_copyright',
+         'header_bg_color', 'header_bg_image', 'header_bg_dark', 'header_extra_logos', 'contact_extra'
+       )`
     );
     const map = {};
     for (const r of rows) map[r.key] = r.value;
@@ -106,6 +112,8 @@ async function bootstrap() {
     const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
     const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
     const invertFooter = map.footer_name_invert !== 'false';
+    const slogan = map.site_subtitle !== undefined ? String(map.site_subtitle) : '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友';
+    const copyright = map.footer_copyright !== undefined ? String(map.footer_copyright) : '© 西安交通大学学生足球协会（XJTUFA）';
 
     html = html
       .replace(/\/assets\/logo-default\.svg/g, logoUrl)
@@ -113,6 +121,73 @@ async function bootstrap() {
 
     if (!invertFooter) {
       html = html.replace('footer-name-img invert-on-dark', 'footer-name-img');
+    }
+
+    // 服务端首字节实时注入页首标语、页脚标语与版权，彻底消除弱网闪现默认文案
+    const safeSlogan = escapeAttr(slogan);
+    const safeCopyright = escapeAttr(copyright);
+    html = html.replace(
+      /(<div class="top-accent-slogan" id="topSlogan">)[\s\S]*?(<\/div>)/,
+      (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
+    );
+    html = html.replace(
+      /(<p[^>]*id="footerSubtitle"[^>]*>)[\s\S]*?(<\/p>)/,
+      (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
+    );
+    html = html.replace(
+      /(<span id="footerCopyright">)[\s\S]*?(<\/span>)/,
+      (_m, p1, p2) => `${p1}${safeCopyright}${p2}`
+    );
+
+    const contactExtra = String(map.contact_extra || '').trim();
+    html = html.replace(
+      /<li[^>]*id="footerExtra"[^>]*>[\s\S]*?<\/li>/,
+      () =>
+        contactExtra
+          ? `<li id="footerExtra">${escapeAttr(contactExtra)}</li>`
+          : '<li id="footerExtra" class="hidden"></li>'
+    );
+
+    // 注入页首品牌横栏背景设置与右侧其他标识
+    if (fileName === 'index.html') {
+      const bgColorRaw = String(map.header_bg_color || '').trim();
+      const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
+      const bgImgRaw = String(map.header_bg_image || '').trim();
+      const safeBgImg = (/^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(bgImgRaw) && !/["'()<>]/.test(bgImgRaw)) ? bgImgRaw : '';
+      const isHeaderDark = map.header_bg_dark === 'true';
+
+      const styleParts = [`background-color:${safeBgColor}`];
+      if (safeBgImg) {
+        styleParts.push(`background-image:url('${safeBgImg}')`, 'background-size:cover', 'background-position:center');
+      }
+      html = html.replace(
+        '<header class="site-header" id="siteHeader">',
+        `<header class="site-header${isHeaderDark ? ' header-is-dark' : ''}" id="siteHeader" style="${styleParts.join(';')}">`
+      );
+
+      let extraLogos = [];
+      try {
+        const parsed = JSON.parse(map.header_extra_logos || '[]');
+        if (Array.isArray(parsed)) extraLogos = parsed;
+      } catch (_) {
+        extraLogos = [];
+      }
+      if (extraLogos.length > 0) {
+        const badgesHtml = extraLogos
+          .filter((it) => it && it.image_url)
+          .map((it) => {
+            const imgTag = `<img src="${escapeAttr(it.image_url)}" alt="${escapeAttr(it.title || '标识')}" title="${escapeAttr(it.title || '')}" class="header-extra-logo-img">`;
+            if (it.link_url) {
+              return `<a href="${escapeAttr(it.link_url)}" target="_blank" rel="noopener noreferrer" class="header-extra-logo-link">${imgTag}</a>`;
+            }
+            return `<span class="header-extra-logo-item">${imgTag}</span>`;
+          })
+          .join('');
+        html = html.replace(
+          '<div class="header-extra-logos" id="headerExtraLogos"></div>',
+          `<div class="header-extra-logos" id="headerExtraLogos">${badgesHtml}</div>`
+        );
+      }
     }
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');

@@ -50,6 +50,9 @@ function createBackupBuffer(exportedBy = 'superadmin') {
     notices: Number((db.get('SELECT COUNT(*) AS cnt FROM notices') || {}).cnt || 0),
     resources: Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0),
     archives: Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0),
+    teams: Number((db.get('SELECT COUNT(*) AS cnt FROM teams') || {}).cnt || 0),
+    players: Number((db.get('SELECT COUNT(*) AS cnt FROM players') || {}).cnt || 0),
+    matches: Number((db.get('SELECT COUNT(*) AS cnt FROM matches') || {}).cnt || 0),
     uploadImages: imagesCount,
     uploadFiles: filesCount,
   };

@@ -92,6 +92,9 @@ router.get('/dashboard', (_req, res) => {
   const totalResources = Number((db.get('SELECT COUNT(*) AS cnt FROM resources') || {}).cnt || 0);
   const totalDownloads = Number((db.get('SELECT COALESCE(SUM(download_count), 0) AS total FROM resources') || {}).total || 0);
   const totalArchives = Number((db.get('SELECT COUNT(*) AS cnt FROM archives') || {}).cnt || 0);
+  const totalTeams = Number((db.get('SELECT COUNT(*) AS cnt FROM teams') || {}).cnt || 0);
+  const totalPlayers = Number((db.get('SELECT COUNT(*) AS cnt FROM players') || {}).cnt || 0);
+  const totalMatches = Number((db.get('SELECT COUNT(*) AS cnt FROM matches') || {}).cnt || 0);
   const activeUsers = Number((db.get('SELECT COUNT(*) AS cnt FROM users WHERE is_active = 1') || {}).cnt || 0);
 
   const dbSize = fs.existsSync(config.DB_PATH) ? fs.statSync(config.DB_PATH).size : 0;
@@ -113,6 +116,9 @@ router.get('/dashboard', (_req, res) => {
       totalResources,
       totalDownloads,
       totalArchives,
+      totalTeams,
+      totalPlayers,
+      totalMatches,
       activeUsers,
       dbSizeBytes: dbSize,
       uploadsSizeBytes: uploadsSize,
@@ -243,6 +249,7 @@ router.post('/news', (req, res) => {
   const isCarousel = body.is_carousel ? 1 : 0;
   const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
   const isPublished = body.is_published === false ? 0 : 1;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.display_name;
   const now = db.nowIso();
   const publishedAt = body.published_at ? String(body.published_at) : now;
 
@@ -264,7 +271,7 @@ router.post('/news', (req, res) => {
       carouselOrder,
       isPublished,
       req.user.id,
-      req.user.display_name,
+      authorName,
       publishedAt,
       now,
       now,
@@ -289,6 +296,7 @@ router.put('/news/:id', (req, res) => {
   const isCarousel = body.is_carousel ? 1 : 0;
   const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
   const isPublished = body.is_published === false ? 0 : 1;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.display_name;
   const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
   const now = db.nowIso();
 
@@ -299,7 +307,7 @@ router.put('/news/:id', (req, res) => {
 
   db.run(
     `UPDATE news
-     SET title = ?, category = ?, summary = ?, cover_image = ?, content_html = ?, is_carousel = ?, carousel_order = ?, is_published = ?, published_at = ?, updated_at = ?
+     SET title = ?, category = ?, summary = ?, cover_image = ?, content_html = ?, is_carousel = ?, carousel_order = ?, is_published = ?, author_name = ?, published_at = ?, updated_at = ?
      WHERE id = ?`,
     [
       title.slice(0, 160),
@@ -310,6 +318,7 @@ router.put('/news/:id', (req, res) => {
       isCarousel,
       carouselOrder,
       isPublished,
+      authorName,
       publishedAt,
       now,
       id,
@@ -407,6 +416,7 @@ router.post('/notices', (req, res) => {
   const isPinned = body.is_pinned ? 1 : 0;
   const isPublished = body.is_published === false ? 0 : 1;
   const attachments = sanitizeAttachmentsList(body.attachments);
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.display_name;
   const now = db.nowIso();
   const publishedAt = body.published_at ? String(body.published_at) : now;
 
@@ -427,7 +437,7 @@ router.post('/notices', (req, res) => {
       isPublished,
       JSON.stringify(attachments),
       req.user.id,
-      req.user.display_name,
+      authorName,
       publishedAt,
       now,
       now,
@@ -451,6 +461,7 @@ router.put('/notices/:id', (req, res) => {
   const isPinned = body.is_pinned ? 1 : 0;
   const isPublished = body.is_published === false ? 0 : 1;
   const attachments = sanitizeAttachmentsList(body.attachments);
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.display_name;
   const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
   const now = db.nowIso();
 
@@ -461,7 +472,7 @@ router.put('/notices/:id', (req, res) => {
 
   db.run(
     `UPDATE notices
-     SET title = ?, category = ?, summary = ?, content_html = ?, is_pinned = ?, is_published = ?, attachments_json = ?, published_at = ?, updated_at = ?
+     SET title = ?, category = ?, summary = ?, content_html = ?, is_pinned = ?, is_published = ?, attachments_json = ?, author_name = ?, published_at = ?, updated_at = ?
      WHERE id = ?`,
     [
       title.slice(0, 160),
@@ -471,6 +482,7 @@ router.put('/notices/:id', (req, res) => {
       isPinned,
       isPublished,
       JSON.stringify(attachments),
+      authorName,
       publishedAt,
       now,
       id,
@@ -668,7 +680,10 @@ router.get('/archives', (req, res) => {
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = db.all(
-    `SELECT * FROM archives ${whereSql} ORDER BY academic_year DESC, event_date DESC, id DESC`,
+    `SELECT a.*,
+            (SELECT COUNT(*) FROM archive_teams at WHERE at.archive_id = a.id) AS teams_count,
+            (SELECT COUNT(*) FROM matches m WHERE m.archive_id = a.id) AS matches_count
+     FROM archives a ${whereSql} ORDER BY a.academic_year DESC, a.event_date DESC, a.id DESC`,
     params
   );
 
@@ -679,6 +694,10 @@ router.get('/archives', (req, res) => {
     items: rows.map((row) => ({
       ...row,
       id: Number(row.id),
+      end_date: row.end_date || '',
+      champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
+      teams_count: Number(row.teams_count || 0),
+      matches_count: Number(row.matches_count || 0),
       is_featured: Number(row.is_featured) === 1,
       gallery: safeJsonParse(row.gallery_json || '[]', []),
     })),
@@ -695,6 +714,8 @@ router.get('/archives/:id', (req, res) => {
     item: {
       ...row,
       id: Number(row.id),
+      end_date: row.end_date || '',
+      champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
       is_featured: Number(row.is_featured) === 1,
       gallery: safeJsonParse(row.gallery_json || '[]', []),
     },
@@ -707,8 +728,14 @@ router.post('/archives', (req, res) => {
   const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
+  const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
-  const champion = String(body.champion || '').trim();
+  const championTeamId = body.champion_team_id ? parseInt(body.champion_team_id, 10) || null : null;
+  let champion = String(body.champion || '').trim();
+  if (!champion && championTeamId) {
+    const ct = db.get('SELECT name FROM teams WHERE id = ?', [championTeamId]);
+    if (ct) champion = ct.name;
+  }
   const runnerUp = String(body.runner_up || '').trim();
   const thirdPlace = String(body.third_place || '').trim();
   const awardsSummary = String(body.awards_summary || '').trim();
@@ -725,19 +752,21 @@ router.post('/archives', (req, res) => {
 
   const result = db.run(
     `INSERT INTO archives (
-      academic_year, event_type, title, event_date, campus,
-      champion, runner_up, third_place, awards_summary,
+      academic_year, event_type, title, event_date, end_date, campus,
+      champion, champion_team_id, runner_up, third_place, awards_summary,
       cover_image, gallery_json, content_html,
       external_media_label, external_media_url,
       is_featured, author_id, author_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
       title.slice(0, 160),
       eventDate.slice(0, 40),
+      endDate.slice(0, 40),
       campus.slice(0, 80),
       champion.slice(0, 120),
+      championTeamId,
       runnerUp.slice(0, 120),
       thirdPlace.slice(0, 120),
       awardsSummary.slice(0, 400),
@@ -754,8 +783,8 @@ router.post('/archives', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'CREATE_ARCHIVE', `新增存档《${title.slice(0, 60)}》`);
-  return res.status(201).json({ id: result.lastInsertRowid, message: '记录存档创建成功' });
+  db.recordAudit(req.user, 'CREATE_ARCHIVE', `新增赛事记录《${title.slice(0, 60)}》`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '赛事记录创建成功' });
 });
 
 router.put('/archives/:id', (req, res) => {
@@ -768,8 +797,14 @@ router.put('/archives/:id', (req, res) => {
   const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
+  const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
-  const champion = String(body.champion || '').trim();
+  const championTeamId = body.champion_team_id ? parseInt(body.champion_team_id, 10) || null : null;
+  let champion = String(body.champion || '').trim();
+  if (!champion && championTeamId) {
+    const ct = db.get('SELECT name FROM teams WHERE id = ?', [championTeamId]);
+    if (ct) champion = ct.name;
+  }
   const runnerUp = String(body.runner_up || '').trim();
   const thirdPlace = String(body.third_place || '').trim();
   const awardsSummary = String(body.awards_summary || '').trim();
@@ -786,8 +821,8 @@ router.put('/archives/:id', (req, res) => {
 
   db.run(
     `UPDATE archives
-     SET academic_year = ?, event_type = ?, title = ?, event_date = ?, campus = ?,
-         champion = ?, runner_up = ?, third_place = ?, awards_summary = ?,
+     SET academic_year = ?, event_type = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
+         champion = ?, champion_team_id = ?, runner_up = ?, third_place = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
          external_media_label = ?, external_media_url = ?,
          is_featured = ?, updated_at = ?
@@ -797,8 +832,10 @@ router.put('/archives/:id', (req, res) => {
       eventType.slice(0, 30),
       title.slice(0, 160),
       eventDate.slice(0, 40),
+      endDate.slice(0, 40),
       campus.slice(0, 80),
       champion.slice(0, 120),
+      championTeamId,
       runnerUp.slice(0, 120),
       thirdPlace.slice(0, 120),
       awardsSummary.slice(0, 400),
@@ -813,8 +850,8 @@ router.put('/archives/:id', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'UPDATE_ARCHIVE', `更新存档《${title.slice(0, 60)}》`);
-  return res.json({ ok: true, message: '记录存档更新成功' });
+  db.recordAudit(req.user, 'UPDATE_ARCHIVE', `更新赛事记录《${title.slice(0, 60)}》`);
+  return res.json({ ok: true, message: '赛事记录更新成功' });
 });
 
 router.delete('/archives/:id', (req, res) => {
@@ -822,9 +859,18 @@ router.delete('/archives/:id', (req, res) => {
   const existing = db.get('SELECT id, title FROM archives WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: '记录存档不存在' });
 
-  db.run('DELETE FROM archives WHERE id = ?', [id]);
-  db.recordAudit(req.user, 'DELETE_ARCHIVE', `删除存档《${existing.title}》`);
-  return res.json({ ok: true, message: '记录存档已删除' });
+  db.transaction(() => {
+    const matchRows = db.all('SELECT id FROM matches WHERE archive_id = ?', [id]);
+    for (const m of matchRows) {
+      db.run('DELETE FROM match_events WHERE match_id = ?', [m.id], { persist: false });
+    }
+    db.run('DELETE FROM matches WHERE archive_id = ?', [id], { persist: false });
+    db.run('DELETE FROM archive_rosters WHERE archive_id = ?', [id], { persist: false });
+    db.run('DELETE FROM archive_teams WHERE archive_id = ?', [id], { persist: false });
+    db.run('DELETE FROM archives WHERE id = ?', [id], { persist: false });
+  });
+  db.recordAudit(req.user, 'DELETE_ARCHIVE', `删除赛事记录《${existing.title}》`);
+  return res.json({ ok: true, message: '赛事记录已删除' });
 });
 
 module.exports = router;
