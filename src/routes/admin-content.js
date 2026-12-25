@@ -10,7 +10,7 @@ const { sanitizeRichHtml, sanitizeUrl, stripHtmlToText } = require('../utils/san
 const router = express.Router();
 router.use(requireAuth);
 
-// 仅超管与普通干事可维护新闻、公告、资料下载及文档上传；「赛事管理」(match_admin) 仅限赛事记录、队伍管理与球员管理
+// 仅超管与普通干事可维护新闻、公告、资料下载及文档上传；「赛事管理」(match_admin) 仅限赛事记录、球队管理与球员管理
 const requireGeneralContent = requireRoles('superadmin', 'admin');
 
 function safeJsonParse(raw, fallback) {
@@ -945,6 +945,7 @@ router.delete('/archives/:id', (req, res) => {
       db.run('DELETE FROM match_events WHERE match_id = ?', [m.id], { persist: false });
     }
     db.run('DELETE FROM matches WHERE archive_id = ?', [id], { persist: false });
+    db.run('DELETE FROM archive_officials WHERE archive_id = ?', [id], { persist: false });
     db.run('DELETE FROM archive_rosters WHERE archive_id = ?', [id], { persist: false });
     db.run('DELETE FROM archive_teams WHERE archive_id = ?', [id], { persist: false });
     db.run('DELETE FROM archives WHERE id = ?', [id], { persist: false });

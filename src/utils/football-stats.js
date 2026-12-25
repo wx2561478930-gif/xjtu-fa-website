@@ -162,7 +162,7 @@ function getAllTeamStatsMap() {
     pushHonor(a.third_place_team_id, '季军');
   }
 
-  // 统计各队注册球员数（合并球员档案主归属与赛事名单绑定）
+  // 统计各队球员数（合并球员档案主归属与赛事名单绑定）
   const teamPlayerSets = new Map();
   const addTeamPlayer = (tid, pid) => {
     if (!tid || !pid) return;
@@ -337,12 +337,17 @@ function enrichMatchEvents(matchIds) {
   const placeholders = matchIds.map(() => '?').join(',');
   const rows = db.all(
     `SELECT e.*,
-            p.name AS player_name, p.jersey_number AS player_jersey,
-            rp.name AS related_player_name, rp.jersey_number AS related_player_jersey,
+            p.name AS player_name,
+            COALESCE(NULLIF(ar1.jersey_number, ''), p.jersey_number, '') AS player_jersey,
+            rp.name AS related_player_name,
+            COALESCE(NULLIF(ar2.jersey_number, ''), rp.jersey_number, '') AS related_player_jersey,
             t.name AS team_name
      FROM match_events e
+     INNER JOIN matches m ON m.id = e.match_id
      LEFT JOIN players p ON p.id = e.player_id
      LEFT JOIN players rp ON rp.id = e.related_player_id
+     LEFT JOIN archive_rosters ar1 ON ar1.archive_id = m.archive_id AND ar1.team_id = e.team_id AND ar1.player_id = e.player_id
+     LEFT JOIN archive_rosters ar2 ON ar2.archive_id = m.archive_id AND ar2.team_id = e.team_id AND ar2.player_id = e.related_player_id
      LEFT JOIN teams t ON t.id = e.team_id
      WHERE e.match_id IN (${placeholders})
      ORDER BY e.minute ASC, e.extra_minute ASC, e.id ASC`,
@@ -364,8 +369,10 @@ function enrichMatchEvents(matchIds) {
       event_label: EVENT_TYPE_LABELS[r.event_type] || r.event_type,
       player_id: r.player_id ? Number(r.player_id) : null,
       player_name: r.player_name || '',
+      player_jersey: r.player_jersey || '',
       related_player_id: r.related_player_id ? Number(r.related_player_id) : null,
       related_player_name: r.related_player_name || '',
+      related_player_jersey: r.related_player_jersey || '',
       note: r.note || '',
     });
   }
@@ -683,13 +690,14 @@ function getPlayerDetail(playerId) {
   };
 }
 
-function getArchiveCompetitionData(archiveId) {
+function getArchiveCompetitionData(archiveId, options = {}) {
+  const includePrivateContact = Boolean(options && options.includePrivateContact);
   const enrolledRows = db.all(
     `SELECT at.id, at.team_id, at.group_name, t.name, t.category, t.logo_url
      FROM archive_teams at
      INNER JOIN teams t ON t.id = at.team_id
      WHERE at.archive_id = ?
-     ORDER BY at.group_name ASC, t.sort_order ASC, t.id ASC`,
+     ORDER BY CASE WHEN at.group_name = '' THEN 1 ELSE 0 END, at.group_name ASC, t.sort_order ASC, t.id ASC`,
     [archiveId]
   );
 
@@ -700,7 +708,16 @@ function getArchiveCompetitionData(archiveId) {
      FROM archive_rosters r
      INNER JOIN players p ON p.id = r.player_id
      WHERE r.archive_id = ?
-     ORDER BY CAST(COALESCE(NULLIF(r.jersey_number, ''), p.jersey_number) AS INTEGER) ASC, p.name ASC`,
+     ORDER BY CASE WHEN COALESCE(NULLIF(r.jersey_number, ''), p.jersey_number, '') = '' THEN 1 ELSE 0 END,
+              CAST(COALESCE(NULLIF(r.jersey_number, ''), p.jersey_number) AS INTEGER) ASC,
+              p.name ASC`,
+    [archiveId]
+  );
+
+  const officialRows = db.all(
+    `SELECT * FROM archive_officials
+     WHERE archive_id = ?
+     ORDER BY CASE role WHEN '领队' THEN 0 WHEN '主教练' THEN 1 WHEN '教练' THEN 2 ELSE 3 END, sort_order ASC, id ASC`,
     [archiveId]
   );
 
@@ -722,6 +739,24 @@ function getArchiveCompetitionData(archiveId) {
     });
   }
 
+  const officialsByTeam = new Map();
+  for (const o of officialRows) {
+    const tid = Number(o.team_id);
+    if (!officialsByTeam.has(tid)) officialsByTeam.set(tid, []);
+    officialsByTeam.get(tid).push({
+      id: Number(o.id),
+      archive_id: Number(o.archive_id),
+      team_id: tid,
+      role: o.role || '领队',
+      name: o.name || '',
+      student_id: o.student_id || '',
+      class_name: o.class_name || '',
+      contact: includePrivateContact ? (o.contact || '') : '',
+      photo_url: o.photo_url || '',
+      sort_order: Number(o.sort_order || 0),
+    });
+  }
+
   const enrolledMap = new Map();
   for (const row of enrolledRows) {
     const tid = Number(row.team_id);
@@ -733,9 +768,11 @@ function getArchiveCompetitionData(archiveId) {
       logo_url: row.logo_url || '',
       group_name: row.group_name || '',
       players: rosterByTeam.get(tid) || [],
+      officials: officialsByTeam.get(tid) || [],
     });
   }
-  for (const [tid, players] of rosterByTeam.entries()) {
+  const extraTeamIds = new Set([...rosterByTeam.keys(), ...officialsByTeam.keys()]);
+  for (const tid of extraTeamIds) {
     if (!enrolledMap.has(tid)) {
       const t = db.get('SELECT id, name, category, logo_url FROM teams WHERE id = ?', [tid]);
       if (t) {
@@ -746,7 +783,8 @@ function getArchiveCompetitionData(archiveId) {
           category: t.category,
           logo_url: t.logo_url || '',
           group_name: '',
-          players,
+          players: rosterByTeam.get(tid) || [],
+          officials: officialsByTeam.get(tid) || [],
         });
       }
     }
@@ -763,7 +801,7 @@ function getArchiveCompetitionData(archiveId) {
   );
   const matches = enrichMatchesList(matchRows);
 
-  // 射手榜、助攻榜、球员红黄牌榜、队伍红黄牌榜
+  // 射手榜、助攻榜、球员红黄牌榜、球队红黄牌榜
   const scorerMap = new Map();
   const assisterMap = new Map();
   const playerCardMap = new Map();

@@ -541,7 +541,7 @@ router.get('/teams', (req, res) => {
   });
 });
 
-// 单支球队详情（荣誉数量、近期比赛、球队数据与注册球员）
+// 单支球队详情（荣誉数量、近期比赛、球队数据与球员）
 router.get('/teams/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -552,7 +552,7 @@ router.get('/teams/:id', (req, res) => {
   return res.json({ item: detail });
 });
 
-// 注册球员列表
+// 球员列表
 router.get('/players', (req, res) => {
   const teamId = parseInt(req.query.team_id || '0', 10) || 0;
   const sort = String(req.query.sort || 'default').trim();

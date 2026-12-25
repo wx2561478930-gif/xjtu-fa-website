@@ -18,7 +18,7 @@
     news: '新闻动态与轮播',
     notices: '通知公告管理',
     archives: '赛事记录管理',
-    teams: '队伍管理',
+    teams: '球队管理',
     players: '球员管理',
     resources: '资料下载管理',
     settings: '协会与站点设置',
@@ -411,12 +411,12 @@
             <div class="stat-card-sub">已录入赛事档案</div>
           </div>
           <div class="stat-card">
-            <div class="stat-card-label">注册球队</div>
+            <div class="stat-card-label">球队数量</div>
             <div class="stat-card-value">${st.totalTeams || 0}</div>
-            <div class="stat-card-sub">书院队与老乡杯队</div>
+            <div class="stat-card-sub">书院足球队与老乡杯足球队</div>
           </div>
           <div class="stat-card">
-            <div class="stat-card-label">注册球员</div>
+            <div class="stat-card-label">球员数量</div>
             <div class="stat-card-value">${st.totalPlayers || 0}</div>
             <div class="stat-card-sub">含现役与退役球员</div>
           </div>
@@ -433,7 +433,7 @@
           </div>
           <div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap;">
             <button type="button" class="btn btn-primary" id="dashNewArchiveBtn">+ 录入赛事</button>
-            <button type="button" class="btn btn-outline" id="dashGoTeamsBtn">前往队伍管理</button>
+            <button type="button" class="btn btn-outline" id="dashGoTeamsBtn">前往球队管理</button>
             <button type="button" class="btn btn-outline" id="dashGoPlayersBtn">前往球员管理</button>
           </div>
         </div>
@@ -1918,7 +1918,7 @@
         }
       });
       if (!list.length) {
-        pSel.innerHTML = '<option value="">该球队暂无注册球员</option>';
+        pSel.innerHTML = '<option value="">该球队暂无球员</option>';
         return;
       }
       pSel.innerHTML =

@@ -47,7 +47,7 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   news: '新闻动态与轮播',
   notices: '通知公告管理',
   archives: '赛事记录管理',
-  teams: '队伍管理',
+  teams: '球队管理',
   players: '球员管理',
   resources: '资料下载管理',
   settings: '协会与站点设置',
@@ -246,6 +246,32 @@ function ensureDefaultSettings() {
         { persist: false }
       );
     }
+    // 仅执行一次：将旧默认后台一级菜单名「队伍管理」平滑迁移为「球队管理」
+    const teamsLabelMigrated = db.get("SELECT value FROM site_settings WHERE key = 'teams_label_migrated_v220'");
+    if (!teamsLabelMigrated || teamsLabelMigrated.value !== '1') {
+      const navRow = db.get("SELECT value FROM site_settings WHERE key = 'admin_nav_labels'");
+      if (navRow && navRow.value) {
+        try {
+          const parsed = JSON.parse(navRow.value);
+          if (parsed && parsed.teams === '队伍管理') {
+            parsed.teams = '球队管理';
+            db.run(
+              `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'admin_nav_labels'`,
+              [JSON.stringify(parsed), now],
+              { persist: false }
+            );
+          }
+        } catch (_) {
+          // 忽略异常
+        }
+      }
+      db.run(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ('teams_label_migrated_v220', '1', ?)
+         ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+        [now],
+        { persist: false }
+      );
+    }
   });
 }
 
@@ -413,7 +439,7 @@ function seedInitialDataIfNeeded() {
 <p>全校在籍全日制本科生及研究生均可以书院、学院为单位组队参赛，比赛分为兴庆校区赛区与创新港校区赛区，淘汰赛阶段将统筹安排跨校区焦点对决。</p>
 <h3>二、报名材料与时间节点</h3>
 <ol>
-<li>请各参赛队伍领队前往本网站<strong>「资料下载」</strong>栏目下载最新版《竞赛规程》及《球队报名表》；</li>
+<li>请各参赛球队领队前往本网站<strong>「资料下载」</strong>栏目下载最新版《竞赛规程》及《球队报名表》；</li>
 <li>请如实核对队员学号、保险信息及球衣号码，经单位核验后在截止时间前提交至竞赛部指定邮箱；</li>
 <li>领队抽签仪式暨赛前技术会议的具体时间地点将通过官方通知群同步公布。</li>
 </ol>
@@ -572,9 +598,9 @@ function seedInitialDataIfNeeded() {
         title: '【示范】2025年西安交通大学「新生杯」校园足球赛',
         event_date: '2025-11-16',
         campus: '兴庆校区 / 创新港校区',
-        champion: '示范冠军队伍（请后台替换为真实战绩）',
-        runner_up: '示范亚军队伍',
-        third_place: '示范季军队伍',
+        champion: '示范冠军球队（请后台替换为真实战绩）',
+        runner_up: '示范亚军球队',
+        third_place: '示范季军球队',
         awards_summary: '最佳射手：待补充 | 最佳门将：待补充 | 体育道德风尚奖：待补充',
         cover_image: '/assets/hero-default.svg',
         gallery_json: JSON.stringify([
@@ -593,9 +619,9 @@ function seedInitialDataIfNeeded() {
         title: '【示范】2025年西安交通大学「交大杯」校园足球联赛',
         event_date: '2025-05-24',
         campus: '兴庆校区东南田径场 / 创新港足球场',
-        champion: '示范冠军队伍（请后台替换为真实战绩）',
-        runner_up: '示范亚军队伍',
-        third_place: '示范季军队伍',
+        champion: '示范冠军球队（请后台替换为真实战绩）',
+        runner_up: '示范亚军球队',
+        third_place: '示范季军球队',
         awards_summary: '赛事最佳球员（MVP）：待补充 | 金靴奖：待补充 | 最佳组织奖：待补充',
         cover_image: '/assets/hero-default.svg',
         gallery_json: '[]',

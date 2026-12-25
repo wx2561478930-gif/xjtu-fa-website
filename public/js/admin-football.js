@@ -1,5 +1,5 @@
 /* =========================================================
-   西交大足协管理后台 - 发布人、队伍、球员与赛事竞赛中心模块
+   西交大足协管理后台 - 发布人、球队、球员与赛事竞赛中心模块
    ========================================================= */
 (function (global) {
   const { apiFetch, escapeHtml, showToast, uploadImageWithCompress } = global.AppApi;
@@ -46,8 +46,14 @@
   }
 
   function formatAdminEventText(ev) {
-    const p = `<strong>${escapeHtml(ev.player_name || '球员')}</strong>`;
-    const r = ev.related_player_name ? `<span>${escapeHtml(ev.related_player_name)}</span>` : '';
+    const pNum = ev.player_jersey
+      ? `<span style="color:var(--xjtu-blue);font-weight:800;margin-right:3px;">#${escapeHtml(ev.player_jersey)}</span>`
+      : '';
+    const rNum = ev.related_player_jersey
+      ? `<span style="color:var(--xjtu-blue);font-weight:700;margin-right:2px;">#${escapeHtml(ev.related_player_jersey)}</span>`
+      : '';
+    const p = `${pNum}<strong>${escapeHtml(ev.player_name || '球员')}</strong>`;
+    const r = ev.related_player_name ? `${rNum}<span>${escapeHtml(ev.related_player_name)}</span>` : '';
     let detail = '';
     if (ev.event_type === 'goal') {
       detail = `${p} 进球${r ? ` <span style="color:var(--text-muted);font-size:12px;">（助攻：${r}）</span>` : ''}`;
@@ -211,7 +217,7 @@
     await renderModalInner();
   }
 
-  /* ==================== 2. 队伍管理（书院足球队 / 老乡杯足球队） ==================== */
+  /* ==================== 2. 球队管理（书院足球队 / 老乡杯足球队） ==================== */
   async function renderTeamsPanel(category = '全部', q = '') {
     const params = new URLSearchParams();
     if (category && category !== '全部') params.set('category', category);
@@ -224,7 +230,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
-            <h2 class="panel-title">注册球队列表（${items.length}）</h2>
+            <h2 class="panel-title">球队列表（${items.length}）</h2>
             <select class="form-select" id="adminTeamCatFilter" style="width:150px;">
               <option value="全部" ${category === '全部' ? 'selected' : ''}>全部类别</option>
               <option value="书院足球队" ${category === '书院足球队' ? 'selected' : ''}>书院足球队</option>
@@ -233,7 +239,7 @@
             <input type="search" class="form-input" id="adminTeamSearch" value="${escapeHtml(q)}" placeholder="搜索队名或队长..." style="width:200px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminTeamSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addTeamBtn">+ 注册新球队</button>
+          <button type="button" class="btn btn-primary" id="addTeamBtn">+ 新增球队</button>
         </div>
 
         <div class="table-responsive">
@@ -246,7 +252,7 @@
                 <th>荣誉数</th>
                 <th>完赛战绩</th>
                 <th>进/失球</th>
-                <th>注册球员</th>
+                <th>球员数</th>
                 <th>操作</th>
               </tr>
             </thead>
@@ -498,7 +504,7 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
-            <h2 class="panel-title">注册球员列表（${items.length}）</h2>
+            <h2 class="panel-title">球员列表（${items.length}）</h2>
             <select class="form-select" id="adminPlayerTeamFilter" style="width:170px;">
               <option value="0">全部所属球队</option>
               ${teams
@@ -516,7 +522,7 @@
             <input type="search" class="form-input" id="adminPlayerSearch" value="${escapeHtml(q)}" placeholder="搜索姓名、学号或班级..." style="width:195px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminPlayerSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addPlayerBtn">+ 注册新球员</button>
+          <button type="button" class="btn btn-primary" id="addPlayerBtn">+ 新增球员</button>
         </div>
 
         <div class="table-responsive">
@@ -574,7 +580,7 @@
                     `;
                       })
                       .join('')
-                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">暂无注册球员，点击右上角「+ 注册新球员」添加</td></tr>'
+                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">暂无球员，点击右上角「+ 新增球员」添加</td></tr>'
               }
             </tbody>
           </table>
@@ -921,15 +927,11 @@
         </div>
       `;
     } else {
-      const enrolledIdSet = new Set(enrolledTeams.map((t) => t.team_id));
-      const availableTeams = allTeams.filter((t) => !enrolledIdSet.has(t.id));
-
       subBodyHtml = `
         <div class="panel-card">
           <div class="panel-header">
             <div class="toolbar-inline">
-              <h2 class="panel-title">参赛球队与注册名单（${enrolledTeams.length} 队）</h2>
-              <button type="button" class="btn btn-primary btn-sm" id="batchEnrollTeamsBtn">+ 批量选择参赛队与分组</button>
+              <h2 class="panel-title">参赛球队与名单（${enrolledTeams.length} 队）</h2>
               ${
                 enrolledTeams.length
                   ? `<button type="button" class="btn btn-outline btn-sm" id="expAllRostersBtn">全部展开</button>
@@ -938,14 +940,9 @@
               }
             </div>
             <div class="toolbar-inline">
-              <select class="form-select" id="enrollTeamSelect" style="width:185px;">
-                <option value="">单选添加参赛球队...</option>
-                ${availableTeams
-                  .map((t) => `<option value="${t.id}">${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`)
-                  .join('')}
-              </select>
-              <input type="text" class="form-input" id="enrollGroupInput" placeholder="分组（如 A组）" style="width:130px;">
-              <button type="button" class="btn btn-green btn-sm" id="enrollTeamBtn">+ 添加</button>
+              <button type="button" class="btn btn-primary btn-sm" id="batchAddTeamsBtn">+ 批量添加参赛球队</button>
+              <button type="button" class="btn btn-outline btn-sm" id="batchEditTeamGroupsBtn" ${enrolledTeams.length ? '' : 'disabled'}>批量更改参赛球队分组</button>
+              <button type="button" class="btn btn-green btn-sm" id="exportOrderBookBtn" ${enrolledTeams.length ? '' : 'disabled'}>📄 一键导出秩序册</button>
             </div>
           </div>
           <div class="panel-body">
@@ -954,6 +951,7 @@
                 ? enrolledTeams
                     .map((t) => {
                       const isOpen = expandedTeamIds.has(t.team_id);
+                      const officials = Array.isArray(t.officials) ? t.officials : [];
                       const inRosterIds = new Set(t.players.map((p) => p.player_id));
                       const teamOwn = allPlayers.filter(
                         (p) => !inRosterIds.has(p.id) && (p.college_team_id === t.team_id || p.hometown_team_id === t.team_id)
@@ -972,15 +970,55 @@
                               ? `<span class="badge badge-blue">${escapeHtml(t.group_name)}</span>`
                               : '<span class="badge badge-gray">未分组</span>'
                           }
-                          <span class="accordion-meta-count">${t.players.length} 名注册球员</span>
+                          <span class="accordion-meta-count">官员 ${officials.length} 人 · 球员 ${t.players.length} 人</span>
                         </div>
                         <div class="admin-accordion-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-team-group="${t.team_id}" style="padding:4px 9px;">更改分组</button>
+                          <button type="button" class="btn btn-outline btn-sm" data-add-official="${t.team_id}" style="padding:4px 9px;">+ 添加球队官员</button>
                           <button type="button" class="btn btn-green btn-sm" data-batch-add-players="${t.team_id}" style="padding:4px 9px;">+ 一键批量添加球员</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-rm-enrolled="${t.team_id}" style="padding:4px 8px;">移除</button>
                         </div>
                       </div>
                       <div class="admin-accordion-body">
+                        <div style="margin-bottom:16px;padding:12px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
+                          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
+                            <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">球队官员（教练 / 领队 · ${officials.length} 人）</strong>
+                            <button type="button" class="btn btn-outline btn-sm" data-add-official-inner="${t.team_id}" style="padding:3px 9px;font-size:12.5px;">+ 添加教练/领队</button>
+                          </div>
+                          ${
+                            officials.length
+                              ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(265px,1fr));gap:8px;">
+                                  ${officials
+                                    .map(
+                                      (o) => `
+                                    <div style="display:flex;align-items:center;gap:10px;padding:8px 10px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#ffffff;">
+                                      <img src="${escapeHtml(o.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(o.name)}" style="width:40px;height:48px;object-fit:cover;border-radius:6px;border:1px solid var(--border-color);flex-shrink:0;">
+                                      <div style="min-width:0;flex:1;">
+                                        <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                          <span class="badge badge-blue" style="padding:1px 6px;font-size:11px;">${escapeHtml(o.role || '领队')}</span>
+                                          <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">${escapeHtml(o.name)}</strong>
+                                        </div>
+                                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
+                                          ${[o.student_id ? `学号 ${o.student_id}` : '', o.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '未填学号/班级'}
+                                        </div>
+                                        <div style="font-size:11.5px;color:var(--text-secondary);margin-top:1px;">
+                                          联系：${escapeHtml(o.contact || '未填写')}
+                                        </div>
+                                      </div>
+                                      <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
+                                        <button type="button" class="btn btn-outline btn-sm" data-edit-official="${t.team_id}:${o.id}" style="padding:2px 7px;font-size:11.5px;">编辑</button>
+                                        <button type="button" class="btn btn-danger-outline btn-sm" data-del-official="${o.id}" style="padding:2px 7px;font-size:11.5px;">删除</button>
+                                      </div>
+                                    </div>
+                                  `
+                                    )
+                                    .join('')}
+                                </div>`
+                              : '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加教练或领队，点击右上角「+ 添加教练/领队」录入照片、学号、班级及联系方式（导出秩序册时自动展示）。</div>'
+                          }
+                        </div>
+
+                        <div style="font-size:13.5px;font-weight:700;color:var(--xjtu-blue-dark);margin-bottom:8px;">参赛球员名单（${t.players.length} 人）</div>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
                           <select class="form-select" data-add-rp-select="${t.team_id}" style="width:240px;">
                             <option value="">单选本队球员加入名单...</option>
@@ -1011,7 +1049,7 @@
                                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;">
                                     <div style="min-width:0;">
                                       <div style="font-weight:700;font-size:13.5px;">${rp.jersey_number ? `#${escapeHtml(rp.jersey_number)} ` : ''}${escapeHtml(rp.player_name)}</div>
-                                      <div style="font-size:11.5px;color:var(--text-muted);">${[rp.position, rp.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '注册队员'}</div>
+                                      <div style="font-size:11.5px;color:var(--text-muted);">${[rp.position, rp.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}</div>
                                     </div>
                                     <button type="button" class="btn btn-danger-outline btn-sm" data-del-roster="${rp.id}" style="padding:2px 7px;font-size:12px;">移出</button>
                                   </div>
@@ -1019,14 +1057,14 @@
                                   )
                                   .join('')}
                               </div>`
-                            : '<div style="font-size:13px;color:var(--text-muted);">暂未添加球员，点击卡片右上角「+ 一键批量添加球员」即可弹窗多选现役队员。</div>'
+                            : '<div style="font-size:13px;color:var(--text-muted);">暂未添加球员，点击卡片右上角「+ 一键批量添加球员」即可弹窗多选现役球员。</div>'
                         }
                       </div>
                     </div>
                   `;
                     })
                     .join('')
-                : '<div class="empty-state"><div class="empty-state-title">暂未添加参赛球队</div><p style="margin:0;font-size:13px;">先在「队伍管理」注册球队，再从上方下拉框添加到本届赛事</p></div>'
+                : '<div class="empty-state"><div class="empty-state-title">暂未添加参赛球队</div><p style="margin:0;font-size:13px;">先在「球队管理」添加球队，再点击右上角「+ 批量添加参赛球队」加入本届赛事</p></div>'
             }
           </div>
         </div>
@@ -1042,7 +1080,7 @@
         </div>
         <div class="sticky-bar-group">
           <button type="button" class="btn ${activeSub === 'matches' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabMatchesBtn">赛程与赛果（${matches.length}）</button>
-          <button type="button" class="btn ${activeSub === 'rosters' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabRostersBtn">参赛队与名单（${enrolledTeams.length}）</button>
+          <button type="button" class="btn ${activeSub === 'rosters' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabRostersBtn">参赛球队与名单（${enrolledTeams.length}）</button>
         </div>
       </div>
 
@@ -1120,26 +1158,50 @@
         });
       });
 
-      document.getElementById('batchEnrollTeamsBtn').addEventListener('click', () => {
+      document.getElementById('batchAddTeamsBtn').addEventListener('click', () => {
         openBatchEnrollTeamsModal(archiveId, allTeams, enrolledTeams, () => reload('rosters'));
       });
 
-      document.getElementById('enrollTeamBtn').addEventListener('click', async () => {
-        const tid = Number(document.getElementById('enrollTeamSelect').value || 0);
-        const groupName = document.getElementById('enrollGroupInput').value.trim();
-        if (!tid) return showToast('请先选择要参赛的球队', 'warning');
-        try {
-          await apiFetch(`/api/admin/archives/${archiveId}/teams`, {
-            method: 'POST',
-            body: { team_id: tid, group_name: groupName },
-          });
-          expandedTeamIds.add(tid);
-          showToast('已添加参赛队', 'success');
-          reload('rosters');
-        } catch (err) {
-          showToast(err.message || '添加失败', 'error');
-        }
-      });
+      const batchEditGroupsBtn = document.getElementById('batchEditTeamGroupsBtn');
+      if (batchEditGroupsBtn) {
+        batchEditGroupsBtn.addEventListener('click', () => {
+          openBatchEditGroupsModal(archiveId, enrolledTeams, () => reload('rosters'));
+        });
+      }
+
+      const exportOrderBookBtn = document.getElementById('exportOrderBookBtn');
+      if (exportOrderBookBtn) {
+        exportOrderBookBtn.addEventListener('click', async () => {
+          const origText = exportOrderBookBtn.textContent;
+          exportOrderBookBtn.disabled = true;
+          exportOrderBookBtn.textContent = '正在生成 Word 秩序册...';
+          try {
+            const resp = await fetch(`/api/admin/archives/${archiveId}/order-book.docx`, {
+              credentials: 'same-origin',
+            });
+            if (!resp.ok) {
+              const errData = await resp.json().catch(() => null);
+              throw new Error((errData && errData.error) || `导出失败（状态码 ${resp.status}）`);
+            }
+            const blob = await resp.blob();
+            const safeName = String(archive.title || `赛事${archiveId}`).replace(/[\\/:*?"<>|]+/g, '_');
+            const dlUrl = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = dlUrl;
+            a.download = `${safeName}-秩序册.docx`;
+            document.body.appendChild(a);
+            a.click();
+            a.remove();
+            setTimeout(() => URL.revokeObjectURL(dlUrl), 3000);
+            showToast('秩序册 Word 文档已开始下载', 'success');
+          } catch (err) {
+            showToast(err.message || '导出秩序册失败', 'error');
+          } finally {
+            exportOrderBookBtn.disabled = !enrolledTeams.length;
+            exportOrderBookBtn.textContent = origText;
+          }
+        });
+      }
 
       ctx.adminContent.querySelectorAll('[data-edit-team-group]').forEach((b) => {
         b.addEventListener('click', (e) => {
@@ -1148,6 +1210,55 @@
           const teamObj = enrolledTeams.find((t) => t.team_id === tid);
           if (!teamObj) return;
           openEditTeamGroupModal(archiveId, teamObj, () => reload('rosters'));
+        });
+      });
+
+      const handleOpenAddOfficial = (tid) => {
+        const teamObj = enrolledTeams.find((t) => t.team_id === tid);
+        if (!teamObj) return;
+        openOfficialModal(archiveId, teamObj, null, () => {
+          expandedTeamIds.add(tid);
+          reload('rosters');
+        });
+      };
+
+      ctx.adminContent.querySelectorAll('[data-add-official]').forEach((b) => {
+        b.addEventListener('click', (e) => {
+          e.stopPropagation();
+          handleOpenAddOfficial(Number(b.getAttribute('data-add-official')));
+        });
+      });
+      ctx.adminContent.querySelectorAll('[data-add-official-inner]').forEach((b) => {
+        b.addEventListener('click', () => {
+          handleOpenAddOfficial(Number(b.getAttribute('data-add-official-inner')));
+        });
+      });
+      ctx.adminContent.querySelectorAll('[data-edit-official]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const [tidStr, oidStr] = b.getAttribute('data-edit-official').split(':');
+          const tid = Number(tidStr);
+          const oid = Number(oidStr);
+          const teamObj = enrolledTeams.find((t) => t.team_id === tid);
+          if (!teamObj) return;
+          const off = (teamObj.officials || []).find((o) => o.id === oid);
+          if (!off) return;
+          openOfficialModal(archiveId, teamObj, off, () => {
+            expandedTeamIds.add(tid);
+            reload('rosters');
+          });
+        });
+      });
+      ctx.adminContent.querySelectorAll('[data-del-official]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const oid = b.getAttribute('data-del-official');
+          if (!window.confirm('确定删除该球队官员记录吗？')) return;
+          try {
+            await apiFetch(`/api/admin/archives/${archiveId}/officials/${oid}`, { method: 'DELETE' });
+            showToast('已删除球队官员', 'success');
+            reload('rosters');
+          } catch (err) {
+            showToast(err.message || '删除失败', 'error');
+          }
         });
       });
 
@@ -1168,7 +1279,7 @@
         b.addEventListener('click', async (e) => {
           e.stopPropagation();
           const tid = Number(b.getAttribute('data-rm-enrolled'));
-          if (!window.confirm('确定移除该参赛队及其本届注册名单吗？')) return;
+          if (!window.confirm('确定移除该参赛球队及其本届官员和球员名单吗？')) return;
           try {
             await apiFetch(`/api/admin/archives/${archiveId}/teams/${tid}`, { method: 'DELETE' });
             expandedTeamIds.delete(tid);
@@ -1221,14 +1332,14 @@
     }
   }
 
-  /* ---------- 批量选择参赛球队与分组弹窗 ---------- */
+  /* ---------- 批量添加参赛球队弹窗（多选未参赛球队并统一/逐队分配分组） ---------- */
   function openBatchEnrollTeamsModal(archiveId, allTeams, enrolledTeams, onSaved) {
     const enrolledIdSet = new Set((enrolledTeams || []).map((t) => Number(t.team_id)));
     const candidates = (allTeams || []).filter((t) => !enrolledIdSet.has(Number(t.id)));
     const selectedGroups = new Map(); // teamId -> group_name
 
     ctx.openModal({
-      title: '批量选择参赛球队与小组分组',
+      title: '批量添加参赛球队',
       bodyHtml: `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
           <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
@@ -1245,13 +1356,13 @@
         </div>
 
         <div style="padding:10px 12px;background:#f8fbff;border:1px solid #cbdcf5;border-radius:var(--radius-sm);margin-bottom:12px;display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-          <span style="font-size:13px;font-weight:700;color:var(--xjtu-blue-dark);">快捷分组：</span>
+          <span style="font-size:13px;font-weight:700;color:var(--xjtu-blue-dark);">统一分配分组：</span>
           <input type="text" class="form-input" id="batchDefaultGroup" placeholder="如 A组 / B组" style="width:130px;padding:5px 9px;">
           ${['A组', 'B组', 'C组', 'D组', 'E组', 'F组']
             .map((g) => `<button type="button" class="btn btn-outline btn-sm" data-bt-preset="${g}" style="padding:3px 8px;">${g}</button>`)
             .join('')}
           <button type="button" class="btn btn-outline btn-sm" data-bt-preset="" style="padding:3px 8px;">不分组</button>
-          <button type="button" class="btn btn-primary btn-sm" id="batchApplyGroupBtn" style="margin-left:auto;">应用到已勾选项</button>
+          <button type="button" class="btn btn-primary btn-sm" id="batchApplyGroupBtn" style="margin-left:auto;">应用到已勾选球队</button>
         </div>
 
         <div id="batchTeamsList" style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;"></div>
@@ -1409,6 +1520,260 @@
         if (typeof onSaved === 'function') onSaved();
       } catch (err) {
         showToast(err.message || '批量添加失败', 'error');
+      }
+    });
+  }
+
+  /* ---------- 批量更改已参赛球队分组弹窗 ---------- */
+  function openBatchEditGroupsModal(archiveId, enrolledTeams, onSaved) {
+    const teams = Array.isArray(enrolledTeams) ? enrolledTeams : [];
+    const selectedIds = new Set();
+
+    ctx.openModal({
+      title: '批量更改参赛球队分组',
+      bodyHtml: `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;margin-bottom:10px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <select class="form-select" id="bgFilterSelect" style="width:130px;">
+              <option value="全部">全部参赛球队</option>
+              <option value="__ungrouped__">仅看未分组</option>
+              <option value="__grouped__">仅看已分组</option>
+            </select>
+            <input type="search" class="form-input" id="bgSearchInput" placeholder="搜索球队名称..." style="width:165px;">
+          </div>
+          <label class="checkbox-inline" style="font-size:13.5px;">
+            <input type="checkbox" id="bgSelectAllChk"> 全选当前显示
+          </label>
+        </div>
+
+        <div style="padding:10px 12px;background:#f8fbff;border:1px solid #cbdcf5;border-radius:var(--radius-sm);margin-bottom:12px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span style="font-size:13px;font-weight:700;color:var(--xjtu-blue-dark);">统一分配至分组：</span>
+            <input type="text" class="form-input" id="bgTargetGroupInput" placeholder="如 A组 / B组（留空则清空分组）" style="width:190px;padding:5px 9px;">
+            ${['A组', 'B组', 'C组', 'D组', 'E组', 'F组', 'G组', 'H组']
+              .map((g) => `<button type="button" class="btn btn-outline btn-sm" data-bg-preset="${g}" style="padding:3px 8px;">${g}</button>`)
+              .join('')}
+            <button type="button" class="btn btn-danger-outline btn-sm" data-bg-preset="" style="padding:3px 8px;">清空分组</button>
+          </div>
+        </div>
+
+        <div id="bgTeamsList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(240px,1fr));gap:8px;max-height:340px;overflow-y:auto;"></div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="bgCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="bgConfirmBtn">保存分组（已选 0 队）</button>
+      `,
+    });
+
+    const filterSel = document.getElementById('bgFilterSelect');
+    const searchInp = document.getElementById('bgSearchInput');
+    const targetGrpInp = document.getElementById('bgTargetGroupInput');
+    const selectAllChk = document.getElementById('bgSelectAllChk');
+
+    function updateBtn() {
+      const btn = document.getElementById('bgConfirmBtn');
+      if (btn) btn.textContent = `保存分组（已选 ${selectedIds.size} 队）`;
+    }
+
+    function getFiltered() {
+      const mode = filterSel.value;
+      const kw = searchInp.value.trim().toLowerCase();
+      return teams.filter((t) => {
+        if (mode === '__ungrouped__' && t.group_name) return false;
+        if (mode === '__grouped__' && !t.group_name) return false;
+        if (kw && !(t.name || '').toLowerCase().includes(kw)) return false;
+        return true;
+      });
+    }
+
+    function renderList() {
+      const box = document.getElementById('bgTeamsList');
+      const filtered = getFiltered();
+      if (!filtered.length) {
+        box.innerHTML = '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:24px;font-size:13.5px;">暂无符合条件的参赛球队</div>';
+        selectAllChk.checked = false;
+        return;
+      }
+      box.innerHTML = filtered
+        .map((t) => {
+          const tid = Number(t.team_id);
+          const checked = selectedIds.has(tid);
+          return `
+            <label style="display:flex;align-items:center;gap:9px;padding:8px 10px;border:1px solid ${checked ? 'var(--xjtu-blue)' : 'var(--border-color)'};border-radius:var(--radius-sm);background:${checked ? '#eef5fc' : '#fafcff'};cursor:pointer;">
+              <input type="checkbox" data-bg-chk="${tid}" ${checked ? 'checked' : ''}>
+              <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="" style="width:26px;height:26px;object-fit:contain;border-radius:4px;background:#fff;border:1px solid var(--border-color);flex-shrink:0;">
+              <div style="min-width:0;flex:1;">
+                <div style="font-weight:700;font-size:13.5px;color:var(--xjtu-blue-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(t.name)}</div>
+                <div style="margin-top:2px;">
+                  ${t.group_name ? `<span class="badge badge-blue" style="padding:1px 6px;font-size:11px;">当前：${escapeHtml(t.group_name)}</span>` : '<span class="badge badge-gray" style="padding:1px 6px;font-size:11px;">当前：未分组</span>'}
+                </div>
+              </div>
+            </label>
+          `;
+        })
+        .join('');
+
+      selectAllChk.checked = filtered.every((t) => selectedIds.has(Number(t.team_id)));
+
+      box.querySelectorAll('[data-bg-chk]').forEach((chk) => {
+        chk.addEventListener('change', () => {
+          const tid = Number(chk.getAttribute('data-bg-chk'));
+          if (chk.checked) selectedIds.add(tid);
+          else selectedIds.delete(tid);
+          const lbl = chk.closest('label');
+          if (lbl) {
+            lbl.style.borderColor = chk.checked ? 'var(--xjtu-blue)' : 'var(--border-color)';
+            lbl.style.background = chk.checked ? '#eef5fc' : '#fafcff';
+          }
+          selectAllChk.checked = filtered.every((t) => selectedIds.has(Number(t.team_id)));
+          updateBtn();
+        });
+      });
+    }
+
+    renderList();
+    filterSel.addEventListener('change', renderList);
+    searchInp.addEventListener('input', renderList);
+
+    document.querySelectorAll('[data-bg-preset]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        targetGrpInp.value = btn.getAttribute('data-bg-preset') || '';
+        targetGrpInp.focus();
+      });
+    });
+
+    selectAllChk.addEventListener('change', () => {
+      const filtered = getFiltered();
+      filtered.forEach((t) => {
+        const tid = Number(t.team_id);
+        if (selectAllChk.checked) selectedIds.add(tid);
+        else selectedIds.delete(tid);
+      });
+      renderList();
+      updateBtn();
+    });
+
+    document.getElementById('bgCancelBtn').addEventListener('click', ctx.closeModal);
+    document.getElementById('bgConfirmBtn').addEventListener('click', async () => {
+      if (!selectedIds.size) return showToast('请至少勾选一支参赛球队', 'warning');
+      const groupName = targetGrpInp.value.trim();
+      try {
+        const res = await apiFetch(`/api/admin/archives/${archiveId}/teams/batch-groups`, {
+          method: 'PUT',
+          body: { team_ids: Array.from(selectedIds), group_name: groupName },
+        });
+        showToast(res.message || '批量更改分组成功', 'success');
+        ctx.closeModal();
+        if (typeof onSaved === 'function') onSaved();
+      } catch (err) {
+        showToast(err.message || '批量更改分组失败', 'error');
+      }
+    });
+  }
+
+  /* ---------- 球队官员（教练 / 领队）添加与编辑弹窗 ---------- */
+  function openOfficialModal(archiveId, teamObj, existing, onSaved) {
+    const isEdit = Boolean(existing);
+    const roleOptions = ['领队', '教练', '主教练', '助理教练'];
+    const curRole = existing && existing.role ? existing.role : '领队';
+    if (!roleOptions.includes(curRole)) roleOptions.unshift(curRole);
+
+    ctx.openModal({
+      title: `${isEdit ? '编辑球队官员' : '添加球队官员'} · ${teamObj.name}`,
+      size: 'sm',
+      bodyHtml: `
+        <div class="form-group">
+          <label class="form-label">照片</label>
+          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+            <img src="${escapeHtml((existing && existing.photo_url) || '/assets/player-default.svg')}" alt="照片预览" id="offPhotoPrev" style="width:68px;height:82px;object-fit:cover;border-radius:8px;border:1px solid var(--border-color);background:#fff;">
+            <input type="hidden" id="offPhotoUrl" value="${escapeHtml(existing ? existing.photo_url : '')}">
+            <input type="file" id="offPhotoFile" accept="image/*" class="hidden">
+            <button type="button" class="btn btn-outline btn-sm" id="offPhotoUploadBtn">上传照片</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="offPhotoClearBtn">清除</button>
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="offRole">职务 *</label>
+            <select class="form-select" id="offRole">
+              ${roleOptions.map((r) => `<option value="${escapeHtml(r)}" ${r === curRole ? 'selected' : ''}>${escapeHtml(r)}</option>`).join('')}
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="offName">姓名 *</label>
+            <input type="text" class="form-input" id="offName" value="${escapeHtml(existing ? existing.name : '')}" placeholder="官员姓名">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="offStudentId">学号</label>
+            <input type="text" class="form-input" id="offStudentId" value="${escapeHtml(existing ? existing.student_id : '')}" placeholder="如：2213410001">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="offClass">班级</label>
+            <input type="text" class="form-input" id="offClass" value="${escapeHtml(existing ? existing.class_name : '')}" placeholder="如：计试2201">
+          </div>
+        </div>
+
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="offContact">联系方式</label>
+          <input type="text" class="form-input" id="offContact" value="${escapeHtml(existing ? existing.contact : '')}" placeholder="手机号 / 微信号（将写入导出秩序册）">
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="offCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="offSaveBtn">${isEdit ? '保存修改' : '确认添加'}</button>
+      `,
+    });
+
+    const photoFile = document.getElementById('offPhotoFile');
+    document.getElementById('offPhotoUploadBtn').addEventListener('click', () => {
+      photoFile.value = '';
+      photoFile.click();
+    });
+    document.getElementById('offPhotoClearBtn').addEventListener('click', () => {
+      document.getElementById('offPhotoUrl').value = '';
+      document.getElementById('offPhotoPrev').src = '/assets/player-default.svg';
+    });
+    photoFile.addEventListener('change', async () => {
+      const f = photoFile.files && photoFile.files[0];
+      if (!f) return;
+      try {
+        const res = await uploadImageWithCompress(f, 800);
+        document.getElementById('offPhotoUrl').value = res.url;
+        document.getElementById('offPhotoPrev').src = res.url;
+        showToast('照片上传成功', 'success');
+      } catch (err) {
+        showToast(err.message || '上传失败', 'error');
+      }
+    });
+
+    document.getElementById('offCancelBtn').addEventListener('click', ctx.closeModal);
+    document.getElementById('offSaveBtn').addEventListener('click', async () => {
+      const payload = {
+        team_id: teamObj.team_id,
+        role: document.getElementById('offRole').value,
+        name: document.getElementById('offName').value.trim(),
+        student_id: document.getElementById('offStudentId').value.trim(),
+        class_name: document.getElementById('offClass').value.trim(),
+        contact: document.getElementById('offContact').value.trim(),
+        photo_url: document.getElementById('offPhotoUrl').value.trim(),
+      };
+      if (!payload.name) return showToast('请填写官员姓名', 'warning');
+      try {
+        if (isEdit) {
+          await apiFetch(`/api/admin/archives/${archiveId}/officials/${existing.id}`, { method: 'PUT', body: payload });
+          showToast('球队官员已更新', 'success');
+        } else {
+          await apiFetch(`/api/admin/archives/${archiveId}/officials`, { method: 'POST', body: payload });
+          showToast('已添加球队官员', 'success');
+        }
+        ctx.closeModal();
+        if (typeof onSaved === 'function') onSaved();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
       }
     });
   }
@@ -1760,7 +2125,7 @@
       rosterMap.set(Number(t.team_id), t.players || []);
     });
 
-    // 严格仅返回所选球队的球员（优先本届注册名单，其次本队注册球员，绝不显示其他队伍球员）
+    // 严格仅返回所选球队的球员（优先本届名单，其次本队球员，绝不显示其他球队球员）
     function buildStrictTeamPlayerOptions(teamId, emptyLabel) {
       const tid = Number(teamId);
       const roster = rosterMap.get(tid) || [];
@@ -1776,12 +2141,12 @@
       allPlayers.forEach((p) => {
         if ((p.college_team_id === tid || p.hometown_team_id === tid) && !seen.has(p.id)) {
           seen.add(p.id);
-          opts.push({ id: p.id, label: `【本队注册】${p.jersey_number ? `#${p.jersey_number} ` : ''}${p.name}` });
+          opts.push({ id: p.id, label: `【本队球员】${p.jersey_number ? `#${p.jersey_number} ` : ''}${p.name}` });
         }
       });
 
       if (!opts.length) {
-        return '<option value="">该球队暂无注册球员，请先在「参赛队与名单」添加</option>';
+        return '<option value="">该球队暂无球员，请先在「参赛球队与名单」添加</option>';
       }
       return (
         `<option value="">${escapeHtml(emptyLabel || '请选择球员...')}</option>` +

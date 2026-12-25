@@ -165,6 +165,21 @@ CREATE TABLE IF NOT EXISTS archive_rosters (
   UNIQUE(archive_id, team_id, player_id)
 );
 
+CREATE TABLE IF NOT EXISTS archive_officials (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  archive_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  role TEXT NOT NULL DEFAULT '领队',
+  name TEXT NOT NULL,
+  student_id TEXT NOT NULL DEFAULT '',
+  class_name TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  photo_url TEXT NOT NULL DEFAULT '',
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS matches (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   archive_id INTEGER NOT NULL,
@@ -220,6 +235,7 @@ CREATE INDEX IF NOT EXISTS idx_teams_cat ON teams(category, sort_order ASC, id A
 CREATE INDEX IF NOT EXISTS idx_players_name ON players(name ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_archive_teams_arch ON archive_teams(archive_id, team_id);
 CREATE INDEX IF NOT EXISTS idx_archive_rosters_arch ON archive_rosters(archive_id, team_id, player_id);
+CREATE INDEX IF NOT EXISTS idx_archive_officials_arch ON archive_officials(archive_id, team_id, sort_order ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_matches_arch ON matches(archive_id, sort_order ASC, match_time ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id, minute ASC, extra_minute ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_match_events_player ON match_events(player_id);

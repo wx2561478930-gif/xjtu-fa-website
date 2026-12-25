@@ -47,7 +47,7 @@
   /* 字体与布局 */
   --font-sans: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB",
     "Microsoft YaHei", "Noto Sans SC", "Helvetica Neue", Arial, sans-serif;
-  --max-width: 1180px;
+  --max-width: 1440px;
   --transition: 0.18s ease;
 }
 
@@ -101,7 +101,7 @@ textarea {
   width: 100%;
   max-width: var(--max-width);
   margin: 0 auto;
-  padding: 0 20px;
+  padding: 0 clamp(14px, 2.2vw, 30px);
 }
 
 .hidden {
@@ -783,4 +783,44 @@ textarea {
 .standings-pts {
   font-weight: 900;
   color: var(--xjtu-blue-dark);
+}
+
+@media (max-width: 640px) {
+  body {
+    font-size: 14px;
+  }
+  .btn {
+    padding: 7px 12px;
+    font-size: 13px;
+  }
+  .btn-sm {
+    padding: 4px 9px;
+    font-size: 12px;
+  }
+  .btn-lg {
+    padding: 10px 18px;
+    font-size: 14px;
+  }
+  .badge {
+    font-size: 11px;
+    padding: 2px 7px;
+  }
+  .modal-header,
+  .modal-footer {
+    padding: 12px 14px;
+  }
+  .modal-body {
+    padding: 14px;
+  }
+  .standings-table {
+    font-size: 12px;
+  }
+  .standings-table th,
+  .standings-table td {
+    padding: 6px 5px;
+  }
+  .standings-table td.st-team-col,
+  .standings-table th.st-team-col {
+    padding-left: 8px;
+  }
 }

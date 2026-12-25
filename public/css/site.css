@@ -71,7 +71,7 @@
 
 /* 页首品牌横幅栏（支持背景色/背景图与右对齐其他标识） */
 .header-wide-container {
-  max-width: 1380px;
+  max-width: 1500px;
 }
 
 .site-header {
@@ -1258,21 +1258,48 @@
 
 /* ================= 详情页（公告 & 存档） ================= */
 .detail-container {
-  max-width: 880px;
-  margin: 28px auto 0;
+  max-width: 1280px;
+  margin: 24px auto 0;
 }
 
 .detail-card {
   background: #ffffff;
   border: 1px solid var(--border-color);
   border-radius: var(--radius-lg);
-  padding: 32px;
+  padding: 30px 34px;
   box-shadow: var(--shadow-sm);
 }
 
 @media (max-width: 640px) {
+  .detail-container {
+    margin-top: 16px;
+  }
   .detail-card {
-    padding: 20px 16px;
+    padding: 16px 13px;
+  }
+  .detail-title {
+    font-size: 19px;
+  }
+  .detail-meta-bar {
+    gap: 8px 12px;
+    font-size: 12px;
+    padding-bottom: 12px;
+    margin-bottom: 16px;
+  }
+  .page-banner {
+    padding: 20px 0;
+  }
+  .page-banner h1 {
+    font-size: 21px;
+  }
+  .section-title {
+    font-size: 19px;
+  }
+  .comp-section-title {
+    font-size: 16px;
+  }
+  .archive-row-title {
+    font-size: 15.5px;
   }
 }
 
@@ -2504,19 +2531,126 @@
   .leaderboard-grid {
     grid-template-columns: 1fr;
   }
-  .match-card-main {
-    grid-template-columns: 1fr;
-    gap: 8px;
-    text-align: center;
+  .match-card-head {
+    padding: 7px 10px;
+    font-size: 11.5px;
+    gap: 6px;
   }
-  .match-team-side,
-  .match-team-side.home {
-    justify-content: center;
-    text-align: center;
+  .match-card-main {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 6px;
+    padding: 10px 8px;
+  }
+  .match-team-side {
+    font-size: 13px;
+    gap: 6px;
+    line-height: 1.25;
+  }
+  .match-team-side span {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  .match-team-logo {
+    width: 24px;
+    height: 24px;
+  }
+  .match-score-box {
+    min-width: 56px;
+  }
+  .match-score-num {
+    font-size: 16.5px;
+    letter-spacing: 0.5px;
+    white-space: nowrap;
+  }
+  .match-score-vs {
+    font-size: 13px;
+  }
+  .match-score-pen {
+    font-size: 10.5px;
+    white-space: nowrap;
+  }
+  .team-cat-tab {
+    padding: 7px 14px;
+    font-size: 13.5px;
+  }
+  .team-crest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .team-crest-card {
+    padding: 14px 10px;
+    gap: 8px;
+  }
+  .team-crest-logo-wrap {
+    width: 72px;
+    height: 72px;
+    padding: 8px;
+  }
+  .team-crest-name {
+    font-size: 14px;
+  }
+  .team-hero-card,
+  .player-hero-card {
+    padding: 16px 14px;
+    gap: 14px;
+  }
+  .team-hero-logo {
+    width: 72px;
+    height: 72px;
+    padding: 6px;
+  }
+  .player-hero-photo {
+    width: 82px;
+    height: 100px;
+  }
+  .football-stat-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .football-stat-box {
+    padding: 10px 8px;
+  }
+  .football-stat-val {
+    font-size: 18px !important;
+  }
+  .football-stat-label {
+    font-size: 11.5px;
+  }
+  .player-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+  .player-card {
+    padding: 14px;
+  }
+  .player-card-name {
+    font-size: 15.5px;
   }
 }
 
-/* ================= 队伍栏目（一级页只显示球队 Logo 与队名；详情页完整数据） ================= */
+@media (max-width: 420px) {
+  .match-card-main {
+    gap: 4px;
+    padding: 9px 6px;
+  }
+  .match-team-side {
+    font-size: 12px;
+    gap: 4px;
+  }
+  .match-team-logo {
+    width: 20px;
+    height: 20px;
+  }
+  .match-score-box {
+    min-width: 46px;
+  }
+  .match-score-num {
+    font-size: 15px;
+  }
+}
+
+/* ================= 球队栏目（一级页只显示球队 Logo 与队名；详情页完整数据） ================= */
 .team-category-tabs {
   display: flex;
   align-items: center;
