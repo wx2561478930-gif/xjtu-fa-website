@@ -2442,6 +2442,265 @@
   overflow: hidden;
 }
 
+a.match-card-link {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+a.match-card-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.match-card-foot {
+  padding: 8px 16px;
+  border-top: 1px dashed var(--border-color);
+  background: #fafcff;
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--xjtu-blue);
+}
+
+a.match-card-link:hover .match-card-foot {
+  background: var(--xjtu-blue-tint);
+  color: var(--xjtu-blue-dark);
+}
+
+/* ================= 比赛详情二级页面（比分、阶段、事件图例、时间轴） ================= */
+.match-detail-hero {
+  margin-bottom: 18px;
+  text-align: center;
+}
+
+.match-detail-tags {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-bottom: 20px;
+}
+
+.match-detail-scoreboard {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 20px;
+  padding: 12px 8px 18px;
+}
+
+.match-detail-team {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: var(--xjtu-blue-dark);
+  transition: transform var(--transition), color var(--transition);
+}
+
+.match-detail-team:hover {
+  transform: translateY(-2px);
+  color: var(--xjtu-blue);
+}
+
+.match-detail-logo {
+  width: 72px;
+  height: 72px;
+  object-fit: contain;
+  border-radius: 14px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  padding: 6px;
+  box-shadow: var(--shadow-xs);
+}
+
+.match-detail-team-name {
+  font-size: 18px;
+  font-weight: 900;
+  line-height: 1.3;
+}
+
+.match-detail-score-col {
+  min-width: 118px;
+  text-align: center;
+}
+
+.match-detail-score {
+  font-size: 38px;
+  font-weight: 900;
+  color: var(--xjtu-blue-dark);
+  letter-spacing: 3px;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.match-detail-vs {
+  font-size: 26px;
+  font-weight: 900;
+  color: var(--text-muted);
+  letter-spacing: 2px;
+}
+
+.match-detail-pen {
+  margin-top: 6px;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+.match-detail-meta {
+  padding-top: 14px;
+  border-top: 1px dashed var(--border-color);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+  color: var(--text-secondary);
+}
+
+.match-event-legend-card {
+  margin-bottom: 18px;
+  padding: 16px 22px;
+}
+
+.match-event-legend-title {
+  font-size: 13px;
+  font-weight: 800;
+  color: var(--text-muted);
+  margin-bottom: 10px;
+}
+
+.match-event-legend-grid {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.match-legend-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--border-color);
+  background: #fafcff;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--text-primary);
+}
+
+.match-legend-icon {
+  font-size: 14.5px;
+  line-height: 1;
+}
+
+@media (max-width: 640px) {
+  .match-detail-scoreboard {
+    gap: 10px;
+    padding: 6px 0 14px;
+  }
+  .match-detail-logo {
+    width: 48px;
+    height: 48px;
+    padding: 4px;
+  }
+  .match-detail-team-name {
+    font-size: 14px;
+  }
+  .match-detail-score-col {
+    min-width: 74px;
+  }
+  .match-detail-score {
+    font-size: 26px;
+    letter-spacing: 1px;
+  }
+  .match-event-legend-card {
+    padding: 14px 14px;
+  }
+  .match-legend-chip {
+    font-size: 12px;
+    padding: 4px 9px;
+  }
+}
+
+/* ================= 赛事详情页左侧下方精简「球队名次」卡片 ================= */
+.archive-left-rankings-card {
+  margin-top: 20px;
+}
+
+.archive-simple-rank-list {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.archive-simple-rank-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #fafcff;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.archive-simple-rank-row:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  color: inherit;
+}
+
+.archive-simple-rank-pos {
+  width: 74px;
+  display: inline-flex;
+  align-items: center;
+  flex-shrink: 0;
+}
+
+.archive-simple-rank-logo {
+  width: 24px;
+  height: 24px;
+  object-fit: contain;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.archive-simple-rank-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ko-match-detail-link {
+  font-size: 11px;
+  font-weight: 700;
+  color: var(--xjtu-blue);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ko-match-detail-link:hover {
+  text-decoration: underline;
+}
+
 .match-card-head {
   display: flex;
   align-items: center;
@@ -3977,7 +4236,16 @@ a.football-stat-box.is-clickable:hover {
   border: 1px solid var(--border-color);
   border-radius: var(--radius-sm);
   background: #fafcff;
+  color: inherit;
+  text-decoration: none;
   flex-wrap: wrap;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+a.player-goal-match-row:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  color: inherit;
 }
 
 .player-goal-match-info {
@@ -4461,15 +4729,33 @@ a.ko-team-name:hover {
 [data-theme="dark"] .team-rank-panel,
 [data-theme="dark"] .team-history-row,
 [data-theme="dark"] .ranking-formula-box,
-[data-theme="dark"] .player-goal-match-row {
+[data-theme="dark"] .player-goal-match-row,
+[data-theme="dark"] .match-card-foot,
+[data-theme="dark"] .match-legend-chip,
+[data-theme="dark"] .archive-simple-rank-row {
   background: #18263d;
   border-color: #273b59;
   color: var(--text-primary);
 }
 
-[data-theme="dark"] .team-history-row:hover {
+[data-theme="dark"] .team-history-row:hover,
+[data-theme="dark"] a.player-goal-match-row:hover,
+[data-theme="dark"] .archive-simple-rank-row:hover,
+[data-theme="dark"] a.match-card-link:hover .match-card-foot {
   background: #203352;
   border-color: #4da3ff;
+}
+
+[data-theme="dark"] .match-detail-logo,
+[data-theme="dark"] .archive-simple-rank-logo {
+  background: #f1f5f9;
+  border-color: #354c70;
+}
+
+[data-theme="dark"] .match-detail-team,
+[data-theme="dark"] .match-detail-score,
+[data-theme="dark"] .archive-simple-rank-name {
+  color: #f1f5f9;
 }
 
 [data-theme="dark"] .football-stat-hint {

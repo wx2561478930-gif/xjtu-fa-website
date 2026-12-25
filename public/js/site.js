@@ -14,13 +14,115 @@
     teamFilter: { category: '书院足球队', q: '' },
     playerFilter: { category: '全部', teamId: 0, q: '' },
     lastRouteSection: '',
-    currentHash: '',
-    prevHash: '',
-    playerReturnInfo: null,
+    navStack: [],
     lightboxImages: [],
     lightboxIndex: 0,
     carouselTimer: null,
   };
+
+  const NAV_STACK_KEY = 'xjtufa_nav_stack_v1';
+  try {
+    const savedStack = JSON.parse(sessionStorage.getItem(NAV_STACK_KEY) || '[]');
+    if (Array.isArray(savedStack)) {
+      state.navStack = savedStack.filter((h) => typeof h === 'string' && h.startsWith('#')).slice(-30);
+    }
+  } catch (_) {
+    state.navStack = [];
+  }
+
+  function persistNavStack() {
+    try {
+      sessionStorage.setItem(NAV_STACK_KEY, JSON.stringify(state.navStack.slice(-30)));
+    } catch (_) {
+      // 隐私模式可能禁用 sessionStorage
+    }
+  }
+
+  function isPrimaryRootHash(hash) {
+    const clean = String(hash || '#/').replace(/^#/, '');
+    const pathname = (clean.split('?')[0] || '/').replace(/\/+$/, '') || '/';
+    if (
+      pathname === '/' ||
+      pathname === '/about' ||
+      pathname.startsWith('/about/') ||
+      pathname === '/news' ||
+      pathname === '/notices' ||
+      pathname === '/archives' ||
+      pathname === '/teams' ||
+      pathname === '/players' ||
+      pathname === '/resources' ||
+      pathname === '/search'
+    ) {
+      return true;
+    }
+    return false;
+  }
+
+  function syncNavStack(normalizedHash) {
+    if (isPrimaryRootHash(normalizedHash)) {
+      state.navStack = [normalizedHash];
+      persistNavStack();
+      return;
+    }
+    const len = state.navStack.length;
+    if (len > 0 && state.navStack[len - 1] === normalizedHash) {
+      return;
+    }
+    // 同一赛事下切换不同榜单页签时替换栈顶，避免返回时在同赛事榜单间反复横跳
+    if (len > 0) {
+      const lbRe = /^#\/archives\/(\d+)\/leaderboards\//;
+      const mPrev = state.navStack[len - 1].match(lbRe);
+      const mCur = normalizedHash.match(lbRe);
+      if (mPrev && mCur && mPrev[1] === mCur[1]) {
+        state.navStack[len - 1] = normalizedHash;
+        persistNavStack();
+        return;
+      }
+    }
+    const existingIdx = state.navStack.lastIndexOf(normalizedHash);
+    if (existingIdx >= 0) {
+      state.navStack = state.navStack.slice(0, existingIdx + 1);
+    } else {
+      state.navStack.push(normalizedHash);
+      if (state.navStack.length > 30) {
+        state.navStack = state.navStack.slice(-30);
+      }
+    }
+    persistNavStack();
+  }
+
+  function describeReturnHash(prevHash) {
+    const raw = String(prevHash || '').trim();
+    if (!raw || raw === '#/' || raw === '#') return '← 返回首页';
+    const pathPart = raw.replace(/^#/, '').split('?')[0] || '/';
+    if (pathPart === '/about' || pathPart.startsWith('/about/')) return '← 返回协会概况';
+    if (pathPart === '/news') return '← 返回新闻动态列表';
+    if (/^\/news\/\d+$/.test(pathPart)) return '← 返回新闻详情';
+    if (pathPart === '/notices') return '← 返回通知公告列表';
+    if (/^\/notices\/\d+$/.test(pathPart)) return '← 返回公告详情';
+    if (pathPart === '/archives') return '← 返回赛事列表';
+    if (/^\/archives\/\d+\/leaderboards\//.test(pathPart)) return '← 返回完整榜单';
+    if (/^\/archives\/\d+\/teams\/\d+$/.test(pathPart)) return '← 返回参赛球队名单';
+    if (/^\/archives\/\d+$/.test(pathPart)) return '← 返回赛事详情';
+    if (/^\/matches\/\d+$/.test(pathPart)) return '← 返回比赛详情';
+    if (pathPart === '/teams') return '← 返回球队列表';
+    if (/^\/teams\/\d+\/ranking$/.test(pathPart)) return '← 返回积分详情';
+    if (/^\/teams\/\d+\/honors$/.test(pathPart)) return '← 返回历史荣誉';
+    if (/^\/teams\/\d+$/.test(pathPart)) return '← 返回球队详情';
+    if (pathPart === '/players') return '← 返回球员列表';
+    if (/^\/players\/\d+$/.test(pathPart)) return '← 返回球员档案';
+    if (pathPart === '/resources') return '← 返回资料下载';
+    if (pathPart === '/search') return '← 返回搜索结果';
+    return '← 返回上一页';
+  }
+
+  function getStackReturnInfo() {
+    if (state.navStack.length >= 2) {
+      const prev = state.navStack[state.navStack.length - 2];
+      return { href: prev, label: describeReturnHash(prev) };
+    }
+    return null;
+  }
 
   function stopCarouselTimer() {
     if (state.carouselTimer) {
@@ -976,11 +1078,12 @@
 
     const data = await apiFetch(`/api/public/news/${id}`);
     const item = data.item;
+    const ret = getStackReturnInfo() || { href: '#/news', label: '← 返回新闻动态列表' };
 
     mainEl.innerHTML = `
       <div class="container detail-container">
         <div class="detail-breadcrumb">
-          <a href="#/news" class="btn btn-outline btn-sm">← 返回新闻动态列表</a>
+          <a href="${escapeHtml(ret.href)}" class="btn btn-outline btn-sm">${escapeHtml(ret.label)}</a>
           <button type="button" class="btn btn-ghost btn-sm" id="copyNewsShareBtn">复制本页分享链接</button>
         </div>
 
@@ -1094,11 +1197,12 @@
     const data = await apiFetch(`/api/public/notices/${id}`);
     const n = data.item;
     const attachments = Array.isArray(n.attachments) ? n.attachments : [];
+    const ret = getStackReturnInfo() || { href: '#/notices', label: '← 返回通知公告列表' };
 
     mainEl.innerHTML = `
       <div class="container detail-container">
         <div class="detail-breadcrumb">
-          <a href="#/notices" class="btn btn-outline btn-sm">← 返回通知公告列表</a>
+          <a href="${escapeHtml(ret.href)}" class="btn btn-outline btn-sm">${escapeHtml(ret.label)}</a>
           <button type="button" class="btn btn-ghost btn-sm" id="copyShareLinkBtn">复制本页分享链接</button>
         </div>
 
@@ -1345,6 +1449,8 @@
     const fmvp = personalAwards.fmvp || null;
     const hasPodium = a.champion || a.runner_up || a.third_place || gb || fmvp || a.awards_summary;
     const compHtml = window.SiteFootball.renderArchiveCompetitionSection(a.competition, a.id);
+    const leftRankingsCardHtml = window.SiteFootball.renderArchiveTeamRankingsCard(a.competition);
+    const ret = getStackReturnInfo() || { href: '#/archives', label: '← 返回赛事列表' };
 
     const overviewCardHtml = `
       <article class="detail-card">
@@ -1370,7 +1476,7 @@
         ${
           hasPodium
             ? `<div class="honor-summary-box">
-                <div style="font-size:14px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">荣誉与名次摘要</div>
+                <div style="font-size:14px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">赛事结果</div>
                 <div class="honor-grid">
                   ${
                     a.champion
@@ -1480,7 +1586,7 @@
 
     const breadcrumbHtml = `
       <div class="detail-breadcrumb">
-        <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事列表</a>
+        <a href="${escapeHtml(ret.href)}" class="btn btn-outline btn-sm">${escapeHtml(ret.label)}</a>
         <button type="button" class="btn btn-ghost btn-sm" id="copyArchiveShareBtn">复制本页分享链接</button>
       </div>
     `;
@@ -1490,7 +1596,7 @@
         <div class="container archive-detail-shell">
           ${breadcrumbHtml}
           <div class="archive-detail-layout">
-            <div class="archive-overview-col">${overviewCardHtml}</div>
+            <div class="archive-overview-col">${overviewCardHtml}${leftRankingsCardHtml}</div>
             <div class="archive-comp-col">${compHtml}</div>
           </div>
         </div>
@@ -1500,6 +1606,7 @@
         <div class="container detail-container">
           ${breadcrumbHtml}
           ${overviewCardHtml}
+          ${leftRankingsCardHtml}
         </div>
       `;
     }
@@ -1518,13 +1625,19 @@
   async function renderArchiveTeamRoster(archiveId, teamId) {
     updateActiveNav('archives');
     await ensureSiteSettings();
-    await window.SiteFootball.renderArchiveTeamRosterPage(mainEl, archiveId, teamId);
+    await window.SiteFootball.renderArchiveTeamRosterPage(mainEl, archiveId, teamId, getStackReturnInfo());
   }
 
   async function renderArchiveLeaderboard(archiveId, boardKey) {
     updateActiveNav('archives');
     await ensureSiteSettings();
-    await window.SiteFootball.renderArchiveLeaderboardPage(mainEl, archiveId, boardKey);
+    await window.SiteFootball.renderArchiveLeaderboardPage(mainEl, archiveId, boardKey, getStackReturnInfo());
+  }
+
+  async function renderMatchDetail(matchId) {
+    updateActiveNav('archives');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderMatchDetailPage(mainEl, matchId, getStackReturnInfo());
   }
 
   async function renderTeams() {
@@ -1536,19 +1649,19 @@
   async function renderTeamDetail(id) {
     updateActiveNav('teams');
     await ensureSiteSettings();
-    await window.SiteFootball.renderTeamDetailPage(mainEl, id);
+    await window.SiteFootball.renderTeamDetailPage(mainEl, id, getStackReturnInfo());
   }
 
   async function renderTeamRankingDetail(id) {
     updateActiveNav('teams');
     await ensureSiteSettings();
-    await window.SiteFootball.renderTeamRankingDetailPage(mainEl, id);
+    await window.SiteFootball.renderTeamRankingDetailPage(mainEl, id, getStackReturnInfo());
   }
 
   async function renderTeamHonors(id) {
     updateActiveNav('teams');
     await ensureSiteSettings();
-    await window.SiteFootball.renderTeamHonorsPage(mainEl, id);
+    await window.SiteFootball.renderTeamHonorsPage(mainEl, id, getStackReturnInfo());
   }
 
   async function renderPlayers() {
@@ -1557,36 +1670,10 @@
     await window.SiteFootball.renderPlayersPage(mainEl, state.playerFilter, renderPlayers);
   }
 
-  function resolvePlayerReturnInfo(prevHash) {
-    const raw = String(prevHash || '').trim();
-    if (!raw || raw === '#/players' || raw.startsWith('#/players?')) {
-      return { href: '#/players', label: '← 返回球员列表' };
-    }
-    if (/^#\/archives\/\d+\/leaderboards\//.test(raw)) {
-      return { href: raw, label: '← 返回完整榜单' };
-    }
-    if (/^#\/archives\/\d+\/teams\/\d+/.test(raw)) {
-      return { href: raw, label: '← 返回参赛球队名单' };
-    }
-    if (/^#\/archives\/\d+/.test(raw)) {
-      return { href: raw, label: '← 返回赛事详情' };
-    }
-    if (/^#\/teams\/\d+/.test(raw)) {
-      return { href: raw, label: '← 返回球队详情' };
-    }
-    if (raw.startsWith('#/search')) {
-      return { href: raw, label: '← 返回搜索结果' };
-    }
-    if (raw === '#/' || raw === '#') {
-      return { href: '#/', label: '← 返回首页' };
-    }
-    return { href: raw, label: '← 返回上一页' };
-  }
-
   async function renderPlayerDetail(id) {
     updateActiveNav('players');
     await ensureSiteSettings();
-    await window.SiteFootball.renderPlayerDetailPage(mainEl, id, state.playerReturnInfo);
+    await window.SiteFootball.renderPlayerDetailPage(mainEl, id, getStackReturnInfo());
   }
 
   async function renderSearch(q) {
@@ -1852,26 +1939,12 @@
     clearHomeCarouselHost();
     const rawHash = window.location.hash || '#/';
     const normalizedHash = rawHash.startsWith('#') ? rawHash : `#${rawHash}`;
-    if (state.currentHash && state.currentHash !== normalizedHash) {
-      state.prevHash = state.currentHash;
-    }
-    state.currentHash = normalizedHash;
+    syncNavStack(normalizedHash);
 
     const clean = normalizedHash.slice(1);
     const [pathPart, queryPart] = clean.split('?');
     const pathname = pathPart || '/';
     const query = new URLSearchParams(queryPart || '');
-
-    // 进入球员详情页时记录来源页面（若在球员详情页内跳另一个球员则保留原始来源）
-    if (/^\/players\/(\d+)$/.test(pathname)) {
-      if (state.prevHash && !/^#\/players\/\d+/.test(state.prevHash)) {
-        state.playerReturnInfo = resolvePlayerReturnInfo(state.prevHash);
-      } else if (!state.playerReturnInfo) {
-        state.playerReturnInfo = { href: '#/players', label: '← 返回球员列表' };
-      }
-    } else {
-      state.playerReturnInfo = null;
-    }
 
     const nextSection = pathname.startsWith('/about') ? 'about' : pathname;
     const stayingInAbout = nextSection === 'about' && state.lastRouteSection === 'about';
@@ -1915,6 +1988,9 @@
       } else if (/^\/archives\/(\d+)$/.test(pathname)) {
         const id = pathname.match(/^\/archives\/(\d+)$/)[1];
         await renderArchiveDetail(id);
+      } else if (/^\/matches\/(\d+)$/.test(pathname)) {
+        const id = pathname.match(/^\/matches\/(\d+)$/)[1];
+        await renderMatchDetail(id);
       } else if (pathname === '/teams') {
         await renderTeams();
       } else if (/^\/teams\/(\d+)\/ranking$/.test(pathname)) {

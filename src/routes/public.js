@@ -10,6 +10,7 @@ const {
   getTeamRankingsList,
   getAllPlayerStatsMap,
   getHomeMatchTickerData,
+  getMatchDetail,
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,
@@ -503,6 +504,17 @@ router.get('/archives/:id', (req, res) => {
   const item = formatArchive(row, true);
   item.competition = getArchiveCompetitionData(id);
   return res.json({ item });
+});
+
+// 单场比赛详情（含双方信息、比分、赛事阶段与赛中事件时间轴）
+router.get('/matches/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的比赛 ID' });
+  }
+  const detail = getMatchDetail(id);
+  if (!detail) return res.status(404).json({ error: '比赛不存在' });
+  return res.json({ item: detail });
 });
 
 // 注册球队列表（分「书院足球队」和「老乡杯足球队」两大类）

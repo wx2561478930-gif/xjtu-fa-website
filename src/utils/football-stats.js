@@ -813,11 +813,18 @@ function getAllTeamStatsMap() {
 
   for (const st of map.values()) {
     st.ranking_points = Math.round(st.ranking_points * 10) / 10;
-    // 历史成绩按时间顺序排列（从早到晚）
+    // 历史成绩按赛事起止时间倒序排列（起止时间越近的排在最上方）
     st.history_results.sort((a, b) => {
-      const ka = `${a.event_date || ''}|${a.academic_year || ''}`;
-      const kb = `${b.event_date || ''}|${b.academic_year || ''}`;
-      return ka.localeCompare(kb) || a.archive_id - b.archive_id;
+      const endA = a.end_date || a.event_date || '';
+      const endB = b.end_date || b.event_date || '';
+      if (endA !== endB) return endB.localeCompare(endA);
+      const startA = a.event_date || '';
+      const startB = b.event_date || '';
+      if (startA !== startB) return startB.localeCompare(startA);
+      const yrA = a.academic_year || '';
+      const yrB = b.academic_year || '';
+      if (yrA !== yrB) return yrB.localeCompare(yrA);
+      return b.archive_id - a.archive_id;
     });
   }
 
@@ -1100,6 +1107,23 @@ function enrichMatchesList(rows) {
       events: eventsByMatch.get(mid) || [],
     };
   });
+}
+
+function getMatchDetail(matchId) {
+  const row = db.get('SELECT * FROM matches WHERE id = ?', [matchId]);
+  if (!row) return null;
+  const enriched = enrichMatchesList([row])[0];
+  if (!enriched) return null;
+  const arch = db.get('SELECT id, title, academic_year, event_type, event_status FROM archives WHERE id = ?', [
+    enriched.archive_id,
+  ]);
+  return {
+    ...enriched,
+    archive_title: (arch && arch.title) || enriched.archive_title || '',
+    academic_year: (arch && arch.academic_year) || enriched.academic_year || '',
+    event_type: (arch && arch.event_type) || '',
+    event_status: (arch && arch.event_status) || '已结束',
+  };
 }
 
 function getTeamDetail(teamId) {
@@ -2061,6 +2085,7 @@ module.exports = {
   getAllPlayerStatsMap,
   enrichMatchesList,
   getHomeMatchTickerData,
+  getMatchDetail,
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,
