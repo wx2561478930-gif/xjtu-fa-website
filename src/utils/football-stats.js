@@ -2150,9 +2150,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     }
   }
 
-  // 解析淘汰赛对阵图配置并自动关联实时比赛比分与球队信息
+  // 解析淘汰赛对阵图配置并自动关联实时比赛比分与球队信息（复用上方构建的 matchById 索引）
   const rawKo = safeJsonParse((archMetaRow && archMetaRow.knockout_config_json) || '{}', {});
-  const matchById = new Map(matches.map((m) => [Number(m.id), m]));
   const allTeamBasicMap = new Map(db.all('SELECT id, name, logo_url FROM teams').map((t) => [Number(t.id), t]));
   const resolvedSlots = {};
   const rawSlots = rawKo && rawKo.slots && typeof rawKo.slots === 'object' ? rawKo.slots : {};

@@ -9,6 +9,13 @@
 
 ---
 
+## [v3.5.1] - 2026-12-25 · 修改与优化
+
+### 修复服务端启动报变量重复声明错误
+- 修复 `src/utils/football-stats.js` 的 `getArchiveCompetitionData()` 中 `const matchById` 重复声明导致的 Node.js 启动语法错误（`SyntaxError: Identifier 'matchById' has already been declared`），解决 Altare 部署启动时出现 `Reconciliation failed: Server exited before startup completed.` 的问题。
+
+---
+
 ## [v3.5.0] - 2026-12-25 · 新增功能
 
 ### 赛事榜单可展开场次明细、球员荣誉分类时间轴统计与全站视觉精简
