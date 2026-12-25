@@ -3363,6 +3363,12 @@ a.honor-pill-other:hover {
   white-space: nowrap;
 }
 
+.match-ticker-upcoming-wrap {
+  margin-top: 4px;
+  display: flex;
+  justify-content: center;
+}
+
 .match-ticker-upcoming-tag {
   display: inline-flex;
   align-items: center;
@@ -3643,6 +3649,10 @@ a.honor-pill-other:hover {
   align-items: start;
 }
 
+.teams-page-layout.is-single-col {
+  grid-template-columns: 1fr;
+}
+
 .player-subfilter-row {
   display: flex;
   align-items: center;
@@ -3793,6 +3803,197 @@ a.honor-pill-other:hover {
   box-shadow: var(--shadow-xs);
   text-align: center;
   flex-shrink: 0;
+  color: inherit;
+  text-decoration: none;
+  display: block;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+a.team-rank-panel.is-clickable:hover {
+  transform: translateY(-2px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-md);
+  color: inherit;
+}
+
+.team-rank-sub.is-link {
+  color: var(--xjtu-blue);
+}
+
+a.football-stat-box.is-clickable {
+  display: block;
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--transition), box-shadow var(--transition), border-color var(--transition);
+}
+
+a.football-stat-box.is-clickable:hover {
+  transform: translateY(-2px);
+  border-color: #d97706;
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.football-stat-hint {
+  font-size: 11px;
+  font-weight: 700;
+  color: #b45309;
+  margin-top: 4px;
+}
+
+/* 冠亚季军奖牌名次胶囊 + 球队历史成绩 + 积分公式卡片 + 球员进球记录 */
+.rank-medal-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12.5px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+
+.rank-medal-pill.is-gold {
+  background: #fef3c7;
+  color: #92400e;
+  border: 1px solid #f59e0b;
+}
+
+.rank-medal-pill.is-silver {
+  background: #f1f5f9;
+  color: #334155;
+  border: 1px solid #94a3b8;
+}
+
+.rank-medal-pill.is-bronze {
+  background: #ffedd5;
+  color: #9a3412;
+  border: 1px solid #ea580c;
+}
+
+.team-history-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.team-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  color: inherit;
+  text-decoration: none;
+  flex-wrap: wrap;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.team-history-row:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  color: inherit;
+}
+
+.team-history-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.team-history-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
+.team-history-right {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.team-history-rec {
+  font-size: 12.5px;
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.ranking-formula-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .ranking-formula-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.ranking-formula-box {
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+  border-left: 3.5px solid var(--xjtu-blue);
+  border-radius: var(--radius-sm);
+  background: #f8fbff;
+}
+
+.ranking-formula-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  margin-bottom: 6px;
+}
+
+.ranking-formula-desc {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.68;
+  color: var(--text-secondary);
+}
+
+.ranking-formula-desc code {
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--xjtu-blue-soft);
+  color: var(--xjtu-blue-dark);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.player-goal-match-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 12px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  flex-wrap: wrap;
+}
+
+.player-goal-match-info {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 13.5px;
+}
+
+.player-goal-match-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin-left: auto;
 }
 
 .team-rank-panel-head {
@@ -4257,10 +4458,40 @@ a.ko-team-name:hover {
 [data-theme="dark"] .sidebar-ranking-head,
 [data-theme="dark"] .ko-zone,
 [data-theme="dark"] .ko-match-meta,
-[data-theme="dark"] .team-rank-panel {
+[data-theme="dark"] .team-rank-panel,
+[data-theme="dark"] .team-history-row,
+[data-theme="dark"] .ranking-formula-box,
+[data-theme="dark"] .player-goal-match-row {
   background: #18263d;
   border-color: #273b59;
   color: var(--text-primary);
+}
+
+[data-theme="dark"] .team-history-row:hover {
+  background: #203352;
+  border-color: #4da3ff;
+}
+
+[data-theme="dark"] .football-stat-hint {
+  color: #fde047;
+}
+
+[data-theme="dark"] .rank-medal-pill.is-gold {
+  background: rgba(234, 179, 8, 0.22);
+  color: #fde047;
+  border-color: #ca8a04;
+}
+
+[data-theme="dark"] .rank-medal-pill.is-silver {
+  background: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+  border-color: #64748b;
+}
+
+[data-theme="dark"] .rank-medal-pill.is-bronze {
+  background: rgba(234, 88, 12, 0.24);
+  color: #fdba74;
+  border-color: #c2410c;
 }
 
 [data-theme="dark"] .leader-row:nth-child(even) {

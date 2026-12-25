@@ -594,10 +594,10 @@ router.post('/resources', (req, res) => {
       fileSize,
       externalCode,
       isFeatured,
-      req.user.id,
-      req.user.display_name,
+      null,
+      '',
       now,
-      now,
+      '',
     ]
   );
 
@@ -713,25 +713,28 @@ router.get('/archives', (req, res) => {
   const typeRows = db.all('SELECT DISTINCT event_type FROM archives ORDER BY event_type ASC');
 
   res.json({
-    items: rows.map((row) => ({
-      ...row,
-      id: Number(row.id),
-      event_status: row.event_status || '已结束',
-      group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
-      knockout_config: safeJsonParse(row.knockout_config_json || '{}', {}),
-      end_date: row.end_date || '',
-      champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
-      runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
-      third_place_team_id: row.third_place_team_id ? Number(row.third_place_team_id) : null,
-      golden_boot_team_id: row.golden_boot_team_id ? Number(row.golden_boot_team_id) : null,
-      golden_boot_player_id: row.golden_boot_player_id ? Number(row.golden_boot_player_id) : null,
-      fmvp_team_id: row.fmvp_team_id ? Number(row.fmvp_team_id) : null,
-      fmvp_player_id: row.fmvp_player_id ? Number(row.fmvp_player_id) : null,
-      teams_count: Number(row.teams_count || 0),
-      matches_count: Number(row.matches_count || 0),
-      is_featured: Number(row.is_featured) === 1,
-      gallery: safeJsonParse(row.gallery_json || '[]', []),
-    })),
+    items: rows.map((row) => {
+      const { author_name, author_id, updated_at, ...cleanRow } = row;
+      return {
+        ...cleanRow,
+        id: Number(row.id),
+        event_status: row.event_status || '已结束',
+        group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
+        knockout_config: safeJsonParse(row.knockout_config_json || '{}', {}),
+        end_date: row.end_date || '',
+        champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
+        runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
+        third_place_team_id: row.third_place_team_id ? Number(row.third_place_team_id) : null,
+        golden_boot_team_id: row.golden_boot_team_id ? Number(row.golden_boot_team_id) : null,
+        golden_boot_player_id: row.golden_boot_player_id ? Number(row.golden_boot_player_id) : null,
+        fmvp_team_id: row.fmvp_team_id ? Number(row.fmvp_team_id) : null,
+        fmvp_player_id: row.fmvp_player_id ? Number(row.fmvp_player_id) : null,
+        teams_count: Number(row.teams_count || 0),
+        matches_count: Number(row.matches_count || 0),
+        is_featured: Number(row.is_featured) === 1,
+        gallery: safeJsonParse(row.gallery_json || '[]', []),
+      };
+    }),
     years: yearRows.map((y) => y.academic_year),
     eventTypes: typeRows.map((t) => t.event_type),
   });
@@ -741,9 +744,10 @@ router.get('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
   if (!row) return res.status(404).json({ error: '赛事不存在' });
+  const { author_name, author_id, updated_at, ...cleanRow } = row;
   return res.json({
     item: {
-      ...row,
+      ...cleanRow,
       id: Number(row.id),
       event_status: row.event_status || '已结束',
       group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
@@ -874,10 +878,10 @@ router.post('/archives', (req, res) => {
       externalMediaLabel.slice(0, 120),
       externalMediaUrl,
       isFeatured,
-      req.user.id,
-      req.user.display_name,
+      null,
+      '',
       now,
-      now,
+      '',
     ]
   );
 
@@ -921,7 +925,7 @@ router.put('/archives/:id', (req, res) => {
          golden_boot_team_id = ?, golden_boot_player_id = ?, fmvp_team_id = ?, fmvp_player_id = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
          external_media_label = ?, external_media_url = ?,
-         is_featured = ?, updated_at = ?
+         is_featured = ?, author_id = NULL, author_name = '', updated_at = ''
      WHERE id = ?`,
     [
       academicYear.slice(0, 30),
@@ -949,7 +953,6 @@ router.put('/archives/:id', (req, res) => {
       externalMediaLabel.slice(0, 120),
       externalMediaUrl,
       isFeatured,
-      now,
       id,
     ]
   );

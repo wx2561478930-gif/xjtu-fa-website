@@ -16,9 +16,373 @@ const EVENT_TYPE_LABELS = {
   penalty_miss: '失点球',
   assist: '助攻',
   yellow_card: '黄牌',
+  second_yellow_red: '两黄变一红',
   red_card: '红牌',
   substitution: '换人',
 };
+
+function parseHometownTeamIds(row) {
+  if (!row) return [];
+  const set = new Set();
+  const raw = safeJsonParse(row.hometown_team_ids_json || '[]', []);
+  if (Array.isArray(raw)) {
+    for (const v of raw) {
+      const n = parseInt(v, 10);
+      if (Number.isInteger(n) && n > 0) set.add(n);
+    }
+  }
+  const legacy = parseInt(row.hometown_team_id, 10);
+  if (Number.isInteger(legacy) && legacy > 0) set.add(legacy);
+  return Array.from(set);
+}
+
+// 公平竞赛积分：黄牌 -1 分，两黄变一红 -3 分，直接红牌 -4 分（分值越高越靠前）
+// 兼容管理员同时录入「黄牌 + 两黄变一红」与仅录入「两黄变一红」两种习惯，单场单人不重复多扣
+function computeFairPlayPoints(events) {
+  if (!Array.isArray(events) || !events.length) return 0;
+  const byMatchPlayer = new Map();
+  for (const ev of events) {
+    if (ev.event_type !== 'yellow_card' && ev.event_type !== 'second_yellow_red' && ev.event_type !== 'red_card') {
+      continue;
+    }
+    const key = `${ev.match_id || 0}:${ev.player_id || `ev_${ev.id || 0}`}`;
+    const cur = byMatchPlayer.get(key) || { y: 0, syr: 0, dr: 0 };
+    if (ev.event_type === 'yellow_card') cur.y += 1;
+    else if (ev.event_type === 'second_yellow_red') cur.syr += 1;
+    else if (ev.event_type === 'red_card') cur.dr += 1;
+    byMatchPlayer.set(key, cur);
+  }
+  let score = 0;
+  for (const c of byMatchPlayer.values()) {
+    const standaloneYellows = Math.max(0, c.y - c.syr);
+    score -= standaloneYellows * 1 + c.syr * 3 + c.dr * 4;
+  }
+  return score;
+}
+
+function formatChineseRankLabel(rank) {
+  const n = Number(rank || 0);
+  if (n === 1) return '冠军';
+  if (n === 2) return '亚军';
+  if (n === 3) return '季军';
+  const cn = ['', '一', '二', '三', '四', '五', '六', '七', '八', '九', '十'];
+  if (n >= 4 && n <= 10) return `第${cn[n]}名`;
+  return `第${n}名`;
+}
+
+// 小组赛同分细化排序（6级规则）：
+// 1. 相互间比赛积分 -> 2. 相互间净胜球 -> 3. 相互间进球数 -> 4. 组内净胜球 -> 5. 组内进球数 -> 6. 组内公平竞赛积分
+function sortGroupStandingsRows(rows, groupMatches) {
+  if (!Array.isArray(rows) || rows.length <= 1) return rows || [];
+
+  function sortFallback(list) {
+    return [...list].sort(
+      (a, b) =>
+        b.goal_diff - a.goal_diff ||
+        b.goals_for - a.goals_for ||
+        (b.fair_play_points || 0) - (a.fair_play_points || 0) ||
+        String(a.team_name || '').localeCompare(String(b.team_name || ''), 'zh-CN')
+    );
+  }
+
+  function resolveTiedGroup(subset) {
+    if (subset.length <= 1) return subset;
+    const idSet = new Set(subset.map((r) => r.team_id));
+    const h2h = new Map();
+    for (const r of subset) {
+      h2h.set(r.team_id, { pts: 0, gf: 0, ga: 0, gd: 0 });
+    }
+    let h2hPlayed = 0;
+    for (const m of groupMatches) {
+      if (m.status !== 'completed') continue;
+      if (!idSet.has(m.home_team_id) || !idSet.has(m.away_team_id)) continue;
+      h2hPlayed += 1;
+      const hs = Number(m.home_score || 0);
+      const as = Number(m.away_score || 0);
+      const hRec = h2h.get(m.home_team_id);
+      const aRec = h2h.get(m.away_team_id);
+      hRec.gf += hs;
+      hRec.ga += as;
+      aRec.gf += as;
+      aRec.ga += hs;
+      if (hs > as) hRec.pts += 3;
+      else if (hs < as) aRec.pts += 3;
+      else {
+        hRec.pts += 1;
+        aRec.pts += 1;
+      }
+    }
+    if (h2hPlayed === 0) return sortFallback(subset);
+
+    for (const rec of h2h.values()) rec.gd = rec.gf - rec.ga;
+
+    const ordered = [...subset].sort((a, b) => {
+      const ha = h2h.get(a.team_id);
+      const hb = h2h.get(b.team_id);
+      return hb.pts - ha.pts || hb.gd - ha.gd || hb.gf - ha.gf;
+    });
+
+    // 按相互交锋三项指标分桶
+    const buckets = [];
+    for (const r of ordered) {
+      const hr = h2h.get(r.team_id);
+      const key = `${hr.pts}|${hr.gd}|${hr.gf}`;
+      const last = buckets[buckets.length - 1];
+      if (last && last.key === key) last.items.push(r);
+      else buckets.push({ key, items: [r] });
+    }
+
+    if (buckets.length === 1) {
+      // 相互交锋完全相同，按组内净胜球 -> 进球数 -> 公平竞赛积分排序
+      return sortFallback(subset);
+    }
+
+    // 相互交锋已区分出部分球队，对仍同分的子桶递归应用规则
+    const result = [];
+    for (const b of buckets) {
+      if (b.items.length === 1) result.push(b.items[0]);
+      else result.push(...resolveTiedGroup(b.items));
+    }
+    return result;
+  }
+
+  // 先按小组总积分分桶
+  const byPts = [...rows].sort((a, b) => b.points - a.points);
+  const ptsBuckets = [];
+  for (const r of byPts) {
+    const last = ptsBuckets[ptsBuckets.length - 1];
+    if (last && last.points === r.points) last.items.push(r);
+    else ptsBuckets.push({ points: r.points, items: [r] });
+  }
+
+  const finalRows = [];
+  for (const b of ptsBuckets) {
+    if (b.items.length === 1) finalRows.push(b.items[0]);
+    else finalRows.push(...resolveTiedGroup(b.items));
+  }
+  return finalRows;
+}
+
+// 统一计算单届赛事的完整球队名次（冠军、亚军、季军、第四名、第五名...）
+// 小组赛未晋级及同淘汰轮次出局球队严格按：场均积分 -> 净胜球 -> 进球数 -> 公平竞赛积分 排序
+function computeArchiveFinalStandings(archRow, enrolledTeams, matches, knockoutRawObj, teamBasicMap, cardEventsByTeam) {
+  const completedMatches = (matches || []).filter((m) => m.status === 'completed');
+  const hasPodium = Boolean(
+    archRow && (archRow.champion_team_id || archRow.runner_up_team_id || archRow.third_place_team_id)
+  );
+  if (!hasPodium && completedMatches.length === 0) {
+    return [];
+  }
+
+  const teamStats = new Map();
+  const groupNameByTeam = new Map();
+  for (const t of enrolledTeams || []) {
+    const tid = Number(t.team_id);
+    if (t.group_name) groupNameByTeam.set(tid, t.group_name);
+    teamStats.set(tid, {
+      team_id: tid,
+      team_name: t.name || '',
+      team_logo: t.logo_url || '',
+      group_name: t.group_name || '',
+      played: 0,
+      wins: 0,
+      draws: 0,
+      losses: 0,
+      points: 0,
+      goals_for: 0,
+      goals_against: 0,
+      goal_diff: 0,
+      avg_points: 0,
+      fair_play_points: 0,
+      best_ko_depth: 0,
+    });
+  }
+
+  const ensureTeam = (tid, fallbackName = '', fallbackLogo = '') => {
+    const id = Number(tid);
+    if (!id) return null;
+    if (!teamStats.has(id)) {
+      const info = teamBasicMap && teamBasicMap.get(id);
+      teamStats.set(id, {
+        team_id: id,
+        team_name: (info && info.name) || fallbackName || '待定球队',
+        team_logo: (info && info.logo_url) || fallbackLogo || '',
+        group_name: groupNameByTeam.get(id) || '',
+        played: 0,
+        wins: 0,
+        draws: 0,
+        losses: 0,
+        points: 0,
+        goals_for: 0,
+        goals_against: 0,
+        goal_diff: 0,
+        avg_points: 0,
+        fair_play_points: 0,
+        best_ko_depth: 0,
+      });
+    }
+    return teamStats.get(id);
+  };
+
+  if (archRow) {
+    if (archRow.champion_team_id) ensureTeam(archRow.champion_team_id);
+    if (archRow.runner_up_team_id) ensureTeam(archRow.runner_up_team_id);
+    if (archRow.third_place_team_id) ensureTeam(archRow.third_place_team_id);
+  }
+
+  // 解析淘汰赛对阵图槽位绑定（若配置了淘汰赛对阵图，可精准识别决赛/季军赛/半决赛/八强等轮次）
+  const slotByMatchId = new Map();
+  const koSlots = knockoutRawObj && knockoutRawObj.slots && typeof knockoutRawObj.slots === 'object' ? knockoutRawObj.slots : {};
+  for (const [slotId, val] of Object.entries(koSlots)) {
+    if (val && val.match_id) slotByMatchId.set(Number(val.match_id), slotId);
+  }
+
+  const getMatchKoDepth = (m) => {
+    const sid = slotByMatchId.get(Number(m.id)) || '';
+    if (sid === 'S-F-1' || sid === 'GF-1' || sid === 'GF-2') return 5;
+    if (sid === 'S-3RD') return 4.5;
+    if (sid.startsWith('S-SF-') || sid === 'W-F-1' || sid === 'L-F-1') return 4;
+    if (sid.startsWith('S-QF-') || sid.startsWith('W-R2-') || sid.startsWith('L-R3-') || sid.startsWith('L-R2-')) return 3;
+    if (sid.startsWith('S-R16-') || sid.startsWith('W-R1-') || sid.startsWith('L-R1-')) return 2;
+
+    if (!isKnockoutMatch(m)) return 0;
+    const rn = String(m.round_name || '');
+    if (/(季军|三四名|三、四名)/.test(rn)) return 4.5;
+    if (/决赛/.test(rn) && !/(半决|1\/[48]|四分之一|八分之一|胜者组|败者组)/.test(rn)) return 5;
+    if (/(半决|四强|1\/2|胜者组.*决赛|败者组.*决赛)/.test(rn)) return 4;
+    if (/(八强|1\/4|四分之一)/.test(rn)) return 3;
+    if (/(十六强|1\/8|八分之一)/.test(rn)) return 2;
+    return 1;
+  };
+
+  let finalMatch = null;
+  let thirdPlaceMatch = null;
+
+  for (const m of completedMatches) {
+    const h = ensureTeam(m.home_team_id, m.home_team_name, m.home_team_logo);
+    const a = ensureTeam(m.away_team_id, m.away_team_name, m.away_team_logo);
+    if (!h || !a) continue;
+
+    const hs = Number(m.home_score || 0);
+    const as = Number(m.away_score || 0);
+    const depth = getMatchKoDepth(m);
+    if (depth === 5) finalMatch = m;
+    if (depth === 4.5) thirdPlaceMatch = m;
+
+    h.played += 1;
+    a.played += 1;
+    h.goals_for += hs;
+    h.goals_against += as;
+    a.goals_for += as;
+    a.goals_against += hs;
+    if (depth > h.best_ko_depth) h.best_ko_depth = depth;
+    if (depth > a.best_ko_depth) a.best_ko_depth = depth;
+
+    const res = getTeamOutcome(hs, as, m.home_penalty_score, m.away_penalty_score);
+    if (res === 'win') {
+      h.wins += 1;
+      h.points += 3;
+      a.losses += 1;
+    } else if (res === 'loss') {
+      a.wins += 1;
+      a.points += 3;
+      h.losses += 1;
+    } else {
+      h.draws += 1;
+      a.draws += 1;
+      h.points += 1;
+      a.points += 1;
+    }
+  }
+
+  for (const st of teamStats.values()) {
+    st.goal_diff = st.goals_for - st.goals_against;
+    st.avg_points = st.played > 0 ? Math.round((st.points / st.played) * 100) / 100 : 0;
+    const evList = (cardEventsByTeam && cardEventsByTeam.get(st.team_id)) || [];
+    st.fair_play_points = computeFairPlayPoints(evList);
+  }
+
+  const getWinnerLoser = (m) => {
+    if (!m || m.status !== 'completed') return { winner: null, loser: null };
+    const res = getTeamOutcome(Number(m.home_score || 0), Number(m.away_score || 0), m.home_penalty_score, m.away_penalty_score);
+    if (res === 'win') return { winner: Number(m.home_team_id), loser: Number(m.away_team_id) };
+    if (res === 'loss') return { winner: Number(m.away_team_id), loser: Number(m.home_team_id) };
+    return { winner: null, loser: null };
+  };
+
+  const finalWL = getWinnerLoser(finalMatch);
+  const thirdWL = getWinnerLoser(thirdPlaceMatch);
+
+  const placedIds = new Set();
+  const ordered = [];
+  const pushPlaced = (tid, stageLabel) => {
+    const id = Number(tid || 0);
+    if (!id || placedIds.has(id) || !teamStats.has(id)) return;
+    placedIds.add(id);
+    ordered.push({ ...teamStats.get(id), stage_label: stageLabel });
+  };
+
+  pushPlaced((archRow && archRow.champion_team_id) || finalWL.winner, '冠军');
+  pushPlaced((archRow && archRow.runner_up_team_id) || finalWL.loser, '亚军');
+  pushPlaced((archRow && archRow.third_place_team_id) || thirdWL.winner, '季军');
+  if (thirdWL.loser && !placedIds.has(thirdWL.loser)) {
+    pushPlaced(thirdWL.loser, '殿军');
+  }
+
+  const remaining = Array.from(teamStats.values()).filter((st) => !placedIds.has(st.team_id));
+  const depthStageLabel = (d, played) => {
+    if (d >= 4) return '四强';
+    if (d >= 3) return '八强';
+    if (d >= 2) return '十六强';
+    if (d >= 1) return '淘汰赛';
+    return played > 0 ? '小组赛' : '参赛';
+  };
+
+  // 同层级（含所有小组赛未晋级球队）严格按：场均积分 -> 净胜球 -> 进球数 -> 公平竞赛积分 排序
+  remaining.sort((a, b) => {
+    const tierA = a.best_ko_depth >= 4 ? 4 : a.best_ko_depth >= 3 ? 3 : a.best_ko_depth >= 2 ? 2 : a.best_ko_depth >= 1 ? 1 : 0;
+    const tierB = b.best_ko_depth >= 4 ? 4 : b.best_ko_depth >= 3 ? 3 : b.best_ko_depth >= 2 ? 2 : b.best_ko_depth >= 1 ? 1 : 0;
+    if (tierB !== tierA) return tierB - tierA;
+    // 有完赛记录的球队排在尚未出战球队前
+    if ((b.played > 0 ? 1 : 0) !== (a.played > 0 ? 1 : 0)) return (b.played > 0 ? 1 : 0) - (a.played > 0 ? 1 : 0);
+    const avgA = a.played > 0 ? a.points / a.played : -1;
+    const avgB = b.played > 0 ? b.points / b.played : -1;
+    if (Math.abs(avgB - avgA) > 1e-6) return avgB - avgA;
+    if (b.goal_diff !== a.goal_diff) return b.goal_diff - a.goal_diff;
+    if (b.goals_for !== a.goals_for) return b.goals_for - a.goals_for;
+    if (b.fair_play_points !== a.fair_play_points) return b.fair_play_points - a.fair_play_points;
+    return String(a.team_name || '').localeCompare(String(b.team_name || ''), 'zh-CN');
+  });
+
+  for (const st of remaining) {
+    ordered.push({ ...st, stage_label: depthStageLabel(st.best_ko_depth, st.played) });
+  }
+
+  return ordered.map((row, idx) => {
+    const rank = idx + 1;
+    let stageLbl = row.stage_label;
+    if (rank === 4 && stageLbl === '四强') stageLbl = '殿军';
+    return {
+      rank,
+      rank_label: formatChineseRankLabel(rank),
+      stage_label: stageLbl,
+      team_id: row.team_id,
+      team_name: row.team_name,
+      team_logo: row.team_logo,
+      group_name: row.group_name,
+      played: row.played,
+      wins: row.wins,
+      draws: row.draws,
+      losses: row.losses,
+      points: row.points,
+      avg_points: row.avg_points,
+      goals_for: row.goals_for,
+      goals_against: row.goals_against,
+      goal_diff: row.goal_diff,
+      fair_play_points: row.fair_play_points,
+    };
+  });
+}
 
 function formatMinuteLabel(minute, extraMinute) {
   const m = Number(minute || 0);
@@ -166,7 +530,10 @@ function getAllTeamStatsMap() {
       ranking_points: 0,
       overall_rank: 0,
       category_rank: 0,
+      category_teams_count: 0,
       total_teams_count: teams.length,
+      ranking_breakdown: [],
+      history_results: [],
     });
   }
 
@@ -217,18 +584,26 @@ function getAllTeamStatsMap() {
     }
   }
 
-  // 统计各队累计红黄牌
+  // 统计各队累计红黄牌（含两黄变一红）
   const cardEvents = db.all(
-    `SELECT e.team_id, e.event_type
+    `SELECT e.id, e.match_id, e.team_id, e.player_id, e.event_type, m.archive_id
      FROM match_events e
      INNER JOIN matches m ON m.id = e.match_id
-     WHERE m.status = 'completed' AND e.event_type IN ('yellow_card', 'red_card')`
+     WHERE m.status = 'completed' AND e.event_type IN ('yellow_card', 'second_yellow_red', 'red_card')`
   );
+  const cardEventsByArchTeam = new Map();
   for (const ev of cardEvents) {
     const st = map.get(Number(ev.team_id));
-    if (!st) continue;
-    if (ev.event_type === 'yellow_card') st.yellow_cards += 1;
-    else if (ev.event_type === 'red_card') st.red_cards += 1;
+    if (st) {
+      if (ev.event_type === 'yellow_card') st.yellow_cards += 1;
+      else st.red_cards += 1;
+    }
+    const aid = Number(ev.archive_id);
+    if (!cardEventsByArchTeam.has(aid)) cardEventsByArchTeam.set(aid, new Map());
+    const tMap = cardEventsByArchTeam.get(aid);
+    const tid = Number(ev.team_id);
+    if (!tMap.has(tid)) tMap.set(tid, []);
+    tMap.get(tid).push(ev);
   }
 
   // 统计绑定赛事冠亚季军荣誉
@@ -264,9 +639,11 @@ function getAllTeamStatsMap() {
     if (!teamPlayerSets.has(tid)) teamPlayerSets.set(tid, new Set());
     teamPlayerSets.get(tid).add(pid);
   };
-  for (const p of db.all('SELECT id, college_team_id, hometown_team_id FROM players')) {
+  for (const p of db.all('SELECT id, college_team_id, hometown_team_id, hometown_team_ids_json FROM players')) {
     if (p.college_team_id) addTeamPlayer(Number(p.college_team_id), Number(p.id));
-    if (p.hometown_team_id) addTeamPlayer(Number(p.hometown_team_id), Number(p.id));
+    for (const htid of parseHometownTeamIds(p)) {
+      addTeamPlayer(htid, Number(p.id));
+    }
   }
   for (const r of db.all('SELECT DISTINCT team_id, player_id FROM archive_rosters')) {
     addTeamPlayer(Number(r.team_id), Number(r.player_id));
@@ -279,119 +656,172 @@ function getAllTeamStatsMap() {
     st.players_count = teamPlayerSets.has(tid) ? teamPlayerSets.get(tid).size : 0;
   }
 
-  // 计算球队实力积分（按参加过的赛事排名决定，并按同系列赛事届数 0.75^k 几何衰减，最低保留 0.15）
+  // 计算球队实力积分明细与历届赛事历史成绩（按参加过的赛事名次与战绩计算，同系列按届数 0.75^k 几何衰减，下限 0.15）
   const allArchives = db.all(
-    `SELECT id, title, event_type, academic_year, event_date,
-            champion_team_id, runner_up_team_id, third_place_team_id
+    `SELECT id, title, event_type, event_status, academic_year, event_date, end_date,
+            champion_team_id, runner_up_team_id, third_place_team_id, knockout_config_json
      FROM archives
      ORDER BY academic_year DESC, event_date DESC, id DESC`
   );
-  const allArchiveTeams = db.all('SELECT archive_id, team_id FROM archive_teams');
-  const enrolledByArch = new Map();
+  const allArchiveTeams = db.all('SELECT archive_id, team_id, group_name FROM archive_teams');
+  const enrolledRowsByArch = new Map();
   for (const row of allArchiveTeams) {
     const aid = Number(row.archive_id);
-    if (!enrolledByArch.has(aid)) enrolledByArch.set(aid, new Set());
-    enrolledByArch.get(aid).add(Number(row.team_id));
+    if (!enrolledRowsByArch.has(aid)) enrolledRowsByArch.set(aid, []);
+    const tBasic = map.get(Number(row.team_id));
+    enrolledRowsByArch.get(aid).push({
+      team_id: Number(row.team_id),
+      name: tBasic ? tBasic.name : '',
+      logo_url: tBasic ? tBasic.logo_url : '',
+      group_name: row.group_name || '',
+    });
   }
   const allCompletedByArch = new Map();
   for (const m of db.all(
-    `SELECT archive_id, stage, round_name, home_team_id, away_team_id, home_score, away_score, home_penalty_score, away_penalty_score
+    `SELECT id, archive_id, stage, round_name, home_team_id, away_team_id, home_score, away_score, home_penalty_score, away_penalty_score, status
      FROM matches WHERE status = 'completed'`
   )) {
     const aid = Number(m.archive_id);
     if (!allCompletedByArch.has(aid)) allCompletedByArch.set(aid, []);
-    allCompletedByArch.get(aid).push(m);
+    allCompletedByArch.get(aid).push({
+      ...m,
+      id: Number(m.id),
+      archive_id: aid,
+      home_team_id: Number(m.home_team_id),
+      away_team_id: Number(m.away_team_id),
+      home_score: m.home_score !== null ? Number(m.home_score) : null,
+      away_score: m.away_score !== null ? Number(m.away_score) : null,
+      home_penalty_score: m.home_penalty_score !== null ? Number(m.home_penalty_score) : null,
+      away_penalty_score: m.away_penalty_score !== null ? Number(m.away_penalty_score) : null,
+    });
   }
 
   const editionCounterByType = new Map();
   for (const arch of allArchives) {
     const aid = Number(arch.id);
     const aMatches = allCompletedByArch.get(aid) || [];
-    const participants = new Set(enrolledByArch.get(aid) || []);
-    if (arch.champion_team_id) participants.add(Number(arch.champion_team_id));
-    if (arch.runner_up_team_id) participants.add(Number(arch.runner_up_team_id));
-    if (arch.third_place_team_id) participants.add(Number(arch.third_place_team_id));
-    for (const m of aMatches) {
-      participants.add(Number(m.home_team_id));
-      participants.add(Number(m.away_team_id));
-    }
-    if (participants.size === 0) continue;
+    const enrolledList = enrolledRowsByArch.get(aid) || [];
+    const rawKo = safeJsonParse(arch.knockout_config_json || '{}', {});
+    const standings = computeArchiveFinalStandings(
+      arch,
+      enrolledList,
+      aMatches,
+      rawKo,
+      map,
+      cardEventsByArchTeam.get(aid)
+    );
 
-    const seriesKey = String(arch.event_type || '其他赛事').trim();
-    const editionIdx = editionCounterByType.get(seriesKey) || 0;
-    editionCounterByType.set(seriesKey, editionIdx + 1);
-    const decay = Math.max(0.15, Math.pow(0.75, editionIdx));
+    const participantSet = new Set(enrolledList.map((e) => e.team_id));
+    for (const r of standings) participantSet.add(r.team_id);
+    if (participantSet.size === 0) continue;
 
-    // 统计每支球队在本届赛事的表现与最深淘汰赛轮次
-    const perfMap = new Map();
-    const ensurePerf = (tid) => {
-      if (!perfMap.has(tid)) perfMap.set(tid, { played: 0, wins: 0, draws: 0, gd: 0, bestKo: 0 });
-      return perfMap.get(tid);
-    };
-    const detectKoTier = (m) => {
-      if (!isKnockoutMatch(m)) return 0;
-      const rn = String(m.round_name || '');
-      if (/(季军|三四名|半决|四强|1\/2)/.test(rn)) return 44;
-      if (/(八强|1\/4|四分之一)/.test(rn)) return 32;
-      return 22;
-    };
+    // 仅当赛事存在完赛记录或已录入名次时计入衰减届次与实力积分
+    if (standings.length > 0) {
+      const seriesKey = String(arch.event_type || '其他赛事').trim();
+      const editionIdx = editionCounterByType.get(seriesKey) || 0;
+      editionCounterByType.set(seriesKey, editionIdx + 1);
+      const decay = Math.round(Math.max(0.15, Math.pow(0.75, editionIdx)) * 1000) / 1000;
 
-    for (const m of aMatches) {
-      const hId = Number(m.home_team_id);
-      const aId = Number(m.away_team_id);
-      const hs = Number(m.home_score || 0);
-      const as = Number(m.away_score || 0);
-      const koTier = detectKoTier(m);
-      const hp = ensurePerf(hId);
-      const ap = ensurePerf(aId);
-      hp.played += 1;
-      ap.played += 1;
-      hp.gd += hs - as;
-      ap.gd += as - hs;
-      if (koTier > hp.bestKo) hp.bestKo = koTier;
-      if (koTier > ap.bestKo) ap.bestKo = koTier;
+      for (const row of standings) {
+        const teamStat = map.get(row.team_id);
+        if (!teamStat) continue;
 
-      const res = getTeamOutcome(hs, as, m.home_penalty_score, m.away_penalty_score);
-      if (res === 'win') hp.wins += 1;
-      else if (res === 'loss') ap.wins += 1;
-      else {
-        hp.draws += 1;
-        ap.draws += 1;
-      }
-    }
-
-    for (const tid of participants) {
-      const teamStat = map.get(tid);
-      if (!teamStat) continue;
-
-      let basePts = 0;
-      if (Number(arch.champion_team_id) === tid) basePts = 100;
-      else if (Number(arch.runner_up_team_id) === tid) basePts = 75;
-      else if (Number(arch.third_place_team_id) === tid) basePts = 58;
-      else {
-        const pf = perfMap.get(tid);
-        if (pf && pf.bestKo > 0) {
-          basePts = pf.bestKo;
-        } else if (pf && pf.played > 0) {
-          const ptsRatio = (pf.wins * 3 + pf.draws) / (pf.played * 3);
-          const gdAdj = Math.max(-3, Math.min(4, pf.gd * 0.6));
-          basePts = Math.max(8, 10 + ptsRatio * 18 + gdAdj);
+        let basePts = 10;
+        if (row.rank === 1) basePts = 100;
+        else if (row.rank === 2) basePts = 75;
+        else if (row.rank === 3) basePts = 58;
+        else if (row.rank === 4) basePts = 48;
+        else if (row.stage_label === '八强') basePts = 36;
+        else if (row.stage_label === '十六强' || row.stage_label === '淘汰赛') basePts = 24;
+        else if (row.played > 0) {
+          const ptsRatio = row.points / (row.played * 3);
+          const gdAdj = Math.max(-3, Math.min(4, row.goal_diff * 0.5));
+          basePts = Math.round(Math.max(8, 10 + ptsRatio * 14 + gdAdj) * 10) / 10;
         } else {
           basePts = 10;
         }
-      }
 
-      const pf = perfMap.get(tid);
-      const matchBonus = pf ? Math.min(12, pf.wins * 2 + pf.draws * 0.5) : 0;
-      teamStat.ranking_points += (basePts + matchBonus) * decay;
+        const matchBonus = Math.round(Math.min(12, row.wins * 2 + row.draws * 0.5) * 10) / 10;
+        const weightedPoints = Math.round((basePts + matchBonus) * decay * 10) / 10;
+        teamStat.ranking_points += weightedPoints;
+
+        teamStat.ranking_breakdown.push({
+          archive_id: aid,
+          title: arch.title,
+          academic_year: arch.academic_year || '',
+          event_type: seriesKey,
+          event_date: arch.event_date || '',
+          event_status: arch.event_status || '已结束',
+          rank: row.rank,
+          rank_label: row.rank_label,
+          stage_label: row.stage_label,
+          played: row.played,
+          wins: row.wins,
+          draws: row.draws,
+          losses: row.losses,
+          goal_diff: row.goal_diff,
+          edition_index: editionIdx,
+          decay,
+          base_points: basePts,
+          match_bonus: matchBonus,
+          weighted_points: weightedPoints,
+        });
+
+        teamStat.history_results.push({
+          archive_id: aid,
+          title: arch.title,
+          academic_year: arch.academic_year || '',
+          event_type: seriesKey,
+          event_date: arch.event_date || '',
+          end_date: arch.end_date || '',
+          event_status: arch.event_status || '已结束',
+          rank: row.rank,
+          rank_label: row.rank_label,
+          stage_label: row.stage_label,
+          played: row.played,
+          wins: row.wins,
+          draws: row.draws,
+          losses: row.losses,
+          goal_diff: row.goal_diff,
+        });
+      }
+    } else {
+      // 尚未开赛的进行中赛事也写入历史成绩（标注进行中/参赛）
+      for (const tid of participantSet) {
+        const teamStat = map.get(tid);
+        if (!teamStat) continue;
+        teamStat.history_results.push({
+          archive_id: aid,
+          title: arch.title,
+          academic_year: arch.academic_year || '',
+          event_type: String(arch.event_type || '其他赛事').trim(),
+          event_date: arch.event_date || '',
+          end_date: arch.end_date || '',
+          event_status: arch.event_status || '进行中',
+          rank: null,
+          rank_label: arch.event_status === '进行中' ? '进行中' : '参赛',
+          stage_label: arch.event_status === '进行中' ? '进行中' : '参赛',
+          played: 0,
+          wins: 0,
+          draws: 0,
+          losses: 0,
+          goal_diff: 0,
+        });
+      }
     }
   }
 
   for (const st of map.values()) {
     st.ranking_points = Math.round(st.ranking_points * 10) / 10;
+    // 历史成绩按时间顺序排列（从早到晚）
+    st.history_results.sort((a, b) => {
+      const ka = `${a.event_date || ''}|${a.academic_year || ''}`;
+      const kb = `${b.event_date || ''}|${b.academic_year || ''}`;
+      return ka.localeCompare(kb) || a.archive_id - b.archive_id;
+    });
   }
 
-  // 计算全站总排名与分类排名
+  // 计算全站总排名与同类别（书院足球队 / 老乡杯足球队）排名
   const rankedAll = Array.from(map.values()).sort(
     (a, b) =>
       b.ranking_points - a.ranking_points ||
@@ -400,12 +830,17 @@ function getAllTeamStatsMap() {
       b.honors_count - a.honors_count ||
       a.id - b.id
   );
+  const catTotals = new Map();
+  for (const st of rankedAll) {
+    catTotals.set(st.category, (catTotals.get(st.category) || 0) + 1);
+  }
   const catCounters = new Map();
   rankedAll.forEach((st, idx) => {
     st.overall_rank = idx + 1;
     const cNext = (catCounters.get(st.category) || 0) + 1;
     catCounters.set(st.category, cNext);
     st.category_rank = cNext;
+    st.category_teams_count = catTotals.get(st.category) || 0;
   });
 
   return map;
@@ -489,7 +924,7 @@ function getAllPlayerStatsMap() {
       if (pStat) pStat.match_assists += 1;
     } else if (ev.event_type === 'yellow_card') {
       if (pStat) pStat.yellow_cards += 1;
-    } else if (ev.event_type === 'red_card') {
+    } else if (ev.event_type === 'red_card' || ev.event_type === 'second_yellow_red') {
       if (pStat) pStat.red_cards += 1;
     }
   }
@@ -693,7 +1128,10 @@ function getTeamDetail(teamId) {
     ranking_points: 0,
     overall_rank: 0,
     category_rank: 0,
+    category_teams_count: 0,
     total_teams_count: teamStatsMap.size,
+    ranking_breakdown: [],
+    history_results: [],
   };
 
   const matchRows = db.all(
@@ -714,14 +1152,21 @@ function getTeamDetail(teamId) {
     return { ...m, outcome };
   });
 
-  const playerRows = db.all(
-    `SELECT DISTINCT p.*
-     FROM players p
-     LEFT JOIN archive_rosters r ON r.player_id = p.id
-     WHERE p.college_team_id = ? OR p.hometown_team_id = ? OR r.team_id = ?
-     ORDER BY CASE p.career_status WHEN '现役' THEN 0 ELSE 1 END, CAST(p.jersey_number AS INTEGER) ASC, p.name ASC`,
-    [teamId, teamId, teamId]
+  const rosterPlayerIds = new Set(
+    db.all('SELECT DISTINCT player_id FROM archive_rosters WHERE team_id = ?', [teamId]).map((r) => Number(r.player_id))
   );
+  const targetTeamId = Number(teamId);
+  const playerRows = db
+    .all(
+      `SELECT * FROM players
+       ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, CAST(jersey_number AS INTEGER) ASC, name ASC`
+    )
+    .filter(
+      (p) =>
+        Number(p.college_team_id) === targetTeamId ||
+        parseHometownTeamIds(p).includes(targetTeamId) ||
+        rosterPlayerIds.has(Number(p.id))
+    );
 
   const players = playerRows.map((p) => {
     const ps = playerStatsMap.get(Number(p.id)) || { goals: 0, assists: 0, honors_count: 0, yellow_cards: 0, red_cards: 0 };
@@ -781,8 +1226,11 @@ function getTeamDetail(teamId) {
       ranking_points: st.ranking_points || 0,
       overall_rank: st.overall_rank || 0,
       category_rank: st.category_rank || 0,
+      category_teams_count: st.category_teams_count || 0,
       total_teams_count: st.total_teams_count || teamStatsMap.size,
     },
+    ranking_breakdown: Array.isArray(st.ranking_breakdown) ? st.ranking_breakdown : [],
+    history_results: Array.isArray(st.history_results) ? st.history_results : [],
     recent_matches: recentMatches,
     players,
     tournaments: tournaments.map((t) => ({
@@ -823,9 +1271,16 @@ function getPlayerDetail(playerId) {
   const collegeTeam = row.college_team_id
     ? db.get('SELECT id, name, logo_url, category FROM teams WHERE id = ?', [row.college_team_id])
     : null;
-  const hometownTeam = row.hometown_team_id
-    ? db.get('SELECT id, name, logo_url, category FROM teams WHERE id = ?', [row.hometown_team_id])
-    : null;
+  const htIds = parseHometownTeamIds(row);
+  const hometownTeams = htIds.length
+    ? db
+        .all(
+          `SELECT id, name, logo_url, category FROM teams WHERE id IN (${htIds.map(() => '?').join(',')}) ORDER BY sort_order ASC, id ASC`,
+          htIds
+        )
+        .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '', category: t.category }))
+    : [];
+  const hometownTeam = hometownTeams[0] || null;
 
   const eventRows = db.all(
     `SELECT e.*, m.archive_id, m.round_name, m.match_time, m.home_team_id, m.away_team_id,
@@ -880,6 +1335,71 @@ function getPlayerDetail(playerId) {
     };
   });
 
+  // 按赛事聚合该球员的进球记录（支持点击当届赛事展开查看每场比赛进了几球）
+  const goalRows = db.all(
+    `SELECT e.id, e.match_id, e.minute, e.extra_minute, e.event_type, e.team_id,
+            m.archive_id, m.round_name, m.match_time, m.home_team_id, m.away_team_id,
+            m.home_score, m.away_score,
+            a.title AS archive_title, a.academic_year, a.event_date,
+            ht.name AS home_team_name, at.name AS away_team_name,
+            t.name AS team_name
+     FROM match_events e
+     INNER JOIN matches m ON m.id = e.match_id
+     LEFT JOIN archives a ON a.id = m.archive_id
+     LEFT JOIN teams ht ON ht.id = m.home_team_id
+     LEFT JOIN teams at ON at.id = m.away_team_id
+     LEFT JOIN teams t ON t.id = e.team_id
+     WHERE e.player_id = ? AND e.event_type IN ('goal', 'penalty_goal') AND m.status = 'completed'
+     ORDER BY a.academic_year DESC, a.event_date DESC, m.match_time ASC, e.minute ASC, e.extra_minute ASC, e.id ASC`,
+    [playerId]
+  );
+  const goalArchMap = new Map();
+  for (const g of goalRows) {
+    const aid = Number(g.archive_id);
+    if (!goalArchMap.has(aid)) {
+      goalArchMap.set(aid, {
+        archive_id: aid,
+        archive_title: g.archive_title || '赛事',
+        academic_year: g.academic_year || '',
+        event_date: g.event_date || '',
+        team_name: g.team_name || '',
+        total_goals: 0,
+        penalty_goals: 0,
+        _matchMap: new Map(),
+      });
+    }
+    const aEntry = goalArchMap.get(aid);
+    aEntry.total_goals += 1;
+    if (g.event_type === 'penalty_goal') aEntry.penalty_goals += 1;
+    const mid = Number(g.match_id);
+    if (!aEntry._matchMap.has(mid)) {
+      aEntry._matchMap.set(mid, {
+        match_id: mid,
+        round_name: g.round_name || '',
+        match_time: g.match_time || '',
+        home_team_name: g.home_team_name || '主队',
+        away_team_name: g.away_team_name || '客队',
+        home_score: g.home_score !== null ? Number(g.home_score) : 0,
+        away_score: g.away_score !== null ? Number(g.away_score) : 0,
+        team_name: g.team_name || '',
+        goals_count: 0,
+        penalty_count: 0,
+        goal_details: [],
+      });
+    }
+    const mEntry = aEntry._matchMap.get(mid);
+    mEntry.goals_count += 1;
+    if (g.event_type === 'penalty_goal') mEntry.penalty_count += 1;
+    mEntry.goal_details.push({
+      minute_label: formatMinuteLabel(g.minute, g.extra_minute),
+      is_penalty: g.event_type === 'penalty_goal',
+    });
+  }
+  const goalRecordsByArchive = Array.from(goalArchMap.values()).map(({ _matchMap, ...rest }) => ({
+    ...rest,
+    matches: Array.from(_matchMap.values()),
+  }));
+
   const rosters = db.all(
     `SELECT r.archive_id, r.team_id, r.jersey_number, r.position,
             a.title AS archive_title, a.academic_year, a.event_date, a.end_date,
@@ -905,9 +1425,8 @@ function getPlayerDetail(playerId) {
     college_team: collegeTeam
       ? { id: Number(collegeTeam.id), name: collegeTeam.name, logo_url: collegeTeam.logo_url, category: collegeTeam.category }
       : null,
-    hometown_team: hometownTeam
-      ? { id: Number(hometownTeam.id), name: hometownTeam.name, logo_url: hometownTeam.logo_url, category: hometownTeam.category }
-      : null,
+    hometown_team: hometownTeam,
+    hometown_teams: hometownTeams,
     base_goals: ps.base_goals,
     base_assists: ps.base_assists,
     base_honors: ps.base_honors,
@@ -927,6 +1446,7 @@ function getPlayerDetail(playerId) {
       tournaments_count: ps.tournaments_count,
     },
     match_events: matchEvents,
+    goal_records_by_archive: goalRecordsByArchive,
     rosters: rosters.map((r) => ({
       archive_id: Number(r.archive_id),
       archive_title: r.archive_title,
@@ -1119,7 +1639,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         };
         ac.assists += 1;
         assisterMap.set(ev.player_id, ac);
-      } else if (ev.event_type === 'yellow_card' || ev.event_type === 'red_card') {
+      } else if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
         if (ev.player_id) {
           const pc = playerCardMap.get(ev.player_id) || {
             player_id: ev.player_id,
@@ -1161,9 +1681,10 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   const teamCards = Array.from(teamCardMap.values())
     .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards);
 
-  // 读取赛事配置（小组前 N 名晋级、赛事状态、淘汰赛赛程图配置）
+  // 读取赛事配置（小组前 N 名晋级、赛事状态、淘汰赛赛程图配置、冠亚季军）
   const archMetaRow = db.get(
     `SELECT event_status, group_advance_count, knockout_config_json,
+            champion_team_id, runner_up_team_id, third_place_team_id,
             golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id
      FROM archives WHERE id = ?`,
     [archiveId]
@@ -1270,12 +1791,24 @@ function getArchiveCompetitionData(archiveId, options = {}) {
 
   const groupStandings = [];
   if (groupMap.size > 0) {
+    const groupMatchesMap = new Map();
+    const groupCardEventsMap = new Map();
     for (const m of matches) {
       if (m.status !== 'completed' || isKnockoutMatch(m)) continue;
-      for (const rowsMap of groupMap.values()) {
+      for (const [gName, rowsMap] of groupMap.entries()) {
         const h = rowsMap.get(m.home_team_id);
         const a = rowsMap.get(m.away_team_id);
         if (!h || !a) continue;
+        if (!groupMatchesMap.has(gName)) groupMatchesMap.set(gName, []);
+        groupMatchesMap.get(gName).push(m);
+        if (!groupCardEventsMap.has(gName)) groupCardEventsMap.set(gName, new Map());
+        const gEvByTeam = groupCardEventsMap.get(gName);
+        for (const ev of m.events || []) {
+          if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
+            if (!gEvByTeam.has(ev.team_id)) gEvByTeam.set(ev.team_id, []);
+            gEvByTeam.get(ev.team_id).push(ev);
+          }
+        }
         const hs = Number(m.home_score || 0);
         const as = Number(m.away_score || 0);
         h.played += 1;
@@ -1303,15 +1836,17 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     const sortedGroupNames = Array.from(groupMap.keys()).sort((x, y) => x.localeCompare(y, 'zh-CN'));
     for (const gName of sortedGroupNames) {
       const gTeamSet = new Set(groupMap.get(gName).keys());
+      const gEvByTeam = groupCardEventsMap.get(gName) || new Map();
       const rows = Array.from(groupMap.get(gName).values()).map((r) => ({
         ...r,
         goal_diff: r.goals_for - r.goals_against,
+        fair_play_points: computeFairPlayPoints(gEvByTeam.get(r.team_id) || []),
       }));
-      rows.sort((a, b) => b.points - a.points || b.goal_diff - a.goal_diff || b.goals_for - a.goals_for || a.team_name.localeCompare(b.team_name, 'zh-CN'));
+      const sortedRows = sortGroupStandingsRows(rows, groupMatchesMap.get(gName) || []);
       groupStandings.push({
         group_name: gName,
         advance_count: groupAdvanceCount,
-        rows: applyQualificationStatus(rows, gTeamSet),
+        rows: applyQualificationStatus(sortedRows, gTeamSet),
       });
     }
   } else {
@@ -1323,6 +1858,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     );
     if (leagueMatches.length > 0) {
       const rowsMap = new Map();
+      const lgEvByTeam = new Map();
       const ensureRow = (tid, name, logo) => {
         if (!rowsMap.has(tid)) {
           rowsMap.set(tid, {
@@ -1344,6 +1880,12 @@ function getArchiveCompetitionData(archiveId, options = {}) {
       for (const m of leagueMatches) {
         const h = ensureRow(m.home_team_id, m.home_team_name, m.home_team_logo);
         const a = ensureRow(m.away_team_id, m.away_team_name, m.away_team_logo);
+        for (const ev of m.events || []) {
+          if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
+            if (!lgEvByTeam.has(ev.team_id)) lgEvByTeam.set(ev.team_id, []);
+            lgEvByTeam.get(ev.team_id).push(ev);
+          }
+        }
         const hs = Number(m.home_score || 0);
         const as = Number(m.away_score || 0);
         h.played += 1;
@@ -1368,12 +1910,16 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         }
       }
       const gTeamSet = new Set(rowsMap.keys());
-      const rows = Array.from(rowsMap.values()).map((r) => ({ ...r, goal_diff: r.goals_for - r.goals_against }));
-      rows.sort((a, b) => b.points - a.points || b.goal_diff - a.goal_diff || b.goals_for - a.goals_for || a.team_name.localeCompare(b.team_name, 'zh-CN'));
+      const rows = Array.from(rowsMap.values()).map((r) => ({
+        ...r,
+        goal_diff: r.goals_for - r.goals_against,
+        fair_play_points: computeFairPlayPoints(lgEvByTeam.get(r.team_id) || []),
+      }));
+      const sortedRows = sortGroupStandingsRows(rows, leagueMatches);
       groupStandings.push({
         group_name: '积分榜',
         advance_count: groupAdvanceCount,
-        rows: applyQualificationStatus(rows, gTeamSet),
+        rows: applyQualificationStatus(sortedRows, gTeamSet),
       });
     }
   }
@@ -1445,22 +1991,43 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     raw_slots: rawSlots,
   };
 
-  // 解析赛事固定个人奖项（金靴奖 & FMVP）
+  // 解析赛事固定个人奖项（金靴奖 & FMVP，优先读取本届参赛名单球衣号码）
   const resolveAward = (tid, pid) => {
     if (!pid) return null;
     const p = db.get('SELECT id, name, photo_url, jersey_number FROM players WHERE id = ?', [pid]);
     if (!p) return null;
     const t = tid ? db.get('SELECT id, name, logo_url FROM teams WHERE id = ?', [tid]) : null;
+    const rosterNum = rosterJerseyMap.get(Number(p.id)) || '';
     return {
       player_id: Number(p.id),
       player_name: p.name,
       photo_url: p.photo_url || '',
-      jersey_number: p.jersey_number || '',
+      jersey_number: rosterNum || p.jersey_number || '',
       team_id: t ? Number(t.id) : null,
       team_name: t ? t.name : '',
       team_logo: t ? t.logo_url || '' : '',
     };
   };
+
+  // 计算本届赛事完整球队名次（冠军、亚军、季军、第四名、第五名...）
+  const allArchiveCardEventsByTeam = new Map();
+  for (const m of matches) {
+    if (m.status !== 'completed') continue;
+    for (const ev of m.events || []) {
+      if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
+        if (!allArchiveCardEventsByTeam.has(ev.team_id)) allArchiveCardEventsByTeam.set(ev.team_id, []);
+        allArchiveCardEventsByTeam.get(ev.team_id).push(ev);
+      }
+    }
+  }
+  const teamRankings = computeArchiveFinalStandings(
+    archMetaRow,
+    teamsList,
+    matches,
+    rawKo,
+    allTeamBasicMap,
+    allArchiveCardEventsByTeam
+  );
 
   const personalAwards = archMetaRow
     ? {
@@ -1478,6 +2045,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     team_cards: teamCards,
     group_advance_count: groupAdvanceCount,
     group_standings: groupStandings,
+    team_rankings: teamRankings,
     knockout: knockoutConfig,
     personal_awards: personalAwards,
   };
@@ -1485,6 +2053,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
 
 module.exports = {
   EVENT_TYPE_LABELS,
+  parseHometownTeamIds,
+  computeFairPlayPoints,
   formatMinuteLabel,
   getAllTeamStatsMap,
   getTeamRankingsList,

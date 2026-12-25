@@ -3,6 +3,7 @@ const db = require('../db/database');
 const { requireAuth, requireRoles } = require('../middleware/auth');
 const { sanitizeUrl } = require('../utils/sanitize');
 const {
+  parseHometownTeamIds,
   getAllTeamStatsMap,
   getAllPlayerStatsMap,
   getTeamDetail,
@@ -23,9 +24,24 @@ const VALID_EVENT_TYPES = new Set([
   'own_goal',
   'penalty_miss',
   'yellow_card',
+  'second_yellow_red',
   'red_card',
   'substitution',
 ]);
+
+function sanitizeHometownTeamIds(body) {
+  const set = new Set();
+  if (body && Array.isArray(body.hometown_team_ids)) {
+    for (const v of body.hometown_team_ids) {
+      const n = parsePositiveId(v);
+      if (n) set.add(n);
+    }
+  } else if (body && body.hometown_team_id) {
+    const n = parsePositiveId(body.hometown_team_id);
+    if (n) set.add(n);
+  }
+  return Array.from(set);
+}
 
 function sanitizeHonorsList(list) {
   if (!Array.isArray(list)) return [];
@@ -292,6 +308,18 @@ router.delete('/teams/:id', (req, res) => {
     db.run('DELETE FROM archive_teams WHERE team_id = ?', [id], { persist: false });
     db.run('UPDATE players SET college_team_id = NULL WHERE college_team_id = ?', [id], { persist: false });
     db.run('UPDATE players SET hometown_team_id = NULL WHERE hometown_team_id = ?', [id], { persist: false });
+    const allPlayersForClean = db.all('SELECT id, hometown_team_id, hometown_team_ids_json FROM players');
+    for (const pl of allPlayersForClean) {
+      const htIds = parseHometownTeamIds(pl);
+      if (htIds.includes(id)) {
+        const nextIds = htIds.filter((x) => x !== id);
+        db.run(
+          'UPDATE players SET hometown_team_id = ?, hometown_team_ids_json = ? WHERE id = ?',
+          [nextIds[0] || null, JSON.stringify(nextIds), pl.id],
+          { persist: false }
+        );
+      }
+    }
     db.run('UPDATE archives SET champion_team_id = NULL WHERE champion_team_id = ?', [id], { persist: false });
     db.run('UPDATE archives SET runner_up_team_id = NULL WHERE runner_up_team_id = ?', [id], { persist: false });
     db.run('UPDATE archives SET third_place_team_id = NULL WHERE third_place_team_id = ?', [id], { persist: false });
@@ -312,10 +340,6 @@ router.get('/players', (req, res) => {
   const where = [];
   const params = [];
 
-  if (teamId) {
-    where.push('(college_team_id = ? OR hometown_team_id = ?)');
-    params.push(teamId, teamId);
-  }
   if (careerStatus && careerStatus !== '全部' && VALID_CAREER_STATUS.has(careerStatus)) {
     where.push('career_status = ?');
     params.push(careerStatus);
@@ -327,7 +351,12 @@ router.get('/players', (req, res) => {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+  let rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+  if (teamId) {
+    rows = rows.filter(
+      (r) => Number(r.college_team_id) === teamId || parseHometownTeamIds(r).includes(teamId)
+    );
+  }
 
   const teamRows = db.all('SELECT id, name, category, logo_url FROM teams');
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
@@ -351,7 +380,12 @@ router.get('/players', (req, res) => {
         tournaments_count: 0,
       };
       const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
-      const ht = r.hometown_team_id ? teamMap.get(Number(r.hometown_team_id)) : null;
+      const htIds = parseHometownTeamIds(r);
+      const hometownTeams = htIds
+        .map((tid) => teamMap.get(tid))
+        .filter(Boolean)
+        .map((t) => ({ id: Number(t.id), name: t.name }));
+      const firstHt = hometownTeams[0] || null;
       return {
         id,
         name: r.name,
@@ -363,8 +397,10 @@ router.get('/players', (req, res) => {
         career_status: r.career_status || '现役',
         college_team_id: r.college_team_id ? Number(r.college_team_id) : null,
         college_team_name: ct ? ct.name : '',
-        hometown_team_id: r.hometown_team_id ? Number(r.hometown_team_id) : null,
-        hometown_team_name: ht ? ht.name : '',
+        hometown_team_id: firstHt ? firstHt.id : null,
+        hometown_team_name: hometownTeams.map((t) => t.name).join('、'),
+        hometown_team_ids: hometownTeams.map((t) => t.id),
+        hometown_teams: hometownTeams,
         base_goals: Number(r.base_goals || 0),
         base_assists: Number(r.base_assists || 0),
         base_honors: Number(r.base_honors || 0),
@@ -408,7 +444,8 @@ router.post('/players', (req, res) => {
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
   const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
   const collegeTeamId = parsePositiveId(body.college_team_id);
-  const hometownTeamId = parsePositiveId(body.hometown_team_id);
+  const hometownTeamIds = sanitizeHometownTeamIds(body);
+  const hometownTeamId = hometownTeamIds[0] || null;
   const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
   const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
   const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
@@ -421,10 +458,10 @@ router.post('/players', (req, res) => {
   const result = db.run(
     `INSERT INTO players (
       name, student_id, class_name, photo_url, position, jersey_number, career_status,
-      college_team_id, hometown_team_id,
+      college_team_id, hometown_team_id, hometown_team_ids_json,
       base_goals, base_assists, base_honors, honors_json, bio,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       studentId,
@@ -435,6 +472,7 @@ router.post('/players', (req, res) => {
       careerStatus,
       collegeTeamId,
       hometownTeamId,
+      JSON.stringify(hometownTeamIds),
       baseGoals,
       baseAssists,
       baseHonors,
@@ -464,7 +502,8 @@ router.put('/players/:id', (req, res) => {
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
   const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
   const collegeTeamId = parsePositiveId(body.college_team_id);
-  const hometownTeamId = parsePositiveId(body.hometown_team_id);
+  const hometownTeamIds = sanitizeHometownTeamIds(body);
+  const hometownTeamId = hometownTeamIds[0] || null;
   const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
   const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
   const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
@@ -477,7 +516,7 @@ router.put('/players/:id', (req, res) => {
   db.run(
     `UPDATE players
      SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = ?, jersey_number = ?, career_status = ?,
-         college_team_id = ?, hometown_team_id = ?,
+         college_team_id = ?, hometown_team_id = ?, hometown_team_ids_json = ?,
          base_goals = ?, base_assists = ?, base_honors = ?, honors_json = ?, bio = ?,
          updated_at = ?
      WHERE id = ?`,
@@ -491,6 +530,7 @@ router.put('/players/:id', (req, res) => {
       careerStatus,
       collegeTeamId,
       hometownTeamId,
+      JSON.stringify(hometownTeamIds),
       baseGoals,
       baseAssists,
       baseHonors,

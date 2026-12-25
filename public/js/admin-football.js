@@ -40,9 +40,18 @@
     if (type === 'own_goal') return '🥅';
     if (type === 'penalty_miss') return '❌';
     if (type === 'yellow_card') return '🟨';
+    if (type === 'second_yellow_red') return '🟨🟥';
     if (type === 'red_card') return '🟥';
     if (type === 'substitution') return '🔄';
     return '•';
+  }
+
+  function playerBelongsToTeam(p, tid) {
+    const target = Number(tid || 0);
+    if (!p || !target) return false;
+    if (Number(p.college_team_id) === target) return true;
+    if (Array.isArray(p.hometown_team_ids) && p.hometown_team_ids.some((id) => Number(id) === target)) return true;
+    return Number(p.hometown_team_id) === target;
   }
 
   function renderJerseyBadge(num, small = false) {
@@ -67,6 +76,8 @@
       detail = `${p} 乌龙球`;
     } else if (ev.event_type === 'yellow_card') {
       detail = `${p} 黄牌`;
+    } else if (ev.event_type === 'second_yellow_red') {
+      detail = `${p} 两黄变一红`;
     } else if (ev.event_type === 'red_card') {
       detail = `${p} 红牌`;
     } else if (ev.event_type === 'substitution') {
@@ -566,8 +577,16 @@
                         <td>
                           <div style="display:flex;gap:4px;flex-wrap:wrap;">
                             ${p.college_team_name ? `<span class="badge badge-blue">${escapeHtml(p.college_team_name)}</span>` : ''}
-                            ${p.hometown_team_name ? `<span class="badge badge-green">${escapeHtml(p.hometown_team_name)}</span>` : ''}
-                            ${!p.college_team_name && !p.hometown_team_name ? '<span style="color:var(--text-muted);">未绑定</span>' : ''}
+                            ${
+                              Array.isArray(p.hometown_teams) && p.hometown_teams.length
+                                ? p.hometown_teams
+                                    .map((ht) => `<span class="badge badge-green">${escapeHtml(ht.name)}</span>`)
+                                    .join('')
+                                : p.hometown_team_name
+                                ? `<span class="badge badge-green">${escapeHtml(p.hometown_team_name)}</span>`
+                                : ''
+                            }
+                            ${!p.college_team_name && !(Array.isArray(p.hometown_teams) && p.hometown_teams.length) && !p.hometown_team_name ? '<span style="color:var(--text-muted);">未绑定</span>' : ''}
                           </div>
                         </td>
                         <td style="white-space:nowrap;"><strong>${st.goals || 0}</strong> 球 / <strong>${st.assists || 0}</strong> 助</td>
@@ -633,6 +652,13 @@
     const honors = existing && Array.isArray(existing.honors_list) ? existing.honors_list.map((h) => ({ ...h })) : [];
     const collegeTeams = teams.filter((t) => t.category === '书院足球队');
     const hometownTeams = teams.filter((t) => t.category === '老乡杯足球队');
+    const initHometownIdSet = new Set(
+      existing && Array.isArray(existing.hometown_team_ids) && existing.hometown_team_ids.length
+        ? existing.hometown_team_ids.map((n) => Number(n))
+        : existing && existing.hometown_team_id
+        ? [Number(existing.hometown_team_id)]
+        : []
+    );
 
     ctx.openModal({
       title: isEdit ? `编辑球员：${existing.name}` : '注册新球员',
@@ -683,30 +709,37 @@
           </div>
         </div>
 
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label" for="plCollegeTeam">所属书院足球队</label>
-            <select class="form-select" id="plCollegeTeam">
-              <option value="">暂不绑定</option>
-              ${collegeTeams
-                .map(
-                  (t) =>
-                    `<option value="${t.id}" ${existing && existing.college_team_id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
-                )
-                .join('')}
-            </select>
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="plHometownTeam">所属老乡杯足球队</label>
-            <select class="form-select" id="plHometownTeam">
-              <option value="">暂不绑定</option>
-              ${hometownTeams
-                .map(
-                  (t) =>
-                    `<option value="${t.id}" ${existing && existing.hometown_team_id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
-                )
-                .join('')}
-            </select>
+        <div class="form-group">
+          <label class="form-label" for="plCollegeTeam">所属书院足球队（单选，最多 1 支）</label>
+          <select class="form-select" id="plCollegeTeam">
+            <option value="">暂不绑定</option>
+            ${collegeTeams
+              .map(
+                (t) =>
+                  `<option value="${t.id}" ${existing && existing.college_team_id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}</option>`
+              )
+              .join('')}
+          </select>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label">所属老乡杯足球队 <span style="font-weight:400;color:var(--text-muted);">（支持多选，同一球员可同时属于多支老乡杯足球队）</span></label>
+          <div id="plHometownTeamsBox" style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;max-height:150px;overflow-y:auto;">
+            ${
+              hometownTeams.length
+                ? hometownTeams
+                    .map((t) => {
+                      const checked = initHometownIdSet.has(Number(t.id));
+                      return `
+                        <label style="display:inline-flex;align-items:center;gap:6px;padding:5px 10px;border:1px solid ${checked ? 'var(--pitch-green)' : 'var(--border-color)'};border-radius:999px;background:${checked ? '#ecfdf5' : '#ffffff'};font-size:13px;font-weight:600;cursor:pointer;">
+                          <input type="checkbox" data-pl-ht-id="${t.id}" ${checked ? 'checked' : ''}>
+                          <span>${escapeHtml(t.name)}</span>
+                        </label>
+                      `;
+                    })
+                    .join('')
+                : '<span style="font-size:12.5px;color:var(--text-muted);">暂未注册老乡杯足球队</span>'
+            }
           </div>
         </div>
 
@@ -803,8 +836,21 @@
       renderPlayerHonors();
     });
 
+    document.querySelectorAll('#plHometownTeamsBox [data-pl-ht-id]').forEach((chk) => {
+      chk.addEventListener('change', () => {
+        const lbl = chk.closest('label');
+        if (lbl) {
+          lbl.style.borderColor = chk.checked ? 'var(--pitch-green)' : 'var(--border-color)';
+          lbl.style.background = chk.checked ? '#ecfdf5' : '#ffffff';
+        }
+      });
+    });
+
     document.getElementById('plCancelBtn').addEventListener('click', ctx.closeModal);
     document.getElementById('plSaveBtn').addEventListener('click', async () => {
+      const selectedHometownIds = Array.from(document.querySelectorAll('#plHometownTeamsBox [data-pl-ht-id]:checked'))
+        .map((chk) => Number(chk.getAttribute('data-pl-ht-id')))
+        .filter((n) => n > 0);
       const payload = {
         name: document.getElementById('plName').value.trim(),
         career_status: document.getElementById('plCareerStatus').value,
@@ -814,7 +860,8 @@
         position: document.getElementById('plPosition').value.trim(),
         jersey_number: document.getElementById('plJersey').value.trim(),
         college_team_id: document.getElementById('plCollegeTeam').value || null,
-        hometown_team_id: document.getElementById('plHometownTeam').value || null,
+        hometown_team_id: selectedHometownIds[0] || null,
+        hometown_team_ids: selectedHometownIds,
         base_goals: Number(document.getElementById('plBaseGoals').value || 0),
         base_assists: Number(document.getElementById('plBaseAssists').value || 0),
         base_honors: Number(document.getElementById('plBaseHonors').value || 0),
@@ -1080,7 +1127,7 @@
                       const officials = Array.isArray(t.officials) ? t.officials : [];
                       const inRosterIds = new Set(t.players.map((p) => p.player_id));
                       const teamOwn = allPlayers.filter(
-                        (p) => !inRosterIds.has(p.id) && (p.college_team_id === t.team_id || p.hometown_team_id === t.team_id)
+                        (p) => !inRosterIds.has(p.id) && playerBelongsToTeam(p, t.team_id)
                       );
                       const activeOwn = teamOwn.filter((p) => p.career_status !== '退役');
                       const retiredOwn = teamOwn.filter((p) => p.career_status === '退役');
@@ -2168,7 +2215,7 @@
   function openBatchAddPlayersModal(archiveId, teamObj, allPlayers, onSaved) {
     const tid = Number(teamObj.team_id);
     const existingIds = new Set((teamObj.players || []).map((p) => Number(p.player_id)));
-    const teamAll = allPlayers.filter((p) => p.college_team_id === tid || p.hometown_team_id === tid);
+    const teamAll = allPlayers.filter((p) => playerBelongsToTeam(p, tid));
     const retiredHiddenCount = teamAll.filter((p) => p.career_status === '退役' && !existingIds.has(p.id)).length;
     const candidates = teamAll.filter((p) => p.career_status !== '退役' && !existingIds.has(p.id));
     const selectedSet = new Set();
@@ -2507,7 +2554,7 @@
         }
       });
       allPlayers.forEach((p) => {
-        if ((p.college_team_id === tid || p.hometown_team_id === tid) && !seen.has(p.id)) {
+        if (playerBelongsToTeam(p, tid) && !seen.has(p.id)) {
           seen.add(p.id);
           opts.push({ id: p.id, label: `【本队球员】${p.jersey_number ? `${p.jersey_number}号 ` : ''}${p.name}` });
         }
@@ -2546,6 +2593,7 @@
                 <option value="penalty_miss">❌ 失点球</option>
                 <option value="own_goal">🥅 乌龙球</option>
                 <option value="yellow_card">🟨 黄牌</option>
+                <option value="second_yellow_red">🟨🟥 两黄变一红</option>
                 <option value="red_card">🟥 红牌</option>
                 <option value="substitution">🔄 换人</option>
               </select>
@@ -2616,7 +2664,7 @@
       } else if (t === 'own_goal') {
         pLabel.textContent = '乌龙球员 *';
         rWrap.classList.add('hidden');
-      } else if (t === 'yellow_card' || t === 'red_card') {
+      } else if (t === 'yellow_card' || t === 'second_yellow_red' || t === 'red_card') {
         pLabel.textContent = '领牌球员 *';
         rWrap.classList.add('hidden');
       } else if (t === 'substitution') {

@@ -5,6 +5,7 @@ const config = require('../config');
 const db = require('../db/database');
 const { sanitizeUrl } = require('../utils/sanitize');
 const {
+  parseHometownTeamIds,
   getAllTeamStatsMap,
   getTeamRankingsList,
   getAllPlayerStatsMap,
@@ -143,9 +144,7 @@ function formatArchive(row, includeContent = false) {
     external_media_label: row.external_media_label,
     external_media_url: row.external_media_url,
     is_featured: Number(row.is_featured) === 1,
-    author_name: row.author_name,
     created_at: row.created_at,
-    updated_at: row.updated_at,
   };
   if (includeContent) {
     item.gallery = Array.isArray(gallery) ? gallery : [];
@@ -531,7 +530,7 @@ router.get('/teams', (req, res) => {
   );
 
   const statsMap = getAllTeamStatsMap();
-  const rankings = getTeamRankingsList('全部');
+  const rankings = getTeamRankingsList('书院足球队');
   res.json({
     items: rows.map((r) => {
       const id = Number(r.id);
@@ -564,22 +563,13 @@ router.get('/teams/:id', (req, res) => {
   return res.json({ item: detail });
 });
 
-// 球员列表（支持按 书院足球队/老乡杯足球队 分类与二级具体球队筛选 + 返回生涯进球榜）
+// 球员列表（支持 1 支书院足球队 + 多支老乡杯足球队筛选 + 返回生涯进球榜含现役/退役状态）
 router.get('/players', (req, res) => {
   const category = String(req.query.category || '').trim();
   const teamId = parseInt(req.query.team_id || '0', 10) || 0;
   const q = String(req.query.q || '').trim();
   const where = [];
   const params = [];
-
-  if (teamId > 0) {
-    where.push('(college_team_id = ? OR hometown_team_id = ?)');
-    params.push(teamId, teamId);
-  } else if (category === '书院足球队') {
-    where.push('college_team_id IS NOT NULL');
-  } else if (category === '老乡杯足球队') {
-    where.push('hometown_team_id IS NOT NULL');
-  }
 
   if (q) {
     where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
@@ -588,7 +578,17 @@ router.get('/players', (req, res) => {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+  let rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+
+  if (teamId > 0) {
+    rows = rows.filter(
+      (r) => Number(r.college_team_id) === teamId || parseHometownTeamIds(r).includes(teamId)
+    );
+  } else if (category === '书院足球队') {
+    rows = rows.filter((r) => Boolean(r.college_team_id));
+  } else if (category === '老乡杯足球队') {
+    rows = rows.filter((r) => parseHometownTeamIds(r).length > 0);
+  }
 
   const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
@@ -606,7 +606,11 @@ router.get('/players', (req, res) => {
       penalty_misses: 0,
     };
     const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
-    const ht = r.hometown_team_id ? teamMap.get(Number(r.hometown_team_id)) : null;
+    const htIds = parseHometownTeamIds(r);
+    const hometownTeams = htIds
+      .map((tid) => teamMap.get(tid))
+      .filter(Boolean)
+      .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '' }));
     return {
       id,
       name: r.name,
@@ -617,7 +621,8 @@ router.get('/players', (req, res) => {
       jersey_number: r.jersey_number || '',
       career_status: r.career_status || '现役',
       college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
-      hometown_team: ht ? { id: Number(ht.id), name: ht.name, logo_url: ht.logo_url || '' } : null,
+      hometown_team: hometownTeams[0] || null,
+      hometown_teams: hometownTeams,
       goals: st.goals,
       assists: st.assists,
       honors_count: st.honors_count,
@@ -628,7 +633,7 @@ router.get('/players', (req, res) => {
 
   const items = rows.map(formatPlayerRow);
 
-  // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序）
+  // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序，附带现役/退役状态）
   const allPlayersRows = db.all('SELECT * FROM players');
   const careerTopScorers = allPlayersRows
     .map(formatPlayerRow)
@@ -639,10 +644,12 @@ router.get('/players', (req, res) => {
       id: p.id,
       name: p.name,
       photo_url: p.photo_url,
-      jersey_number: p.jersey_number,
+      career_status: p.career_status || '现役',
       goals: p.goals,
       assists: p.assists,
-      team_name: (p.college_team && p.college_team.name) || (p.hometown_team && p.hometown_team.name) || '',
+      team_name:
+        (p.college_team && p.college_team.name) ||
+        (p.hometown_teams && p.hometown_teams.length ? p.hometown_teams.map((t) => t.name).join(' / ') : ''),
     }));
 
   res.json({
@@ -724,9 +731,10 @@ router.get('/search', (req, res) => {
     .map((t) => ({ id: Number(t.id), name: t.name, category: t.category, logo_url: t.logo_url || '' }));
 
   const playerStats = getAllPlayerStatsMap();
+  const teamLookupMap = new Map(db.all('SELECT id, name, logo_url FROM teams').map((t) => [Number(t.id), t]));
   const players = db
     .all(
-      `SELECT id, name, student_id, class_name, photo_url, position, jersey_number
+      `SELECT id, name, student_id, class_name, photo_url, position, jersey_number, career_status, college_team_id, hometown_team_id, hometown_team_ids_json
        FROM players
        WHERE name LIKE ? OR student_id LIKE ? OR class_name LIKE ?
        ORDER BY id DESC LIMIT 12`,
@@ -734,6 +742,11 @@ router.get('/search', (req, res) => {
     )
     .map((p) => {
       const st = playerStats.get(Number(p.id)) || { goals: 0, assists: 0, honors_count: 0 };
+      const ct = p.college_team_id ? teamLookupMap.get(Number(p.college_team_id)) : null;
+      const hts = parseHometownTeamIds(p)
+        .map((tid) => teamLookupMap.get(tid))
+        .filter(Boolean)
+        .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '' }));
       return {
         id: Number(p.id),
         name: p.name,
@@ -742,6 +755,10 @@ router.get('/search', (req, res) => {
         photo_url: p.photo_url || '',
         position: p.position || '',
         jersey_number: p.jersey_number || '',
+        career_status: p.career_status || '现役',
+        college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
+        hometown_team: hts[0] || null,
+        hometown_teams: hts,
         goals: st.goals,
         assists: st.assists,
         honors_count: st.honors_count,

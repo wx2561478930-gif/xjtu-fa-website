@@ -139,6 +139,7 @@ CREATE TABLE IF NOT EXISTS players (
   career_status TEXT NOT NULL DEFAULT '现役',
   college_team_id INTEGER,
   hometown_team_id INTEGER,
+  hometown_team_ids_json TEXT NOT NULL DEFAULT '[]',
   base_goals INTEGER NOT NULL DEFAULT 0,
   base_assists INTEGER NOT NULL DEFAULT 0,
   base_honors INTEGER NOT NULL DEFAULT 0,
@@ -211,7 +212,7 @@ CREATE TABLE IF NOT EXISTS match_events (
   extra_minute INTEGER NOT NULL DEFAULT 0,
   event_type TEXT NOT NULL CHECK(event_type IN (
     'goal', 'penalty_goal', 'own_goal', 'penalty_miss',
-    'assist', 'yellow_card', 'red_card', 'substitution'
+    'assist', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution'
   )),
   player_id INTEGER,
   related_player_id INTEGER,
@@ -309,10 +310,73 @@ function runSchemaMigrations(instance) {
   if (!playerCols.has('career_status')) {
     instance.run("ALTER TABLE players ADD COLUMN career_status TEXT NOT NULL DEFAULT '现役'");
   }
+  if (!playerCols.has('hometown_team_ids_json')) {
+    instance.run("ALTER TABLE players ADD COLUMN hometown_team_ids_json TEXT NOT NULL DEFAULT '[]'");
+    instance.run(
+      "UPDATE players SET hometown_team_ids_json = '[' || CAST(hometown_team_id AS TEXT) || ']' WHERE hometown_team_id IS NOT NULL AND (hometown_team_ids_json = '' OR hometown_team_ids_json = '[]')"
+    );
+  }
 
   const matchCols = getTableColumns(instance, 'matches');
   if (!matchCols.has('stage')) {
     instance.run("ALTER TABLE matches ADD COLUMN stage TEXT NOT NULL DEFAULT ''");
+  }
+
+  // 迁移 match_events 表的 CHECK 约束以支持「两黄变一红」(second_yellow_red)
+  const evSqlStmt = instance.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'match_events'");
+  let evCreateSql = '';
+  try {
+    if (evSqlStmt.step()) {
+      const row = evSqlStmt.getAsObject();
+      evCreateSql = String((row && row.sql) || '');
+    }
+  } finally {
+    evSqlStmt.free();
+  }
+  if (evCreateSql && !evCreateSql.includes("'second_yellow_red'")) {
+    instance.run('BEGIN TRANSACTION');
+    try {
+      instance.run(`
+        CREATE TABLE match_events_migrated_v260 (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          match_id INTEGER NOT NULL,
+          team_id INTEGER NOT NULL,
+          minute INTEGER NOT NULL DEFAULT 0,
+          extra_minute INTEGER NOT NULL DEFAULT 0,
+          event_type TEXT NOT NULL CHECK(event_type IN (
+            'goal', 'penalty_goal', 'own_goal', 'penalty_miss',
+            'assist', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution'
+          )),
+          player_id INTEGER,
+          related_player_id INTEGER,
+          note TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        )
+      `);
+      instance.run(`
+        INSERT INTO match_events_migrated_v260 (
+          id, match_id, team_id, minute, extra_minute, event_type,
+          player_id, related_player_id, note, created_at
+        )
+        SELECT
+          id, match_id, team_id, minute, extra_minute, event_type,
+          player_id, related_player_id, note, created_at
+        FROM match_events
+      `);
+      instance.run('DROP TABLE match_events');
+      instance.run('ALTER TABLE match_events_migrated_v260 RENAME TO match_events');
+      instance.run('CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id, minute ASC, extra_minute ASC, id ASC)');
+      instance.run('CREATE INDEX IF NOT EXISTS idx_match_events_player ON match_events(player_id)');
+      instance.run('CREATE INDEX IF NOT EXISTS idx_match_events_related ON match_events(related_player_id)');
+      instance.run('COMMIT');
+    } catch (err) {
+      try {
+        instance.run('ROLLBACK');
+      } catch (_) {
+        // 忽略回滚异常
+      }
+      throw err;
+    }
   }
 
   // 迁移 users 表的角色 CHECK 约束以支持新增的「赛事管理」(match_admin) 角色

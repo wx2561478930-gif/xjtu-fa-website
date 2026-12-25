@@ -1980,7 +1980,11 @@
         }
       });
       allPlayers.forEach((p) => {
-        if ((p.college_team_id === tid || p.hometown_team_id === tid) && !seen.has(p.id)) {
+        const belongs =
+          p.college_team_id === tid ||
+          p.hometown_team_id === tid ||
+          (Array.isArray(p.hometown_team_ids) && p.hometown_team_ids.includes(tid));
+        if (belongs && !seen.has(p.id)) {
           seen.add(p.id);
           list.push({ id: p.id, name: p.name, num: p.jersey_number });
         }

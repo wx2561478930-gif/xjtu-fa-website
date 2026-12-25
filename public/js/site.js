@@ -1357,8 +1357,6 @@
         <h1 class="detail-title">${escapeHtml(a.title)}</h1>
         <div class="detail-meta-bar">
           <span>起止日期：${escapeHtml(window.SiteFootball.formatDateRange(a.event_date, a.end_date))}</span>
-          <span>归档人：${escapeHtml(a.author_name || '西交大足协')}</span>
-          <span>更新时间：${formatDate(a.updated_at)}</span>
         </div>
 
         ${
@@ -1418,9 +1416,10 @@
                           gb
                             ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBootIcon(20)}<span>金靴奖</span></div>
-                                <div class="honor-medal-team">
+                                <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                  ${window.SiteFootball.renderJerseyBadge(gb.jersey_number, true)}
                                   <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
-                                  ${gb.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
+                                  ${gb.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
                                 </div>
                               </div>`
                             : ''
@@ -1429,9 +1428,10 @@
                           fmvp
                             ? `<div class="honor-medal-card" style="border-top:3px solid #ca8a04;">
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBallIcon(20)}<span>FMVP</span></div>
-                                <div class="honor-medal-team">
+                                <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                                  ${window.SiteFootball.renderJerseyBadge(fmvp.jersey_number, true)}
                                   <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
-                                  ${fmvp.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
+                                  ${fmvp.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
                                 </div>
                               </div>`
                             : ''
@@ -1537,6 +1537,18 @@
     updateActiveNav('teams');
     await ensureSiteSettings();
     await window.SiteFootball.renderTeamDetailPage(mainEl, id);
+  }
+
+  async function renderTeamRankingDetail(id) {
+    updateActiveNav('teams');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderTeamRankingDetailPage(mainEl, id);
+  }
+
+  async function renderTeamHonors(id) {
+    updateActiveNav('teams');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderTeamHonorsPage(mainEl, id);
   }
 
   async function renderPlayers() {
@@ -1905,6 +1917,12 @@
         await renderArchiveDetail(id);
       } else if (pathname === '/teams') {
         await renderTeams();
+      } else if (/^\/teams\/(\d+)\/ranking$/.test(pathname)) {
+        const id = pathname.match(/^\/teams\/(\d+)\/ranking$/)[1];
+        await renderTeamRankingDetail(id);
+      } else if (/^\/teams\/(\d+)\/honors$/.test(pathname)) {
+        const id = pathname.match(/^\/teams\/(\d+)\/honors$/)[1];
+        await renderTeamHonors(id);
       } else if (/^\/teams\/(\d+)$/.test(pathname)) {
         const id = pathname.match(/^\/teams\/(\d+)$/)[1];
         await renderTeamDetail(id);
