@@ -455,13 +455,16 @@
 
     mainEl.innerHTML = `
       <div class="container">
+        <!-- 0. 赛程滚动栏（自动检测现有赛程与赛果，默认定位最近完赛） -->
+        ${window.SiteFootball.renderHomeMatchTicker(data.matchTicker)}
+
         <!-- 1. 最首先显示：新闻动态 -->
         <section class="section-block">
           <div class="section-header">
             <div class="section-title-wrap">
               <h2 class="section-title">新闻动态</h2>
             </div>
-            <a href="#/news" class="section-more">全部新闻 →</a>
+            <a href="#/news" class="section-more">查看更多 →</a>
           </div>
           ${
             latestNews.length
@@ -476,7 +479,7 @@
             <div class="section-title-wrap">
               <h2 class="section-title">通知公告</h2>
             </div>
-            <a href="#/notices" class="section-more">全部公告 →</a>
+            <a href="#/notices" class="section-more">查看更多 →</a>
           </div>
           ${
             data.latestNotices.length
@@ -485,18 +488,18 @@
           }
         </section>
 
-        <!-- 3. 赛事记录（纵向横栏分布） -->
+        <!-- 3. 赛事（纵向横栏分布） -->
         <section class="section-block">
           <div class="section-header">
             <div class="section-title-wrap">
-              <h2 class="section-title">赛事记录</h2>
+              <h2 class="section-title">赛事</h2>
             </div>
-            <a href="#/archives" class="section-more">全部赛事记录 →</a>
+            <a href="#/archives" class="section-more">查看更多 →</a>
           </div>
           ${
             data.featuredArchives.length
               ? `<div class="archive-vertical-list">${data.featuredArchives.map(renderArchiveCard).join('')}</div>`
-              : `<div class="card empty-state"><div class="empty-state-title">暂无赛事记录</div></div>`
+              : `<div class="card empty-state"><div class="empty-state-title">暂无赛事</div></div>`
           }
         </section>
 
@@ -506,7 +509,7 @@
             <div class="section-title-wrap">
               <h2 class="section-title">资料下载</h2>
             </div>
-            <a href="#/resources" class="section-more">全部资料 →</a>
+            <a href="#/resources" class="section-more">查看更多 →</a>
           </div>
           ${
             data.featuredResources.length
@@ -521,6 +524,7 @@
     `;
 
     initNewsCarousel(carouselList.length);
+    window.SiteFootball.bindHomeMatchTicker(data.matchTicker);
   }
 
   function formatTermHeading(termStr) {
@@ -1235,7 +1239,7 @@
       mainEl.innerHTML = `
         <div class="page-banner">
           <div class="container">
-            <h1>赛事记录</h1>
+            <h1>赛事</h1>
           </div>
         </div>
 
@@ -1261,7 +1265,7 @@
                 .join('')}
             </div>
           </div>
-          <div id="archiveListMount"><div class="loading-box">正在加载历届赛事记录...</div></div>
+          <div id="archiveListMount"><div class="loading-box">正在加载赛事...</div></div>
         </div>
       `;
       const form = document.getElementById('archiveSearchForm');
@@ -1314,7 +1318,7 @@
       ${
         data.items.length
           ? `<div class="archive-vertical-list">${data.items.map(renderArchiveCard).join('')}</div>`
-          : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事记录</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
+          : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
       }
       ${renderPagination(data.page, data.pageSize, data.total, 'archives')}
     `;
@@ -1339,6 +1343,7 @@
     const overviewCardHtml = `
       <article class="detail-card">
         <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          ${window.SiteFootball.renderArchiveStatusBadge(a.event_status || '已结束')}
           <span class="badge badge-blue">${escapeHtml(a.academic_year)}</span>
           <span class="badge badge-green">${escapeHtml(a.event_type)}</span>
           ${a.campus ? `<span class="badge badge-gray">${escapeHtml(a.campus)}</span>` : ''}
@@ -1469,7 +1474,7 @@
 
     const breadcrumbHtml = `
       <div class="detail-breadcrumb">
-        <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事记录列表</a>
+        <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事列表</a>
         <button type="button" class="btn btn-ghost btn-sm" id="copyArchiveShareBtn">复制本页分享链接</button>
       </div>
     `;
@@ -1508,6 +1513,12 @@
     updateActiveNav('archives');
     await ensureSiteSettings();
     await window.SiteFootball.renderArchiveTeamRosterPage(mainEl, archiveId, teamId);
+  }
+
+  async function renderArchiveLeaderboard(archiveId, boardKey) {
+    updateActiveNav('archives');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderArchiveLeaderboardPage(mainEl, archiveId, boardKey);
   }
 
   async function renderTeams() {
@@ -1585,7 +1596,7 @@
               ${
                 data.archives.length
                   ? `<section class="section-block">
-                      <div class="section-header"><h2 class="section-title">相关赛事记录（${data.archives.length}）</h2></div>
+                      <div class="section-header"><h2 class="section-title">相关赛事（${data.archives.length}）</h2></div>
                       <div class="archive-vertical-list">${data.archives.map(renderArchiveCard).join('')}</div>
                     </section>`
                   : ''
@@ -1833,6 +1844,9 @@
         await renderResources();
       } else if (pathname === '/archives') {
         await renderArchives();
+      } else if (/^\/archives\/(\d+)\/leaderboards\/(scorers|assists|player_cards|team_cards)$/.test(pathname)) {
+        const m = pathname.match(/^\/archives\/(\d+)\/leaderboards\/(scorers|assists|player_cards|team_cards)$/);
+        await renderArchiveLeaderboard(m[1], m[2]);
       } else if (/^\/archives\/(\d+)\/teams\/(\d+)$/.test(pathname)) {
         const m = pathname.match(/^\/archives\/(\d+)\/teams\/(\d+)$/);
         await renderArchiveTeamRoster(m[1], m[2]);

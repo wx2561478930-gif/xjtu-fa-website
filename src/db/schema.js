@@ -65,6 +65,7 @@ CREATE TABLE IF NOT EXISTS archives (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academic_year TEXT NOT NULL,
   event_type TEXT NOT NULL DEFAULT '新生杯',
+  event_status TEXT NOT NULL DEFAULT '已结束',
   title TEXT NOT NULL,
   event_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -270,6 +271,9 @@ function runSchemaMigrations(instance) {
   const archCols = getTableColumns(instance, 'archives');
   if (!archCols.has('end_date')) {
     instance.run("ALTER TABLE archives ADD COLUMN end_date TEXT NOT NULL DEFAULT ''");
+  }
+  if (!archCols.has('event_status')) {
+    instance.run("ALTER TABLE archives ADD COLUMN event_status TEXT NOT NULL DEFAULT '已结束'");
   }
   if (!archCols.has('champion_team_id')) {
     instance.run('ALTER TABLE archives ADD COLUMN champion_team_id INTEGER');

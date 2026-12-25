@@ -17,7 +17,7 @@
     dashboard: '工作台概览',
     news: '新闻动态与轮播',
     notices: '通知公告管理',
-    archives: '赛事记录管理',
+    archives: '赛事管理',
     teams: '球队管理',
     players: '球员管理',
     resources: '资料下载管理',
@@ -406,9 +406,9 @@
       adminContent.innerHTML = `
         <div class="stat-cards-grid">
           <div class="stat-card">
-            <div class="stat-card-label">赛事记录</div>
+            <div class="stat-card-label">赛事数量</div>
             <div class="stat-card-value">${st.totalArchives || 0}</div>
-            <div class="stat-card-sub">已录入赛事档案</div>
+            <div class="stat-card-sub">已录入赛事</div>
           </div>
           <div class="stat-card">
             <div class="stat-card-label">球队数量</div>
@@ -1556,12 +1556,13 @@
     });
   }
 
-  /* ==================== 4. 赛事记录管理 ==================== */
-  async function renderArchivesPanel(q = '', eventType = '全部', year = '全部') {
+  /* ==================== 4. 赛事管理 ==================== */
+  async function renderArchivesPanel(q = '', eventType = '全部', year = '全部', eventStatus = '全部') {
     const params = new URLSearchParams();
     if (q) params.set('q', q);
     if (eventType && eventType !== '全部') params.set('event_type', eventType);
     if (year && year !== '全部') params.set('year', year);
+    if (eventStatus && eventStatus !== '全部') params.set('status', eventStatus);
     const query = params.toString() ? `?${params.toString()}` : '';
     const data = await apiFetch(`/api/admin/archives${query}`);
     state.archives = data.items || [];
@@ -1574,21 +1575,26 @@
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
-            <h2 class="panel-title">历届赛事记录列表（${state.archives.length}）</h2>
-            <select class="form-select" id="adminArchTypeFilter" style="width:136px;">
+            <h2 class="panel-title">赛事列表（${state.archives.length}）</h2>
+            <select class="form-select" id="adminArchStatusFilter" style="width:116px;">
+              <option value="全部" ${eventStatus === '全部' ? 'selected' : ''}>全部状态</option>
+              <option value="进行中" ${eventStatus === '进行中' ? 'selected' : ''}>进行中</option>
+              <option value="已结束" ${eventStatus === '已结束' ? 'selected' : ''}>已结束</option>
+            </select>
+            <select class="form-select" id="adminArchTypeFilter" style="width:130px;">
               ${allTypes
                 .map((t) => `<option value="${escapeHtml(t)}" ${t === eventType ? 'selected' : ''}>${t === '全部' ? '全部类别' : escapeHtml(t)}</option>`)
                 .join('')}
             </select>
-            <select class="form-select" id="adminArchYearFilter" style="width:142px;">
+            <select class="form-select" id="adminArchYearFilter" style="width:138px;">
               ${allYears
                 .map((y) => `<option value="${escapeHtml(y)}" ${y === year ? 'selected' : ''}>${y === '全部' ? '全部学年' : escapeHtml(y)}</option>`)
                 .join('')}
             </select>
-            <input type="search" class="form-input" id="adminArchSearch" value="${escapeHtml(q)}" placeholder="搜索赛事名称或冠军..." style="width:200px;">
+            <input type="search" class="form-input" id="adminArchSearch" value="${escapeHtml(q)}" placeholder="搜索赛事名称或冠军..." style="width:190px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminArchSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addArchBtn">+ 录入新赛事记录</button>
+          <button type="button" class="btn btn-primary" id="addArchBtn">+ 新增赛事</button>
         </div>
 
         <div class="table-responsive">
@@ -1596,6 +1602,7 @@
             <thead>
               <tr>
                 <th>学年</th>
+                <th>状态</th>
                 <th>赛事名称</th>
                 <th>起止日期</th>
                 <th>参赛队 / 比赛</th>
@@ -1607,10 +1614,14 @@
               ${
                 state.archives.length
                   ? state.archives
-                      .map(
-                        (a) => `
+                      .map((a) => {
+                        const isOngoing = a.event_status === '进行中';
+                        return `
                     <tr>
                       <td style="white-space:nowrap;"><span class="badge badge-blue">${escapeHtml(a.academic_year)}</span></td>
+                      <td style="white-space:nowrap;">
+                        <span class="${isOngoing ? 'badge-status-ongoing' : 'badge-status-finished'}">${isOngoing ? '进行中' : '已结束'}</span>
+                      </td>
                       <td style="max-width:260px;">
                         ${a.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">精选</span>' : ''}
                         <strong>${escapeHtml(a.title)}</strong>
@@ -1629,10 +1640,10 @@
                         </div>
                       </td>
                     </tr>
-                  `
-                      )
+                  `;
+                      })
                       .join('')
-                  : '<tr><td colspan="6" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的赛事记录</td></tr>'
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">没有符合筛选条件的赛事</td></tr>'
               }
             </tbody>
           </table>
@@ -1644,11 +1655,13 @@
       renderArchivesPanel(
         document.getElementById('adminArchSearch').value.trim(),
         document.getElementById('adminArchTypeFilter').value,
-        document.getElementById('adminArchYearFilter').value
+        document.getElementById('adminArchYearFilter').value,
+        document.getElementById('adminArchStatusFilter').value
       );
     };
 
     document.getElementById('addArchBtn').addEventListener('click', () => openArchiveModal(null));
+    document.getElementById('adminArchStatusFilter').addEventListener('change', reloadArch);
     document.getElementById('adminArchTypeFilter').addEventListener('change', reloadArch);
     document.getElementById('adminArchYearFilter').addEventListener('change', reloadArch);
     document.getElementById('adminArchSearchBtn').addEventListener('click', reloadArch);
@@ -1670,7 +1683,7 @@
           const res = await apiFetch(`/api/admin/archives/${id}`);
           openArchiveModal(res.item);
         } catch (err) {
-          showToast(err.message || '获取赛事记录详情失败', 'error');
+          showToast(err.message || '获取赛事详情失败', 'error');
         }
       });
     });
@@ -1678,10 +1691,10 @@
     adminContent.querySelectorAll('[data-del-arch]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-del-arch');
-        if (!window.confirm('确定要删除这条赛事记录吗？')) return;
+        if (!window.confirm('确定要删除这条赛事吗？')) return;
         try {
           await apiFetch(`/api/admin/archives/${id}`, { method: 'DELETE' });
-          showToast('赛事记录已删除', 'success');
+          showToast('赛事已删除', 'success');
           reloadArch();
         } catch (err) {
           showToast(err.message, 'error');
@@ -1744,9 +1757,10 @@
 
     const initType = existing && existing.event_type ? existing.event_type : '新生杯';
     const typeOptions = ARCHIVE_TYPES.includes(initType) ? ARCHIVE_TYPES : [initType, ...ARCHIVE_TYPES];
+    const initStatus = existing ? (existing.event_status || '已结束') : '进行中';
 
     openModal({
-      title: isEdit ? '编辑赛事记录' : '录入新赛事记录',
+      title: isEdit ? '编辑赛事' : '新增赛事',
       bodyHtml: `
         <div class="form-row-2">
           <div class="form-group">
@@ -1787,9 +1801,18 @@
           </div>
         </div>
 
-        <div class="form-group">
-          <label class="form-label" for="arCampus">校区 / 场地</label>
-          <input type="text" class="form-input" id="arCampus" value="${escapeHtml(existing ? existing.campus : '兴庆校区 / 创新港校区')}">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="arStatus">赛事状态 *</label>
+            <select class="form-select" id="arStatus">
+              <option value="进行中" ${initStatus === '进行中' ? 'selected' : ''}>进行中</option>
+              <option value="已结束" ${initStatus !== '进行中' ? 'selected' : ''}>已结束</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arCampus">校区 / 场地</label>
+            <input type="text" class="form-input" id="arCampus" value="${escapeHtml(existing ? existing.campus : '兴庆校区 / 创新港校区')}">
+          </div>
         </div>
 
         <div class="form-row-3">
@@ -1926,7 +1949,7 @@
         list
           .map(
             (p) =>
-              `<option value="${p.id}" ${Number(initialPlayerId) === p.id ? 'selected' : ''}>${p.num ? `#${escapeHtml(p.num)} ` : ''}${escapeHtml(p.name)}</option>`
+              `<option value="${p.id}" ${Number(initialPlayerId) === p.id ? 'selected' : ''}>${p.num ? `${escapeHtml(p.num)}号 ` : ''}${escapeHtml(p.name)}</option>`
           )
           .join('');
     }
@@ -2022,6 +2045,7 @@
       const payload = {
         academic_year: `${document.getElementById('arYearStart').value}-${document.getElementById('arYearEnd').value}学年`,
         event_type: document.getElementById('arType').value,
+        event_status: document.getElementById('arStatus').value,
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
         end_date: document.getElementById('arEndDate').value.trim(),
@@ -2045,17 +2069,23 @@
       try {
         if (isEdit) {
           await apiFetch(`/api/admin/archives/${existing.id}`, { method: 'PUT', body: payload });
-          showToast('赛事记录已更新', 'success');
+          showToast('赛事已更新', 'success');
         } else {
           await apiFetch('/api/admin/archives', { method: 'POST', body: payload });
-          showToast('赛事记录已保存', 'success');
+          showToast('赛事已保存', 'success');
         }
         closeModal();
         if (state.activeTab === 'archives') {
           const qEl = document.getElementById('adminArchSearch');
           const tEl = document.getElementById('adminArchTypeFilter');
           const yEl = document.getElementById('adminArchYearFilter');
-          renderArchivesPanel(qEl ? qEl.value.trim() : '', tEl ? tEl.value : '全部', yEl ? yEl.value : '全部');
+          const sEl = document.getElementById('adminArchStatusFilter');
+          renderArchivesPanel(
+            qEl ? qEl.value.trim() : '',
+            tEl ? tEl.value : '全部',
+            yEl ? yEl.value : '全部',
+            sEl ? sEl.value : '全部'
+          );
         } else {
           renderDashboard();
         }

@@ -45,13 +45,15 @@
     return '•';
   }
 
+  function renderJerseyBadge(num, small = false) {
+    const val = String(num || '').trim();
+    if (!val) return '';
+    return `<span class="jersey-num-badge${small ? ' is-sm' : ''}">${escapeHtml(val)}</span>`;
+  }
+
   function formatAdminEventText(ev) {
-    const pNum = ev.player_jersey
-      ? `<span style="color:var(--xjtu-blue);font-weight:800;margin-right:3px;">#${escapeHtml(ev.player_jersey)}</span>`
-      : '';
-    const rNum = ev.related_player_jersey
-      ? `<span style="color:var(--xjtu-blue);font-weight:700;margin-right:2px;">#${escapeHtml(ev.related_player_jersey)}</span>`
-      : '';
+    const pNum = ev.player_jersey ? `${renderJerseyBadge(ev.player_jersey, true)} ` : '';
+    const rNum = ev.related_player_jersey ? `${renderJerseyBadge(ev.related_player_jersey, true)} ` : '';
     const p = `${pNum}<strong>${escapeHtml(ev.player_name || '球员')}</strong>`;
     const r = ev.related_player_name ? `${rNum}<span>${escapeHtml(ev.related_player_name)}</span>` : '';
     let detail = '';
@@ -553,7 +555,7 @@
                         </td>
                         <td>
                           <strong>${escapeHtml(p.name)}</strong>
-                          ${p.jersey_number ? `<span class="badge badge-blue" style="margin-left:4px;">#${escapeHtml(p.jersey_number)}</span>` : ''}
+                          ${p.jersey_number ? `<span style="margin-left:5px;">${renderJerseyBadge(p.jersey_number, true)}</span>` : ''}
                           ${p.position ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.position)}</div>` : ''}
                         </td>
                         <td><span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}">${escapeHtml(p.career_status || '现役')}</span></td>
@@ -1022,13 +1024,13 @@
                             ${activeOwn
                               .map(
                                 (p) =>
-                                  `<option value="${p.id}">[现役] ${escapeHtml(p.name)}${p.jersey_number ? ` #${escapeHtml(p.jersey_number)}` : ''}${p.class_name ? ` (${escapeHtml(p.class_name)})` : ''}</option>`
+                                  `<option value="${p.id}">[现役] ${escapeHtml(p.name)}${p.jersey_number ? ` ${escapeHtml(p.jersey_number)}号` : ''}${p.class_name ? ` (${escapeHtml(p.class_name)})` : ''}</option>`
                               )
                               .join('')}
                             ${retiredOwn
                               .map(
                                 (p) =>
-                                  `<option value="${p.id}">[退役] ${escapeHtml(p.name)}${p.jersey_number ? ` #${escapeHtml(p.jersey_number)}` : ''}</option>`
+                                  `<option value="${p.id}">[退役] ${escapeHtml(p.name)}${p.jersey_number ? ` ${escapeHtml(p.jersey_number)}号` : ''}</option>`
                               )
                               .join('')}
                           </select>
@@ -1045,7 +1047,7 @@
                                     (rp) => `
                                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;">
                                     <div style="min-width:0;">
-                                      <div style="font-weight:700;font-size:13.5px;">${rp.jersey_number ? `#${escapeHtml(rp.jersey_number)} ` : ''}${escapeHtml(rp.player_name)}</div>
+                                      <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;">${renderJerseyBadge(rp.jersey_number, true)}<span>${escapeHtml(rp.player_name)}</span></div>
                                       <div style="font-size:11.5px;color:var(--text-muted);">${[rp.position, rp.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}</div>
                                     </div>
                                     <button type="button" class="btn btn-danger-outline btn-sm" data-del-roster="${rp.id}" style="padding:2px 7px;font-size:12px;">移出</button>
@@ -1871,8 +1873,8 @@
           <input type="checkbox" data-batch-pid="${p.id}" ${selectedSet.has(p.id) ? 'checked' : ''}>
           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--border-color);">
           <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;font-size:13.5px;color:var(--xjtu-blue-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              ${p.jersey_number ? `#${escapeHtml(p.jersey_number)} ` : ''}${escapeHtml(p.name)}
+            <div style="font-weight:700;font-size:13.5px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${renderJerseyBadge(p.jersey_number, true)}<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.name)}</span>
             </div>
             <div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
               ${[p.position, p.class_name, p.student_id].filter(Boolean).map(escapeHtml).join(' · ') || '现役队员'}
@@ -2119,13 +2121,13 @@
       roster.forEach((r) => {
         if (!seen.has(r.player_id)) {
           seen.add(r.player_id);
-          opts.push({ id: r.player_id, label: `【本届名单】${r.jersey_number ? `#${r.jersey_number} ` : ''}${r.player_name}` });
+          opts.push({ id: r.player_id, label: `【本届名单】${r.jersey_number ? `${r.jersey_number}号 ` : ''}${r.player_name}` });
         }
       });
       allPlayers.forEach((p) => {
         if ((p.college_team_id === tid || p.hometown_team_id === tid) && !seen.has(p.id)) {
           seen.add(p.id);
-          opts.push({ id: p.id, label: `【本队球员】${p.jersey_number ? `#${p.jersey_number} ` : ''}${p.name}` });
+          opts.push({ id: p.id, label: `【本队球员】${p.jersey_number ? `${p.jersey_number}号 ` : ''}${p.name}` });
         }
       });
 

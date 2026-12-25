@@ -7,6 +7,7 @@ const { sanitizeUrl } = require('../utils/sanitize');
 const {
   getAllTeamStatsMap,
   getAllPlayerStatsMap,
+  getHomeMatchTickerData,
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,
@@ -119,6 +120,7 @@ function formatArchive(row, includeContent = false) {
     id: Number(row.id),
     academic_year: row.academic_year,
     event_type: row.event_type,
+    event_status: row.event_status || '已结束',
     title: row.title,
     event_date: row.event_date,
     end_date: row.end_date || '',
@@ -195,9 +197,9 @@ router.get('/home', (_req, res) => {
 
   const featuredArchives = db
     .all(
-      `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+      `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
        FROM archives
-       ORDER BY is_featured DESC, academic_year DESC, event_date DESC, id DESC
+       ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, is_featured DESC, academic_year DESC, event_date DESC, id DESC
        LIMIT 4`
     )
     .map((r) => formatArchive(r, false));
@@ -211,9 +213,12 @@ router.get('/home', (_req, res) => {
     )
     .map(formatResource);
 
+  const matchTicker = getHomeMatchTickerData();
+
   res.json({
     settings,
     stats,
+    matchTicker,
     carouselNews,
     latestNews,
     latestNotices,
@@ -463,10 +468,10 @@ router.get('/archives', (req, res) => {
   const total = Number((totalRow || {}).cnt || 0);
 
   const rows = db.all(
-    `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+    `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
      FROM archives
      ${whereSql}
-     ORDER BY academic_year DESC, event_date DESC, id DESC
+     ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, academic_year DESC, event_date DESC, id DESC
      LIMIT ? OFFSET ?`,
     [...params, pageSize, offset]
   );

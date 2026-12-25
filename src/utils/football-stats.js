@@ -48,6 +48,93 @@ function isKnockoutMatch(m) {
   return /(淘汰|决赛|半决|1\/[248]|季军|三四名|附加赛|排位)/.test(rn);
 }
 
+function normalizeMatchTimeSortKey(raw) {
+  const str = String(raw || '').trim();
+  if (!str) return '';
+  const dMatch = str.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  if (!dMatch) return str;
+  const datePart = `${dMatch[1]}-${dMatch[2].padStart(2, '0')}-${dMatch[3].padStart(2, '0')}`;
+  const tMatch = str.match(/(\d{1,2}):(\d{2})/);
+  const timePart = tMatch ? `${tMatch[1].padStart(2, '0')}:${tMatch[2]}` : '00:00';
+  return `${datePart} ${timePart}`;
+}
+
+// 首页赛程滚动栏：默认定位于最近一场已完赛，可向前看 4 场已完赛、向后看 4 场未开始
+function getHomeMatchTickerData() {
+  const rows = db.all(
+    `SELECT m.id, m.archive_id, m.stage, m.round_name, m.match_time, m.venue,
+            m.home_team_id, m.away_team_id, m.home_score, m.away_score,
+            m.home_penalty_score, m.away_penalty_score, m.status,
+            ht.name AS home_team_name, ht.logo_url AS home_team_logo,
+            at.name AS away_team_name, at.logo_url AS away_team_logo,
+            a.title AS archive_title
+     FROM matches m
+     LEFT JOIN teams ht ON ht.id = m.home_team_id
+     LEFT JOIN teams at ON at.id = m.away_team_id
+     LEFT JOIN archives a ON a.id = m.archive_id`
+  );
+  if (!rows.length) {
+    return { items: [], defaultIndex: 0, completedCount: 0, scheduledCount: 0 };
+  }
+
+  const formatted = rows.map((r) => ({
+    id: Number(r.id),
+    archive_id: Number(r.archive_id),
+    archive_title: r.archive_title || '',
+    stage: r.stage || '',
+    round_name: r.round_name || '',
+    match_time: r.match_time || '',
+    sort_key: normalizeMatchTimeSortKey(r.match_time),
+    venue: r.venue || '',
+    home_team_id: Number(r.home_team_id),
+    home_team_name: r.home_team_name || '主队',
+    home_team_logo: r.home_team_logo || '',
+    away_team_id: Number(r.away_team_id),
+    away_team_name: r.away_team_name || '客队',
+    away_team_logo: r.away_team_logo || '',
+    home_score: r.home_score !== null && r.home_score !== undefined ? Number(r.home_score) : null,
+    away_score: r.away_score !== null && r.away_score !== undefined ? Number(r.away_score) : null,
+    home_penalty_score:
+      r.home_penalty_score !== null && r.home_penalty_score !== undefined ? Number(r.home_penalty_score) : null,
+    away_penalty_score:
+      r.away_penalty_score !== null && r.away_penalty_score !== undefined ? Number(r.away_penalty_score) : null,
+    status: r.status,
+  }));
+
+  // 已完赛：取时间最近的 5 场（最近 1 场 + 向前 4 场），按时间正序排布使最近完赛位于最右侧锚点
+  const completedLatest5 = formatted
+    .filter((m) => m.status === 'completed')
+    .sort((a, b) => {
+      if (a.sort_key && b.sort_key && a.sort_key !== b.sort_key) return b.sort_key.localeCompare(a.sort_key);
+      if (a.sort_key && !b.sort_key) return -1;
+      if (!a.sort_key && b.sort_key) return 1;
+      return b.id - a.id;
+    })
+    .slice(0, 5)
+    .reverse();
+
+  // 未开始：取接下来时间最近的 4 场，按时间正序排布紧接在最近完赛之后
+  const upcomingNext4 = formatted
+    .filter((m) => m.status !== 'completed')
+    .sort((a, b) => {
+      if (a.sort_key && b.sort_key && a.sort_key !== b.sort_key) return a.sort_key.localeCompare(b.sort_key);
+      if (a.sort_key && !b.sort_key) return -1;
+      if (!a.sort_key && b.sort_key) return 1;
+      return a.id - b.id;
+    })
+    .slice(0, 4);
+
+  const items = [...completedLatest5, ...upcomingNext4].map(({ sort_key, ...rest }) => rest);
+  const defaultIndex = completedLatest5.length > 0 ? completedLatest5.length - 1 : 0;
+
+  return {
+    items,
+    defaultIndex,
+    completedCount: completedLatest5.length,
+    scheduledCount: upcomingNext4.length,
+  };
+}
+
 function getAllTeamStatsMap() {
   const teams = db.all('SELECT id, base_honors, honors_json FROM teams');
   const map = new Map();
@@ -801,7 +888,24 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   );
   const matches = enrichMatchesList(matchRows);
 
-  // 射手榜、助攻榜、球员红黄牌榜、球队红黄牌榜
+  // 射手榜、助攻榜、球员红黄牌榜、球队红黄牌榜（均携带球员照片与号码，且返回完整榜单供二级页查看）
+  const playerPhotoMap = new Map();
+  const playerDefaultJerseyMap = new Map();
+  for (const pr of db.all('SELECT id, photo_url, jersey_number FROM players')) {
+    const pid = Number(pr.id);
+    playerPhotoMap.set(pid, pr.photo_url || '');
+    playerDefaultJerseyMap.set(pid, pr.jersey_number || '');
+  }
+  const rosterJerseyMap = new Map();
+  for (const rr of rosterRows) {
+    const pid = Number(rr.player_id);
+    const jn = rr.jersey_number || rr.default_jersey || '';
+    if (jn) rosterJerseyMap.set(pid, jn);
+  }
+  const getPlayerPhoto = (pid) => playerPhotoMap.get(Number(pid)) || '';
+  const getPlayerJersey = (pid, evJersey) =>
+    evJersey || rosterJerseyMap.get(Number(pid)) || playerDefaultJerseyMap.get(Number(pid)) || '';
+
   const scorerMap = new Map();
   const assisterMap = new Map();
   const playerCardMap = new Map();
@@ -814,6 +918,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         const cur = scorerMap.get(ev.player_id) || {
           player_id: ev.player_id,
           player_name: ev.player_name,
+          photo_url: getPlayerPhoto(ev.player_id),
+          jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
           team_id: ev.team_id,
           team_name: ev.team_name,
           goals: 0,
@@ -827,6 +933,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           const ac = assisterMap.get(ev.related_player_id) || {
             player_id: ev.related_player_id,
             player_name: ev.related_player_name,
+            photo_url: getPlayerPhoto(ev.related_player_id),
+            jersey_number: getPlayerJersey(ev.related_player_id, ev.related_player_jersey),
             team_id: ev.team_id,
             team_name: ev.team_name,
             assists: 0,
@@ -838,6 +946,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         const ac = assisterMap.get(ev.player_id) || {
           player_id: ev.player_id,
           player_name: ev.player_name,
+          photo_url: getPlayerPhoto(ev.player_id),
+          jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
           team_id: ev.team_id,
           team_name: ev.team_name,
           assists: 0,
@@ -849,6 +959,8 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           const pc = playerCardMap.get(ev.player_id) || {
             player_id: ev.player_id,
             player_name: ev.player_name,
+            photo_url: getPlayerPhoto(ev.player_id),
+            jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
             team_id: ev.team_id,
             team_name: ev.team_name,
             yellow_cards: 0,
@@ -876,17 +988,13 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   }
 
   const topScorers = Array.from(scorerMap.values())
-    .sort((a, b) => b.goals - a.goals || a.penalties - b.penalties)
-    .slice(0, 15);
+    .sort((a, b) => b.goals - a.goals || a.penalties - b.penalties);
   const topAssisters = Array.from(assisterMap.values())
-    .sort((a, b) => b.assists - a.assists)
-    .slice(0, 15);
+    .sort((a, b) => b.assists - a.assists);
   const playerCards = Array.from(playerCardMap.values())
-    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards)
-    .slice(0, 20);
+    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards);
   const teamCards = Array.from(teamCardMap.values())
-    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards)
-    .slice(0, 20);
+    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards);
 
   // 小组赛积分榜计算
   const groupMap = new Map();
@@ -1056,6 +1164,7 @@ module.exports = {
   getAllTeamStatsMap,
   getAllPlayerStatsMap,
   enrichMatchesList,
+  getHomeMatchTickerData,
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,

@@ -673,11 +673,14 @@ router.delete('/resources/:id', (req, res) => {
   return res.json({ ok: true, message: '资料已删除' });
 });
 
-// ================= 赛事记录 CRUD =================
+// ================= 赛事 CRUD =================
+const VALID_ARCHIVE_STATUS = new Set(['进行中', '已结束']);
+
 router.get('/archives', (req, res) => {
   const q = String(req.query.q || '').trim();
   const year = String(req.query.year || '').trim();
   const eventType = String(req.query.event_type || '').trim();
+  const eventStatus = String(req.query.status || '').trim();
   const where = [];
   const params = [];
 
@@ -689,6 +692,10 @@ router.get('/archives', (req, res) => {
     where.push('event_type = ?');
     params.push(eventType);
   }
+  if (eventStatus && eventStatus !== '全部' && VALID_ARCHIVE_STATUS.has(eventStatus)) {
+    where.push('event_status = ?');
+    params.push(eventStatus);
+  }
   if (q) {
     where.push('(title LIKE ? OR champion LIKE ? OR awards_summary LIKE ?)');
     params.push(`%${q}%`, `%${q}%`, `%${q}%`);
@@ -698,7 +705,7 @@ router.get('/archives', (req, res) => {
     `SELECT a.*,
             (SELECT COUNT(*) FROM archive_teams at WHERE at.archive_id = a.id) AS teams_count,
             (SELECT COUNT(*) FROM matches m WHERE m.archive_id = a.id) AS matches_count
-     FROM archives a ${whereSql} ORDER BY a.academic_year DESC, a.event_date DESC, a.id DESC`,
+     FROM archives a ${whereSql} ORDER BY CASE a.event_status WHEN '进行中' THEN 0 ELSE 1 END, a.academic_year DESC, a.event_date DESC, a.id DESC`,
     params
   );
 
@@ -709,6 +716,7 @@ router.get('/archives', (req, res) => {
     items: rows.map((row) => ({
       ...row,
       id: Number(row.id),
+      event_status: row.event_status || '已结束',
       end_date: row.end_date || '',
       champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
       runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
@@ -730,11 +738,12 @@ router.get('/archives', (req, res) => {
 router.get('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
-  if (!row) return res.status(404).json({ error: '记录存档不存在' });
+  if (!row) return res.status(404).json({ error: '赛事不存在' });
   return res.json({
     item: {
       ...row,
       id: Number(row.id),
+      event_status: row.event_status || '已结束',
       end_date: row.end_date || '',
       champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
       runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
@@ -808,6 +817,7 @@ router.post('/archives', (req, res) => {
   const body = req.body || {};
   const academicYear = String(body.academic_year || '').trim();
   const eventType = String(body.event_type || '新生杯').trim() || '新生杯';
+  const eventStatus = VALID_ARCHIVE_STATUS.has(body.event_status) ? body.event_status : '进行中';
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
@@ -826,16 +836,17 @@ router.post('/archives', (req, res) => {
 
   const result = db.run(
     `INSERT INTO archives (
-      academic_year, event_type, title, event_date, end_date, campus,
+      academic_year, event_type, event_status, title, event_date, end_date, campus,
       champion, champion_team_id, runner_up, runner_up_team_id, third_place, third_place_team_id,
       golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id, awards_summary,
       cover_image, gallery_json, content_html,
       external_media_label, external_media_url,
       is_featured, author_id, author_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
+      eventStatus,
       title.slice(0, 160),
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
@@ -864,18 +875,19 @@ router.post('/archives', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'CREATE_ARCHIVE', `新增赛事记录《${title.slice(0, 60)}》`);
-  return res.status(201).json({ id: result.lastInsertRowid, message: '赛事记录创建成功' });
+  db.recordAudit(req.user, 'CREATE_ARCHIVE', `新增赛事《${title.slice(0, 60)}》（${eventStatus}）`);
+  return res.status(201).json({ id: result.lastInsertRowid, message: '赛事创建成功' });
 });
 
 router.put('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const existing = db.get('SELECT id FROM archives WHERE id = ?', [id]);
-  if (!existing) return res.status(404).json({ error: '记录存档不存在' });
+  const existing = db.get('SELECT id, event_status FROM archives WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '赛事不存在' });
 
   const body = req.body || {};
   const academicYear = String(body.academic_year || '').trim();
   const eventType = String(body.event_type || '新生杯').trim() || '新生杯';
+  const eventStatus = VALID_ARCHIVE_STATUS.has(body.event_status) ? body.event_status : (existing.event_status || '已结束');
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
@@ -894,7 +906,7 @@ router.put('/archives/:id', (req, res) => {
 
   db.run(
     `UPDATE archives
-     SET academic_year = ?, event_type = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
+     SET academic_year = ?, event_type = ?, event_status = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
          champion = ?, champion_team_id = ?, runner_up = ?, runner_up_team_id = ?, third_place = ?, third_place_team_id = ?,
          golden_boot_team_id = ?, golden_boot_player_id = ?, fmvp_team_id = ?, fmvp_player_id = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
@@ -904,6 +916,7 @@ router.put('/archives/:id', (req, res) => {
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
+      eventStatus,
       title.slice(0, 160),
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
@@ -930,14 +943,14 @@ router.put('/archives/:id', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'UPDATE_ARCHIVE', `更新赛事记录《${title.slice(0, 60)}》`);
-  return res.json({ ok: true, message: '赛事记录更新成功' });
+  db.recordAudit(req.user, 'UPDATE_ARCHIVE', `更新赛事《${title.slice(0, 60)}》（${eventStatus}）`);
+  return res.json({ ok: true, message: '赛事更新成功' });
 });
 
 router.delete('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   const existing = db.get('SELECT id, title FROM archives WHERE id = ?', [id]);
-  if (!existing) return res.status(404).json({ error: '记录存档不存在' });
+  if (!existing) return res.status(404).json({ error: '赛事不存在' });
 
   db.transaction(() => {
     const matchRows = db.all('SELECT id FROM matches WHERE archive_id = ?', [id]);
@@ -950,8 +963,8 @@ router.delete('/archives/:id', (req, res) => {
     db.run('DELETE FROM archive_teams WHERE archive_id = ?', [id], { persist: false });
     db.run('DELETE FROM archives WHERE id = ?', [id], { persist: false });
   });
-  db.recordAudit(req.user, 'DELETE_ARCHIVE', `删除赛事记录《${existing.title}》`);
-  return res.json({ ok: true, message: '赛事记录已删除' });
+  db.recordAudit(req.user, 'DELETE_ARCHIVE', `删除赛事《${existing.title}》`);
+  return res.json({ ok: true, message: '赛事已删除' });
 });
 
 module.exports = router;

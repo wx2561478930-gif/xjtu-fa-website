@@ -46,7 +46,7 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   dashboard: '工作台概览',
   news: '新闻动态与轮播',
   notices: '通知公告管理',
-  archives: '赛事记录管理',
+  archives: '赛事管理',
   teams: '球队管理',
   players: '球员管理',
   resources: '资料下载管理',
@@ -267,6 +267,32 @@ function ensureDefaultSettings() {
       }
       db.run(
         `INSERT INTO site_settings (key, value, updated_at) VALUES ('teams_label_migrated_v220', '1', ?)
+         ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+        [now],
+        { persist: false }
+      );
+    }
+    // 仅执行一次：将旧默认后台一级菜单名「赛事记录管理」平滑迁移为「赛事管理」
+    const archLabelMigrated = db.get("SELECT value FROM site_settings WHERE key = 'archives_label_migrated_v230'");
+    if (!archLabelMigrated || archLabelMigrated.value !== '1') {
+      const navRow = db.get("SELECT value FROM site_settings WHERE key = 'admin_nav_labels'");
+      if (navRow && navRow.value) {
+        try {
+          const parsed = JSON.parse(navRow.value);
+          if (parsed && parsed.archives === '赛事记录管理') {
+            parsed.archives = '赛事管理';
+            db.run(
+              `UPDATE site_settings SET value = ?, updated_at = ? WHERE key = 'admin_nav_labels'`,
+              [JSON.stringify(parsed), now],
+              { persist: false }
+            );
+          }
+        } catch (_) {
+          // 忽略异常
+        }
+      }
+      db.run(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ('archives_label_migrated_v230', '1', ?)
          ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
         [now],
         { persist: false }

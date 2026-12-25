@@ -780,6 +780,73 @@ textarea {
   border-bottom: none;
 }
 
+/* 突出显示的球衣号码徽章（无 # 号前缀，全站前后台通用） */
+.jersey-num-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 5px;
+  background: linear-gradient(135deg, #004e97 0%, #006bc7 100%);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.2px;
+  line-height: 1;
+  box-shadow: 0 1px 3px rgba(0, 78, 151, 0.22);
+  flex-shrink: 0;
+  vertical-align: middle;
+}
+
+.jersey-num-badge.is-sm {
+  min-width: 20px;
+  height: 18px;
+  padding: 0 5px;
+  font-size: 11px;
+  border-radius: 4px;
+}
+
+/* 赛事状态标签（进行中 / 已结束） */
+.badge-status-ongoing {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 800;
+  background: #dcfce7;
+  color: #15803d;
+  border: 1px solid #86efac;
+  white-space: nowrap;
+}
+
+.badge-status-ongoing::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #16a34a;
+  box-shadow: 0 0 0 2px rgba(22, 163, 74, 0.25);
+  flex-shrink: 0;
+}
+
+.badge-status-finished {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 10px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #475569;
+  border: 1px solid #cbd5e1;
+  white-space: nowrap;
+}
+
 .standings-pts {
   font-weight: 900;
   color: var(--xjtu-blue-dark);

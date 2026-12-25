@@ -330,7 +330,7 @@ function buildTeamPageXml(archive, team, images) {
         makeRow(
           buildPhotoCell(images, p.photo_url, pWidths[0], 36, 44, '无照片', 'tight') +
             makeCell(
-              makePara(makeRun(p.jersey_number ? `#${p.jersey_number}` : '—', { size: 10.5, bold: true, color: '004E97' }), { align: 'center' }),
+              makePara(makeRun(p.jersey_number ? String(p.jersey_number) : '—', { size: 10.5, bold: true, color: '004E97' }), { align: 'center' }),
               pWidths[1],
               { pad: 'tight' }
             ) +
@@ -383,7 +383,7 @@ function buildTeamPageXml(archive, team, images) {
       return (
         buildPhotoCell(images, p.photo_url, pairWidths[offset], 30, 38, '无图', 'tight') +
         makeCell(
-          makePara(makeRun(p.jersey_number ? `#${p.jersey_number}` : '—', { size: 10, bold: true, color: '004E97' }), { align: 'center', before: 10, after: 10 }),
+          makePara(makeRun(p.jersey_number ? String(p.jersey_number) : '—', { size: 10, bold: true, color: '004E97' }), { align: 'center', before: 10, after: 10 }),
           pairWidths[offset + 1],
           { pad: 'tight' }
         ) +
