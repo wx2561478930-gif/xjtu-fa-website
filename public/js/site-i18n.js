@@ -1,0 +1,448 @@
+/* =========================================================
+   西交大足协官网 - 夜间模式（Dark Mode）与中英双语切换（i18n）模块
+   ========================================================= */
+(function (global) {
+  const THEME_KEY = 'xjtufa_theme';
+  const LANG_KEY = 'xjtufa_lang';
+
+  const EXACT_ZH_TO_EN = {
+    '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友': 'Diligence · Integrity · Football Dreams · Friendship',
+    '西安交通大学学生足球协会官方网站': "Xi'an Jiaotong University Student Football Association",
+    '西安交通大学学生足球协会': 'XJTU Student Football Association',
+    '首页': 'Home',
+    '协会概况': 'About',
+    '新闻动态': 'News',
+    '通知公告': 'Notices',
+    '赛事': 'Competitions',
+    '球队': 'Teams',
+    '球员': 'Players',
+    '资料下载': 'Resources',
+    '站内导航': 'Navigation',
+    '搜索': 'Search',
+    '筛选': 'Filter',
+    '查看更多 →': 'View More →',
+    '查看更多': 'View More',
+    '阅读全文 →': 'Read More →',
+    '浏览新闻动态 →': 'Browse News →',
+    '查看详情 →': 'Details →',
+    '查看球队主页 →': 'Team Profile →',
+    '查看球队总档案 →': 'Team Profile →',
+    '全部榜单 →': 'Full Table →',
+    '⚽ 赛程速览': '⚽ Match Center',
+    '赛程速览': 'Match Center',
+    '进行中': 'Ongoing',
+    '已结束': 'Finished',
+    '已完赛': 'FT',
+    '未开始': 'Upcoming',
+    '时间待定': 'TBD',
+    '场地待定': 'Venue TBD',
+    '协会赛事': 'Association Cup',
+    '全部': 'All',
+    '学年：': 'Season:',
+    '类别：': 'Category:',
+    '全部所属球队': 'All Teams',
+    '最新注册': 'Newest',
+    '进球榜': 'Goals',
+    '助攻榜': 'Assists',
+    '荣誉榜': 'Honors',
+    '⚽ 射手榜': '⚽ Top Scorers',
+    '👟 助攻榜': '👟 Top Assists',
+    '🟨🟥 球员红黄牌榜': '🟨🟥 Player Cards',
+    '🛡️ 球队红黄牌榜': '🛡️ Team Cards',
+    '📊 小组赛积分榜': '📊 Group Standings',
+    '📈 本届赛事数据榜': '📈 Tournament Leaderboards',
+    '荣誉与名次摘要': 'Honors & Awards',
+    '冠军': 'Champion',
+    '亚军': 'Runner-up',
+    '季军': 'Third Place',
+    '🥇 金靴奖': '🥇 Golden Boot',
+    '🌟 FMVP': '🌟 Finals MVP',
+    '金靴奖': 'Golden Boot',
+    '轮次': 'P',
+    '胜': 'W',
+    '平': 'D',
+    '负': 'L',
+    '进/失': 'GF/GA',
+    '净胜球': 'GD',
+    '积分': 'Pts',
+    '排名': 'Rank',
+    '所属球队': 'Team',
+    '进球（点球）': 'Goals (Pen)',
+    '助攻': 'Assists',
+    '红牌 / 黄牌': 'Red / Yellow',
+    '红牌': 'Red',
+    '黄牌': 'Yellow',
+    '时间': 'Min',
+    '荣誉数量': 'Honors',
+    '历史场次': 'Played',
+    '总战绩': 'Record',
+    '胜率': 'Win Rate',
+    '球队球员': 'Players',
+    '进球': 'Goals',
+    '点球破门': 'Penalty Goal',
+    '失点球': 'Missed Pen',
+    '乌龙球': 'Own Goal',
+    '换人': 'Sub',
+    '现役': 'Active',
+    '退役': 'Retired',
+    '领队': 'Manager',
+    '主教练': 'Head Coach',
+    '教练': 'Coach',
+    '助理教练': 'Asst. Coach',
+    '书院足球队': 'College Teams',
+    '老乡杯足球队': 'Hometown Cup Teams',
+    '暂未绑定球队': 'No Team Linked',
+    '协会简介': 'Introduction',
+    '协会领导': 'Leadership',
+    '会史沿革': 'History',
+    '协会标识': 'Visual Identity',
+    '会徽': 'Emblem',
+    '会徽组合规范': 'Logo Lockup Guide',
+    '其他标识': 'Other Marks',
+    '周年标识': 'Anniversary',
+    '赛事标识': 'Tournament Mark',
+    '赛季标识': 'Season Mark',
+    '标语': 'Slogan',
+    '部门架构': 'Departments',
+    '联络方式': 'Contact',
+    '新生杯': 'Freshmen Cup',
+    '春季联赛': 'Spring League',
+    '秋季联赛': 'Autumn League',
+    '老乡杯': 'Hometown Cup',
+    '女足赛事': "Women's Cup",
+    '其他赛事': 'Other Events',
+    '协会要闻': 'Association',
+    '赛事战报': 'Match Report',
+    '绿茵人物': 'Features',
+    '校园交流': 'Campus Exchange',
+    '赛事通知': 'Competition',
+    '招新公告': 'Recruitment',
+    '训练安排': 'Training',
+    '常规通知': 'General',
+    '章程制度': 'Charter & Rules',
+    '竞赛规程': 'Regulations',
+    '报名表格': 'Entry Forms',
+    '裁判资料': 'Referee Docs',
+    '友情链接': 'Friendly Links',
+    '联系我们': 'Contact Us',
+    '官方平台': 'Follow Us',
+    '哔哩哔哩': 'Bilibili',
+    '抖音': 'Douyin',
+    '社团管理员入口': 'Admin Portal',
+    '本网站由铃加Rinka提供制作及技术支持': 'Built & maintained by Rinka',
+    '加入我们': 'Join Us',
+    '复制本页分享链接': 'Copy Share Link',
+    '上一页': 'Prev',
+    '下一页': 'Next',
+    '立即下载': 'Download',
+    '前往下载 / 查看 ↗': 'Open Link ↗',
+    '下载 / 查看文件': 'Download / View',
+    '← 返回新闻动态列表': '← Back to News',
+    '← 返回通知公告列表': '← Back to Notices',
+    '← 返回赛事列表': '← Back to Competitions',
+    '← 返回球队列表': '← Back to Teams',
+    '← 返回球员列表': '← Back to Players',
+    '← 返回完整榜单': '← Back to Leaderboard',
+    '← 返回参赛球队名单': '← Back to Team Squad',
+    '← 返回赛事详情': '← Back to Competition',
+    '← 返回球队详情': '← Back to Team',
+    '← 返回搜索结果': '← Back to Search',
+    '← 返回首页': '← Back to Home',
+    '📅 近期比赛': '📅 Recent Matches',
+    '暂无新闻动态': 'No news yet',
+    '暂无公开公告': 'No notices yet',
+    '暂无赛事': 'No competitions yet',
+    '暂无公开资料': 'No resources yet',
+    '暂无关联赛程或赛果记录': 'No match records yet',
+    '暂无登记荣誉记录': 'No honors recorded yet',
+    '暂无登记本届赛事球队官员': 'No officials recorded yet',
+    '暂未登记本届赛事球队官员': 'No officials recorded yet',
+    '暂未录入该队本届赛事球员': 'No squad players recorded yet',
+    '暂无已绑定的赛中事件记录': 'No match events recorded yet',
+    '暂无该榜单数据': 'No leaderboard data yet',
+    '暂无符合条件的赛事': 'No matching competitions',
+    '暂无符合条件的球员': 'No matching players',
+    '搜索新闻、赛事、球队、球员...': 'Search news, cups, teams, players...',
+    '搜索新闻、公告、赛事、球队、球员...': 'Search news, notices, cups, teams, players...',
+    '搜索新闻标题或摘要...': 'Search news...',
+    '搜索公告标题或内容...': 'Search notices...',
+    '搜索赛事名称、冠军或奖项...': 'Search competitions...',
+    '搜索球队名称...': 'Search teams...',
+    '搜索姓名、学号或班级...': 'Search name, ID or class...',
+    '搜索资料名称或说明...': 'Search resources...',
+  };
+
+  function translateText(raw) {
+    if (!raw || typeof raw !== 'string') return raw;
+    const trimmed = raw.trim();
+    if (!trimmed) return raw;
+    const lead = raw.slice(0, raw.indexOf(trimmed));
+    const tail = raw.slice(raw.indexOf(trimmed) + trimmed.length);
+
+    if (Object.prototype.hasOwnProperty.call(EXACT_ZH_TO_EN, trimmed)) {
+      return lead + EXACT_ZH_TO_EN[trimmed] + tail;
+    }
+
+    let out = trimmed;
+
+    // 常见动态模板转换
+    const patterns = [
+      [/^← 返回《(.+)》$/, '← Back to $1'],
+      [/^📅 赛程与赛果（共 (\d+) 场）$/, '📅 Fixtures & Results ($1 Matches)'],
+      [/^👥 参赛球队（共 (\d+) 支）$/, '👥 Participating Teams ($1)'],
+      [/^👔 球队官员（(\d+) 人）$/, '👔 Team Officials ($1)'],
+      [/^👥 参赛球员（(\d+) 人）$/, '👥 Squad Players ($1)'],
+      [/^🏆 荣誉记录（共 (\d+) 项）$/, '🏆 Honors ($1)'],
+      [/^👥 球队球员与个人数据（(\d+) 人）$/, '👥 Squad & Player Stats ($1)'],
+      [/^📋 历届赛事注册记录$/, '📋 Tournament History'],
+      [/^⚡ 赛中事件记录（共 (\d+) 条）$/, '⚡ Match Events ($1)'],
+      [/^🥇 冠军荣誉（(\d+)）$/, '🥇 Champions ($1)'],
+      [/^🥈 亚军荣誉（(\d+)）$/, '🥈 Runners-up ($1)'],
+      [/^🥉 季军荣誉（(\d+)）$/, '🥉 Third Place ($1)'],
+      [/^🏅 其他荣誉（(\d+)）$/, '🏅 Other Honors ($1)'],
+      [/^查看全部 (\d+) 人射手榜 →$/, 'View All $1 Scorers →'],
+      [/^查看全部 (\d+) 人助攻榜 →$/, 'View All $1 Assisters →'],
+      [/^查看全部 (\d+) 人红黄牌榜 →$/, 'View All $1 Player Cards →'],
+      [/^查看全部 (\d+) 支球队红黄牌榜 →$/, 'View All $1 Team Cards →'],
+      [/^查看更多（还有 (\d+) 场）$/, 'Show More ($1 left)'],
+      [/^已展示全部 (\d+) 场赛程与赛果$/, 'Showing all $1 matches'],
+      [/^已展示全部 (\d+) 场比赛$/, 'Showing all $1 matches'],
+      [/^查看赛中事件时间轴（(\d+) 条记录）$/, 'Match Timeline ($1 events)'],
+      [/^近期赛果 (\d+)$/, 'Results $1'],
+      [/^即将开赛 (\d+)$/, 'Upcoming $1'],
+      [/^(\d{4})-(\d{4})学年$/, '$1-$2 Season'],
+      [/^起止日期：(.+)$/, 'Dates: $1'],
+      [/^发布时间：(.+)$/, 'Published: $1'],
+      [/^更新时间：(.+)$/, 'Updated: $1'],
+      [/^归档人：(.+)$/, 'Archived by: $1'],
+      [/^编辑：(.+)$/, 'Editor: $1'],
+      [/^浏览次数：(\d+)$/, 'Views: $1'],
+      [/^地址：(.+)$/, 'Address: $1'],
+      [/^邮箱：(.+)$/, 'Email: $1'],
+      [/^成立于 (.+)$/, 'Est. $1'],
+      [/^队长：(.+)$/, 'Captain: $1'],
+      [/^学号：(.+)$/, 'Student ID: $1'],
+      [/^班级：(.+)$/, 'Class: $1'],
+      [/^位置：(.+)$/, 'Position: $1'],
+      [/^球队官员 (\d+) 人 · 参赛球员 (\d+) 人$/, '$1 Officials · $2 Players'],
+      [/^(\d+)胜 (\d+)平 (\d+)负$/, '$1W $2D $3L'],
+      [/^进球 \/ 失球（净胜 ([+-]?\d+)）$/, 'GF / GA (GD $1)'],
+      [/^(\d+) 球（(\d+)点）$/, '$1G ($2P)'],
+      [/^(\d+) 球$/, '$1 Goals'],
+      [/^(\d+) 次$/, '$1 Assists'],
+      [/^（(\d+)点）$/, ' ($1P)'],
+      [/^点球 (\d+) : (\d+)$/, 'Pens $1 : $2'],
+      [/^点 (\d+):(\d+)$/, 'P $1:$2'],
+      [/^第 (\d+) \/ (\d+) 页（共 (\d+) 条）$/, 'Page $1 / $2 ($3 items)'],
+      [/^⚽ 射手榜（(\d+)）$/, '⚽ Top Scorers ($1)'],
+      [/^👟 助攻榜（(\d+)）$/, '👟 Top Assists ($1)'],
+      [/^🟨🟥 球员红黄牌榜（(\d+)）$/, '🟨🟥 Player Cards ($1)'],
+      [/^🛡️ 球队红黄牌榜（(\d+)）$/, '🛡️ Team Cards ($1)'],
+      [/^⚽ 射手榜（共 (\d+) 项）$/, '⚽ Top Scorers ($1)'],
+      [/^👟 助攻榜（共 (\d+) 项）$/, '👟 Top Assists ($1)'],
+      [/^🟨🟥 球员红黄牌榜（共 (\d+) 项）$/, '🟨🟥 Player Cards ($1)'],
+      [/^🛡️ 球队红黄牌榜（共 (\d+) 项）$/, '🛡️ Team Cards ($1)'],
+      [/^精选影像图集（点击查看大图，共 (\d+) 张）$/, 'Photo Gallery (Click to zoom, $1 photos)'],
+      [/^相关新闻动态（(\d+)）$/, 'News ($1)'],
+      [/^相关通知公告（(\d+)）$/, 'Notices ($1)'],
+      [/^相关赛事（(\d+)）$/, 'Competitions ($1)'],
+      [/^相关球队（(\d+)）$/, 'Teams ($1)'],
+      [/^相关球员（(\d+)）$/, 'Players ($1)'],
+      [/^相关资料下载（(\d+)）$/, 'Resources ($1)'],
+      [/^代表 (.+)$/, 'For $1'],
+      [/^书院队：(.+)$/, 'College: $1'],
+      [/^老乡杯队：(.+)$/, 'Hometown: $1'],
+    ];
+
+    for (const [regex, rep] of patterns) {
+      if (regex.test(out)) {
+        out = out.replace(regex, rep);
+        return lead + out + tail;
+      }
+    }
+
+    // 赛中事件片段轻翻译
+    if (/^(进球|点球破门|失点球|乌龙球|黄牌|红牌|助攻)$/.test(out)) {
+      return lead + (EXACT_ZH_TO_EN[out] || out) + tail;
+    }
+    if (out.startsWith('（助攻：') && out.endsWith('）')) {
+      return lead + `(Assist: ${out.slice(4, -1)})` + tail;
+    }
+    if (out.startsWith('（造点：') && out.endsWith('）')) {
+      return lead + `(Won Pen: ${out.slice(4, -1)})` + tail;
+    }
+    if (out === '上 ') return 'In ';
+    if (out === '/ 下 ') return '/ Out ';
+    if (out === '号') return '';
+
+    return raw;
+  }
+
+  let currentLang = 'zh';
+  let currentTheme = 'light';
+  let observer = null;
+  let translating = false;
+  let origDocTitle = document.title || '西安交通大学学生足球协会官方网站';
+
+  try {
+    const savedLang = localStorage.getItem(LANG_KEY);
+    if (savedLang === 'en' || savedLang === 'zh') currentLang = savedLang;
+    const savedTheme = localStorage.getItem(THEME_KEY);
+    if (savedTheme === 'dark' || savedTheme === 'light') currentTheme = savedTheme;
+  } catch (_) {
+    // 隐私模式可能禁用 localStorage
+  }
+
+  function applyThemeToDom() {
+    document.documentElement.setAttribute('data-theme', currentTheme);
+    const btn = document.getElementById('themeToggleBtn');
+    if (btn) {
+      const isDark = currentTheme === 'dark';
+      const iconSvg = isDark
+        ? '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="5"></circle><line x1="12" y1="1" x2="12" y2="3"></line><line x1="12" y1="21" x2="12" y2="23"></line><line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line><line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line><line x1="1" y1="12" x2="3" y2="12"></line><line x1="21" y1="12" x2="23" y2="12"></line><line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line><line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line></svg>'
+        : '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path></svg>';
+      const label = currentLang === 'en' ? (isDark ? 'Light' : 'Dark') : (isDark ? '日间模式' : '夜间模式');
+      btn.innerHTML = `${iconSvg}<span>${label}</span>`;
+      btn.setAttribute('title', currentLang === 'en' ? (isDark ? 'Switch to Light Mode' : 'Switch to Dark Mode') : (isDark ? '切换为日间模式' : '切换为夜间模式'));
+    }
+  }
+
+  function updateLangButton() {
+    const btn = document.getElementById('langToggleBtn');
+    if (!btn) return;
+    const globeSvg =
+      '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><circle cx="12" cy="12" r="10"></circle><line x1="2" y1="12" x2="22" y2="12"></line><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"></path></svg>';
+    const label = currentLang === 'en' ? '中文' : 'EN';
+    btn.innerHTML = `${globeSvg}<span>${label}</span>`;
+    btn.setAttribute('title', currentLang === 'en' ? '切换为中文' : 'Switch to English');
+  }
+
+  function walkAndTranslate(root, toEnglish) {
+    if (!root) return;
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, null);
+    let node = walker.nextNode();
+    while (node) {
+      const parent = node.parentElement;
+      if (parent && !parent.closest('.prose, script, style, #themeToggleBtn, #langToggleBtn')) {
+        if (toEnglish) {
+          if (node._zhOrig === undefined) node._zhOrig = node.nodeValue;
+          const nextVal = translateText(node._zhOrig);
+          if (nextVal !== node.nodeValue) node.nodeValue = nextVal;
+        } else if (node._zhOrig !== undefined) {
+          if (node.nodeValue !== node._zhOrig) node.nodeValue = node._zhOrig;
+        }
+      }
+      node = walker.nextNode();
+    }
+
+    root.querySelectorAll('input[placeholder], textarea[placeholder]').forEach((el) => {
+      if (toEnglish) {
+        if (!el.hasAttribute('data-zh-ph')) el.setAttribute('data-zh-ph', el.getAttribute('placeholder') || '');
+        const orig = el.getAttribute('data-zh-ph') || '';
+        el.setAttribute('placeholder', translateText(orig));
+      } else if (el.hasAttribute('data-zh-ph')) {
+        el.setAttribute('placeholder', el.getAttribute('data-zh-ph') || '');
+      }
+    });
+  }
+
+  function applyLanguageToDom() {
+    document.documentElement.lang = currentLang === 'en' ? 'en' : 'zh-CN';
+    updateLangButton();
+    applyThemeToDom();
+
+    const toEnglish = currentLang === 'en';
+    translating = true;
+    try {
+      const targets = [
+        document.querySelector('.top-accent-bar'),
+        document.getElementById('mainNavBar'),
+        document.getElementById('homeCarouselHost'),
+        document.getElementById('appMain'),
+        document.querySelector('.site-footer'),
+      ];
+      targets.forEach((el) => walkAndTranslate(el, toEnglish));
+      if (toEnglish) {
+        if (document.title && !document.title.includes('XJTU')) {
+          origDocTitle = document.title;
+        }
+        document.title = 'XJTU Student Football Association (XJTUFA)';
+      } else if (origDocTitle) {
+        document.title = origDocTitle;
+      }
+    } finally {
+      translating = false;
+    }
+  }
+
+  function startObserver() {
+    if (observer || typeof MutationObserver === 'undefined') return;
+    observer = new MutationObserver(() => {
+      if (translating || currentLang !== 'en') return;
+      translating = true;
+      try {
+        walkAndTranslate(document.getElementById('homeCarouselHost'), true);
+        walkAndTranslate(document.getElementById('appMain'), true);
+        walkAndTranslate(document.querySelector('.site-footer'), true);
+      } finally {
+        translating = false;
+      }
+    });
+    const opts = { childList: true, subtree: true };
+    const main = document.getElementById('appMain');
+    const carousel = document.getElementById('homeCarouselHost');
+    const footer = document.querySelector('.site-footer');
+    if (main) observer.observe(main, opts);
+    if (carousel) observer.observe(carousel, opts);
+    if (footer) observer.observe(footer, opts);
+  }
+
+  function init(onLangChanged) {
+    applyThemeToDom();
+    updateLangButton();
+    startObserver();
+
+    const themeBtn = document.getElementById('themeToggleBtn');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        currentTheme = currentTheme === 'dark' ? 'light' : 'dark';
+        try {
+          localStorage.setItem(THEME_KEY, currentTheme);
+        } catch (_) {
+          // 忽略
+        }
+        applyThemeToDom();
+      });
+    }
+
+    const langBtn = document.getElementById('langToggleBtn');
+    if (langBtn) {
+      langBtn.addEventListener('click', () => {
+        currentLang = currentLang === 'en' ? 'zh' : 'en';
+        try {
+          localStorage.setItem(LANG_KEY, currentLang);
+        } catch (_) {
+          // 忽略
+        }
+        applyLanguageToDom();
+        if (typeof onLangChanged === 'function') onLangChanged(currentLang);
+      });
+    }
+
+    if (currentLang === 'en') {
+      applyLanguageToDom();
+    }
+  }
+
+  // 页面加载初期立即应用夜间模式避免白屏闪烁
+  applyThemeToDom();
+
+  global.SiteI18n = {
+    init,
+    applyLanguageToDom,
+    applyThemeToDom,
+    getLang: () => currentLang,
+    getTheme: () => currentTheme,
+    t: (zh) => (currentLang === 'en' ? translateText(zh) : zh),
+  };
+})(window);

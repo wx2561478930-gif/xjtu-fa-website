@@ -94,22 +94,22 @@
                     m.away_penalty_score !== undefined;
                   return `
                     <a href="#/archives/${m.archive_id}" class="match-ticker-card ${idx === defaultIdx ? 'is-active' : ''}" data-ticker-idx="${idx}">
+                      <div class="match-ticker-top">
+                        <div class="match-ticker-archive" title="${escapeHtml(m.archive_title)}">${escapeHtml(m.archive_title || '协会赛事')}</div>
+                      </div>
                       <div class="match-ticker-main">
                         <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.home_team_name)}" title="${escapeHtml(m.home_team_name)}" class="match-ticker-logo" loading="lazy">
                         <div class="match-ticker-center">
                           ${
                             isComp
                               ? `<div class="match-ticker-score">${m.home_score ?? 0} : ${m.away_score ?? 0}</div>
-                                 ${hasPen ? `<div class="match-ticker-pen">点 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}
-                                 <span class="match-ticker-state is-done">已完赛</span>`
-                              : `<div class="match-ticker-time">${formatTickerTimeHtml(m.match_time)}</div>
-                                 <span class="match-ticker-state is-up">未开始</span>`
+                                 ${hasPen ? `<div class="match-ticker-pen">点 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}`
+                              : `<div class="match-ticker-time">${formatTickerTimeHtml(m.match_time)}</div>`
                           }
                         </div>
                         <img src="${escapeHtml(m.away_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.away_team_name)}" title="${escapeHtml(m.away_team_name)}" class="match-ticker-logo" loading="lazy">
                       </div>
                       <div class="match-ticker-meta">
-                        <div class="match-ticker-archive" title="${escapeHtml(m.archive_title)}">${escapeHtml(m.archive_title || '协会赛事')}</div>
                         <div class="match-ticker-venue" title="${escapeHtml(m.venue || '')}">${escapeHtml(m.venue || '场地待定')}</div>
                       </div>
                     </a>
@@ -459,18 +459,18 @@
       `;
     }
 
-    // 3. 赛事数据榜（均带球员照片与号码徽章，默认显示前 5 名，点击榜单进入完整二级榜单页）
+    // 3. 赛事数据榜（整卡可点击跳转至完整二级榜单页，不在赛事页内直接跳球员页）
     const boardCards = [];
 
     if (topScorers.length) {
       const preview = topScorers.slice(0, LEADERBOARD_PREVIEW_LIMIT);
       const href = `#/archives/${archiveId}/leaderboards/scorers`;
       boardCards.push(`
-        <div class="lb-card">
-          <a href="${href}" class="lb-card-head">
+        <a href="${href}" class="lb-card lb-card-link">
+          <div class="lb-card-head">
             <span class="lb-card-title">⚽ 射手榜</span>
             <span class="lb-card-more">全部榜单 →</span>
-          </a>
+          </div>
           ${preview
             .map(
               (s, idx) => `
@@ -479,7 +479,7 @@
                 <span class="badge ${idx < 3 ? 'badge-gold' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(s.jersey_number, true)}
-                <a href="#/players/${s.player_id}" style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</a>
+                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>
                 <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.team_name || '')}</span>
               </div>
               <strong style="color:var(--xjtu-blue);white-space:nowrap;">${s.goals} 球${s.penalties > 0 ? `（${s.penalties}点）` : ''}</strong>
@@ -487,8 +487,8 @@
           `
             )
             .join('')}
-          ${topScorers.length > LEADERBOARD_PREVIEW_LIMIT ? `<a href="${href}" class="lb-footer-link">查看全部 ${topScorers.length} 人射手榜 →</a>` : ''}
-        </div>
+          ${topScorers.length > LEADERBOARD_PREVIEW_LIMIT ? `<div class="lb-footer-link">查看全部 ${topScorers.length} 人射手榜 →</div>` : ''}
+        </a>
       `);
     }
 
@@ -497,11 +497,11 @@
       const preview = topAssisters.slice(0, LEADERBOARD_PREVIEW_LIMIT);
       const href = `#/archives/${archiveId}/leaderboards/assists`;
       boardCards.push(`
-        <div class="lb-card">
-          <a href="${href}" class="lb-card-head">
+        <a href="${href}" class="lb-card lb-card-link">
+          <div class="lb-card-head">
             <span class="lb-card-title">👟 助攻榜</span>
             <span class="lb-card-more">全部榜单 →</span>
-          </a>
+          </div>
           ${preview
             .map(
               (a, idx) => `
@@ -510,7 +510,7 @@
                 <span class="badge ${idx < 3 ? 'badge-blue' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(a.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(a.jersey_number, true)}
-                <a href="#/players/${a.player_id}" style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</a>
+                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</span>
                 <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.team_name || '')}</span>
               </div>
               <strong style="color:var(--pitch-green);white-space:nowrap;">${a.assists} 次</strong>
@@ -518,8 +518,8 @@
           `
             )
             .join('')}
-          ${topAssisters.length > LEADERBOARD_PREVIEW_LIMIT ? `<a href="${href}" class="lb-footer-link">查看全部 ${topAssisters.length} 人助攻榜 →</a>` : ''}
-        </div>
+          ${topAssisters.length > LEADERBOARD_PREVIEW_LIMIT ? `<div class="lb-footer-link">查看全部 ${topAssisters.length} 人助攻榜 →</div>` : ''}
+        </a>
       `);
     }
 
@@ -527,11 +527,11 @@
       const preview = playerCards.slice(0, LEADERBOARD_PREVIEW_LIMIT);
       const href = `#/archives/${archiveId}/leaderboards/player_cards`;
       boardCards.push(`
-        <div class="lb-card">
-          <a href="${href}" class="lb-card-head">
+        <a href="${href}" class="lb-card lb-card-link">
+          <div class="lb-card-head">
             <span class="lb-card-title">🟨🟥 球员红黄牌榜</span>
             <span class="lb-card-more">全部榜单 →</span>
-          </a>
+          </div>
           ${preview
             .map(
               (c, idx) => `
@@ -540,7 +540,7 @@
                 <span class="badge badge-gray">${idx + 1}</span>
                 <img src="${escapeHtml(c.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(c.jersey_number, true)}
-                <a href="#/players/${c.player_id}" style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</a>
+                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</span>
                 <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name || '')}</span>
               </div>
               <span style="white-space:nowrap;font-weight:700;">🟥 ${c.red_cards} · 🟨 ${c.yellow_cards}</span>
@@ -548,8 +548,8 @@
           `
             )
             .join('')}
-          ${playerCards.length > LEADERBOARD_PREVIEW_LIMIT ? `<a href="${href}" class="lb-footer-link">查看全部 ${playerCards.length} 人红黄牌榜 →</a>` : ''}
-        </div>
+          ${playerCards.length > LEADERBOARD_PREVIEW_LIMIT ? `<div class="lb-footer-link">查看全部 ${playerCards.length} 人红黄牌榜 →</div>` : ''}
+        </a>
       `);
     }
 
@@ -557,11 +557,11 @@
       const preview = teamCards.slice(0, LEADERBOARD_PREVIEW_LIMIT);
       const href = `#/archives/${archiveId}/leaderboards/team_cards`;
       boardCards.push(`
-        <div class="lb-card">
-          <a href="${href}" class="lb-card-head">
+        <a href="${href}" class="lb-card lb-card-link">
+          <div class="lb-card-head">
             <span class="lb-card-title">🛡️ 球队红黄牌榜</span>
             <span class="lb-card-more">全部榜单 →</span>
-          </a>
+          </div>
           ${preview
             .map(
               (c, idx) => `
@@ -569,15 +569,15 @@
               <div class="lb-row-left">
                 <span class="badge badge-gray">${idx + 1}</span>
                 <img src="${escapeHtml(c.team_logo || '/assets/logo-default.svg')}" alt="" style="width:24px;height:24px;object-fit:contain;border-radius:4px;flex-shrink:0;">
-                <a href="#/teams/${c.team_id}" style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name)}</a>
+                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name)}</span>
               </div>
               <span style="white-space:nowrap;font-weight:700;">🟥 ${c.red_cards} · 🟨 ${c.yellow_cards}</span>
             </div>
           `
             )
             .join('')}
-          ${teamCards.length > LEADERBOARD_PREVIEW_LIMIT ? `<a href="${href}" class="lb-footer-link">查看全部 ${teamCards.length} 支球队红黄牌榜 →</a>` : ''}
-        </div>
+          ${teamCards.length > LEADERBOARD_PREVIEW_LIMIT ? `<div class="lb-footer-link">查看全部 ${teamCards.length} 支球队红黄牌榜 →</div>` : ''}
+        </a>
       `);
     }
 
@@ -1131,43 +1131,24 @@
     }
   }
 
-  /* ---------- 6. 球员列表页（筛选切换零闪烁） ---------- */
+  /* ---------- 6. 球员列表页（仅显示照片、姓名、号码与所属球队，不显示进球和荣誉数） ---------- */
   function renderPlayerCard(p) {
     const teamTags = [];
-    if (p.college_team) teamTags.push(`<span class="badge badge-blue" style="font-size:11.5px;">${escapeHtml(p.college_team.name)}</span>`);
-    if (p.hometown_team) teamTags.push(`<span class="badge badge-green" style="font-size:11.5px;">${escapeHtml(p.hometown_team.name)}</span>`);
-    const isRetired = p.career_status === '退役';
+    if (p.college_team) teamTags.push(`<span class="badge badge-blue" style="font-size:12px;">${escapeHtml(p.college_team.name)}</span>`);
+    if (p.hometown_team) teamTags.push(`<span class="badge badge-green" style="font-size:12px;">${escapeHtml(p.hometown_team.name)}</span>`);
 
     return `
       <a href="#/players/${p.id}" class="player-card">
         <div class="player-card-top">
           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.name)}" class="player-card-photo" loading="lazy">
           <div class="player-card-meta">
-            <h3 class="player-card-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-              ${renderJerseyBadge(p.jersey_number, true)}
+            <h3 class="player-card-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
+              ${renderJerseyBadge(p.jersey_number)}
               <span>${escapeHtml(p.name)}</span>
-              <span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}" style="font-size:11px;padding:1px 6px;">${escapeHtml(p.career_status || '现役')}</span>
             </h3>
-            <div class="player-card-sub">
-              ${p.student_id ? `<div>学号：${escapeHtml(p.student_id)}</div>` : ''}
-              ${p.class_name ? `<div>班级：${escapeHtml(p.class_name)}</div>` : ''}
-              ${p.position ? `<div>位置：${escapeHtml(p.position)}</div>` : ''}
+            <div style="display:flex;gap:6px;flex-wrap:wrap;">
+              ${teamTags.length ? teamTags.join('') : '<span class="badge badge-gray" style="font-size:11.5px;">暂未绑定球队</span>'}
             </div>
-            ${teamTags.length ? `<div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:6px;">${teamTags.join('')}</div>` : ''}
-          </div>
-        </div>
-        <div class="player-card-stats">
-          <div>
-            <div class="player-mini-stat-val">${p.goals || 0}</div>
-            <div class="player-mini-stat-lbl">进球</div>
-          </div>
-          <div>
-            <div class="player-mini-stat-val" style="color:var(--pitch-green);">${p.assists || 0}</div>
-            <div class="player-mini-stat-lbl">助攻</div>
-          </div>
-          <div>
-            <div class="player-mini-stat-val" style="color:#b45309;">${p.honors_count || 0}</div>
-            <div class="player-mini-stat-lbl">荣誉</div>
           </div>
         </div>
       </a>
@@ -1261,8 +1242,8 @@
       : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的球员</div><p style="margin:0;font-size:13px;">管理员可在后台「球员管理」中添加球员信息</p></div>';
   }
 
-  /* ---------- 7. 球员详情页 ---------- */
-  async function renderPlayerDetailPage(mainEl, playerId) {
+  /* ---------- 7. 球员详情页（智能返回来源页面） ---------- */
+  async function renderPlayerDetailPage(mainEl, playerId, returnInfo = null) {
     mainEl.innerHTML = '<div class="loading-box">正在加载球员档案...</div>';
     const data = await apiFetch(`/api/public/players/${playerId}`);
     const p = data.item;
@@ -1271,10 +1252,13 @@
     const manualHonors = Array.isArray(p.honors_list) ? p.honors_list : [];
     const allHonors = [...autoHonors, ...manualHonors];
 
+    const backHref = (returnInfo && returnInfo.href) || '#/players';
+    const backLabel = (returnInfo && returnInfo.label) || '← 返回球员列表';
+
     mainEl.innerHTML = `
       <div class="container detail-container">
         <div class="detail-breadcrumb">
-          <a href="#/players" class="btn btn-outline btn-sm">← 返回球员列表</a>
+          <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
         </div>
 
         <div class="player-hero-card">

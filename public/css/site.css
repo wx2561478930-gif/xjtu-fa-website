@@ -372,9 +372,9 @@
   padding-bottom: 56px;
 }
 
-/* ================= 首页新闻滚动轮播大展板 ================= */
+/* ================= 首页新闻滚动轮播大展板（模糊氛围背景 + 3:2 舞台框，无损兼容 4:3 与 16:9 封面） ================= */
 .news-carousel-section {
-  background: #004e97;
+  background: #00356b;
   position: relative;
   overflow: hidden;
 }
@@ -382,7 +382,7 @@
 .news-carousel-viewport {
   position: relative;
   width: 100%;
-  height: 470px;
+  min-height: 440px;
   overflow: hidden;
 }
 
@@ -391,48 +391,93 @@
   inset: 0;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 0.55s ease;
+  transition: opacity 0.5s ease;
   display: flex;
-  align-items: flex-end;
+  align-items: center;
+  padding: 28px 0 46px;
 }
 
 .news-carousel-slide.active {
+  position: relative;
   opacity: 1;
   pointer-events: auto;
   z-index: 2;
 }
 
-.news-carousel-bg {
+.news-carousel-ambient {
   position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+  inset: -24px;
+  width: calc(100% + 48px);
+  height: calc(100% + 48px);
   object-fit: cover;
-  transform: scale(1.01);
-  transition: transform 6s ease;
-}
-
-.news-carousel-slide.active .news-carousel-bg {
-  transform: scale(1.05);
+  filter: blur(26px) brightness(0.45) saturate(1.2);
+  transform: scale(1.06);
+  pointer-events: none;
 }
 
 .news-carousel-scrim {
   position: absolute;
   inset: 0;
   background: linear-gradient(
-    180deg,
-    rgba(0, 78, 151, 0.14) 0%,
-    rgba(0, 78, 151, 0.42) 48%,
-    rgba(0, 78, 151, 0.92) 100%
+    135deg,
+    rgba(0, 48, 98, 0.72) 0%,
+    rgba(0, 78, 151, 0.56) 55%,
+    rgba(8, 22, 44, 0.84) 100%
   );
+  pointer-events: none;
 }
 
-.news-carousel-content {
+.news-carousel-stage {
   position: relative;
   z-index: 3;
+  display: grid;
+  grid-template-columns: minmax(0, 1.18fr) minmax(0, 1fr);
+  align-items: center;
+  gap: 36px;
+  padding-left: 56px;
+  padding-right: 56px;
+}
+
+.news-carousel-media-frame {
+  display: block;
   width: 100%;
-  padding-bottom: 58px;
+  aspect-ratio: 3 / 2;
+  max-height: 390px;
+  border-radius: 14px;
+  overflow: hidden;
+  border: 2px solid rgba(255, 255, 255, 0.28);
+  box-shadow: 0 18px 42px rgba(0, 0, 0, 0.38);
+  background: rgba(0, 28, 58, 0.5);
+}
+
+.news-carousel-media-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center 30%;
+  display: block;
+  transition: transform 0.5s ease;
+}
+
+.news-carousel-media-frame:hover .news-carousel-media-img {
+  transform: scale(1.03);
+}
+
+.news-carousel-info {
   color: #ffffff;
+  min-width: 0;
+}
+
+.news-carousel-cta {
+  background: linear-gradient(135deg, #e5ba56, #c89b3c);
+  color: #0f172a;
+  font-weight: 800;
+  border: none;
+}
+
+.news-carousel-cta:hover {
+  color: #0f172a;
+  filter: brightness(1.06);
 }
 
 .news-carousel-meta {
@@ -563,26 +608,40 @@
   background: #f3d37a;
 }
 
-@media (max-width: 820px) {
+@media (max-width: 900px) {
   .news-carousel-viewport {
-    height: 360px;
+    min-height: 0;
   }
-  .news-carousel-content {
-    padding-bottom: 46px;
+  .news-carousel-slide {
+    padding: 18px 0 42px;
+  }
+  .news-carousel-stage {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding-left: 18px;
+    padding-right: 18px;
+  }
+  .news-carousel-media-frame {
+    max-height: 290px;
+  }
+  .news-carousel-title {
+    font-size: 20px;
+    margin-bottom: 8px;
   }
   .news-carousel-summary {
     display: none;
   }
   .carousel-arrow {
-    width: 36px;
-    height: 36px;
-    font-size: 20px;
+    width: 34px;
+    height: 34px;
+    font-size: 18px;
+    top: 34%;
   }
   .carousel-prev {
-    left: 10px;
+    left: 8px;
   }
   .carousel-next {
-    right: 10px;
+    right: 8px;
   }
 }
 
@@ -3310,18 +3369,26 @@ a.honor-pill-other:hover {
   color: #15803d;
 }
 
-.match-ticker-meta {
-  border-top: 1px dashed var(--border-color);
-  padding-top: 7px;
+.match-ticker-top {
+  border-bottom: 1px dashed var(--border-color);
+  padding-bottom: 6px;
   text-align: center;
   font-size: 11.5px;
-  line-height: 1.45;
+  line-height: 1.35;
+}
+
+.match-ticker-meta {
+  border-top: 1px dashed var(--border-color);
+  padding-top: 6px;
+  text-align: center;
+  font-size: 11.5px;
+  line-height: 1.4;
   color: var(--text-muted);
 }
 
 .match-ticker-archive {
-  color: var(--text-secondary);
-  font-weight: 700;
+  color: var(--xjtu-blue-dark);
+  font-weight: 800;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -3341,6 +3408,19 @@ a.honor-pill-other:hover {
   background: #fafcff;
   display: flex;
   flex-direction: column;
+}
+
+.lb-card-link {
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition), box-shadow var(--transition), transform var(--transition);
+}
+
+.lb-card-link:hover {
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-sm);
+  transform: translateY(-2px);
+  color: inherit;
 }
 
 .lb-card-head {
@@ -3477,4 +3557,172 @@ a.honor-pill-other:hover {
     padding: 8px 6px;
     font-size: 13px;
   }
+}
+
+/* ================= 夜间模式（Dark Mode）官网全组件适配 ================= */
+[data-theme="dark"] .top-accent-bar {
+  background: #071426;
+  border-bottom: 1px solid #1b3152;
+}
+
+[data-theme="dark"] .site-header {
+  background-color: #0e1a2e !important;
+  border-bottom-color: #1f3354;
+}
+
+[data-theme="dark"] .site-header .brand-name-img {
+  filter: brightness(0) invert(1);
+}
+
+[data-theme="dark"] .main-nav-bar {
+  background: rgba(14, 24, 42, 0.96);
+  border-top-color: #1f3354;
+  border-bottom-color: #2563eb;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
+}
+
+[data-theme="dark"] .mobile-drawer {
+  background: #0f1b30;
+  border-top-color: #1f3354;
+}
+
+[data-theme="dark"] .header-search {
+  background: #0b1322;
+  border-color: #2d4466;
+}
+
+[data-theme="dark"] .header-search:focus-within {
+  background: #132138;
+}
+
+[data-theme="dark"] .page-banner {
+  background: linear-gradient(135deg, #0b1c36 0%, #102a4e 100%);
+  border-bottom: 1px solid #1f3960;
+}
+
+[data-theme="dark"] .detail-card,
+[data-theme="dark"] .news-card,
+[data-theme="dark"] .notice-card,
+[data-theme="dark"] .resource-card,
+[data-theme="dark"] .archive-row-card,
+[data-theme="dark"] .archive-comp-col .comp-section,
+[data-theme="dark"] .match-card,
+[data-theme="dark"] .match-ticker-card,
+[data-theme="dark"] .team-crest-card,
+[data-theme="dark"] .player-card,
+[data-theme="dark"] .football-stat-box,
+[data-theme="dark"] .about-sidebar,
+[data-theme="dark"] .about-main-card,
+[data-theme="dark"] .dept-card,
+[data-theme="dark"] .identity-file-card,
+[data-theme="dark"] .join-us-section,
+[data-theme="dark"] .filter-toolbar,
+[data-theme="dark"] .term-accordion {
+  background: #131e31;
+  border-color: #243550;
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .match-ticker-card.is-active {
+  background: linear-gradient(180deg, #182b47 0%, #131e31 100%);
+  border-color: #4da3ff;
+}
+
+[data-theme="dark"] .match-ticker-arrow {
+  background: #16243a;
+  border-color: #354c70;
+  color: #e8eef8;
+}
+
+[data-theme="dark"] .match-card-head,
+[data-theme="dark"] .match-events-details,
+[data-theme="dark"] .lb-card,
+[data-theme="dark"] .archive-team-crest-card,
+[data-theme="dark"] .roster-player-chip,
+[data-theme="dark"] .honor-summary-box,
+[data-theme="dark"] .honor-medal-card,
+[data-theme="dark"] .match-event-row,
+[data-theme="dark"] .attachment-item,
+[data-theme="dark"] .qr-card,
+[data-theme="dark"] .term-accordion summary,
+[data-theme="dark"] .team-crest-logo-wrap,
+[data-theme="dark"] .leader-row,
+[data-theme="dark"] .lb-full-table th {
+  background: #18263d;
+  border-color: #273b59;
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .team-hero-card,
+[data-theme="dark"] .player-hero-card {
+  background: linear-gradient(135deg, #132138 0%, #182b47 100%);
+  border-color: #2c4770;
+}
+
+[data-theme="dark"] .filter-pill,
+[data-theme="dark"] .team-cat-tab {
+  background: #16243a;
+  border-color: #2d4466;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .filter-pill.active,
+[data-theme="dark"] .team-cat-tab.active {
+  background: #005bb0;
+  border-color: #3b82f6;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .honor-tier-gold {
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.28) 0%, rgba(234, 179, 8, 0.2) 100%);
+  border-color: #ca8a04;
+}
+[data-theme="dark"] .honor-tier-gold .honor-tier-heading,
+[data-theme="dark"] .honor-pill-gold {
+  color: #fde047;
+}
+[data-theme="dark"] .honor-pill-gold {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #ca8a04;
+}
+
+[data-theme="dark"] .honor-tier-silver {
+  background: linear-gradient(135deg, rgba(100, 116, 139, 0.28) 0%, rgba(148, 163, 184, 0.2) 100%);
+  border-color: #64748b;
+}
+[data-theme="dark"] .honor-tier-silver .honor-tier-heading,
+[data-theme="dark"] .honor-pill-silver {
+  color: #e2e8f0;
+}
+[data-theme="dark"] .honor-pill-silver {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #64748b;
+}
+
+[data-theme="dark"] .honor-tier-bronze {
+  background: linear-gradient(135deg, rgba(154, 52, 18, 0.3) 0%, rgba(194, 65, 12, 0.2) 100%);
+  border-color: #c2410c;
+}
+[data-theme="dark"] .honor-tier-bronze .honor-tier-heading,
+[data-theme="dark"] .honor-pill-bronze {
+  color: #fdba74;
+}
+[data-theme="dark"] .honor-pill-bronze {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #c2410c;
+}
+
+[data-theme="dark"] .honor-tier-other {
+  background: linear-gradient(135deg, rgba(30, 58, 138, 0.3) 0%, rgba(37, 99, 235, 0.2) 100%);
+  border-color: #3b82f6;
+}
+[data-theme="dark"] .honor-pill-other {
+  background: rgba(15, 23, 42, 0.65);
+  border-color: #3b82f6;
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .site-footer {
+  background: #071324;
+  border-top: 1px solid #1b3152;
 }

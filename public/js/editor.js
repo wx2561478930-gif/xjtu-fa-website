@@ -1,6 +1,6 @@
 /* =========================================================
    轻量所见即所得富文本编辑器（零外部 CDN 依赖）
-   支持：标题、加粗、斜体、下划线、列表、引用、链接、本地图片自动压缩上传、清格式
+   支持：标题、加粗、斜体、下划线、对齐、首行缩进、列表、引用、分割线、链接、图片上传、清格式
    ========================================================= */
 (function (global) {
   const { uploadImageWithCompress, showToast } = global.AppApi;
@@ -29,14 +29,21 @@
       { label: 'I', cmd: 'italic', title: '斜体', style: 'font-style:italic;' },
       { label: 'U', cmd: 'underline', title: '下划线', style: 'text-decoration:underline;' },
       { sep: true },
+      { label: '左对齐', action: 'align', val: 'left', title: '段落左对齐' },
+      { label: '居中', action: 'align', val: 'center', title: '段落居中对齐' },
+      { label: '右对齐', action: 'align', val: 'right', title: '段落右对齐' },
+      { label: '两端对齐', action: 'align', val: 'justify', title: '段落两端对齐' },
+      { label: '首行缩进', action: 'indentFirst', title: '切换选中段落首行缩进 2 字符（可多选段落）' },
+      { sep: true },
       { label: '无序列表', cmd: 'insertUnorderedList', title: '插入无序列表' },
       { label: '有序列表', cmd: 'insertOrderedList', title: '插入有序列表' },
       { label: '引用', cmd: 'formatBlock', val: 'BLOCKQUOTE', title: '插入引用说明块' },
+      { label: '分割线', cmd: 'insertHorizontalRule', title: '插入水平分割线' },
       { sep: true },
       { label: '插入链接', action: 'link', title: '插入超链接' },
       { label: '插入图片', action: 'image', title: '上传本地图片（自动压缩节省空间）' },
       { sep: true },
-      { label: '清除格式', cmd: 'removeFormat', title: '清除选中文字的多余格式' },
+      { label: '清除格式', action: 'clearFormat', title: '清除选中文字的多余格式、对齐与缩进' },
     ];
 
     const editor = document.createElement('div');
@@ -63,6 +70,80 @@
         sel.removeAllRanges();
         sel.addRange(savedRange);
       }
+    }
+
+    const BLOCK_TAGS = new Set(['P', 'DIV', 'H1', 'H2', 'H3', 'H4', 'BLOCKQUOTE', 'LI']);
+
+    function findClosestBlock(node) {
+      let cur = node && node.nodeType === 3 ? node.parentElement : node;
+      while (cur && cur !== editor) {
+        if (BLOCK_TAGS.has(cur.tagName)) return cur;
+        cur = cur.parentElement;
+      }
+      return null;
+    }
+
+    function getSelectedBlocks() {
+      const sel = window.getSelection();
+      if (!sel || sel.rangeCount === 0) return [];
+      const range = sel.getRangeAt(0);
+      if (!editor.contains(range.commonAncestorContainer)) return [];
+
+      const allBlocks = Array.from(editor.querySelectorAll('p, div, h1, h2, h3, h4, blockquote, li')).filter(
+        (el) => el !== editor && !el.querySelector('p, div, h1, h2, h3, h4, blockquote, li')
+      );
+      const matched = allBlocks.filter((el) => {
+        try {
+          return range.intersectsNode(el);
+        } catch (_) {
+          return false;
+        }
+      });
+      if (matched.length > 0) return matched;
+
+      const single = findClosestBlock(range.startContainer);
+      if (single) return [single];
+
+      // 光标位于裸文本节点时自动包一层 <p>
+      document.execCommand('formatBlock', false, 'P');
+      const wrapped = findClosestBlock(window.getSelection().anchorNode);
+      return wrapped ? [wrapped] : [];
+    }
+
+    function applyAlignment(alignVal) {
+      const blocks = getSelectedBlocks();
+      if (blocks.length > 0) {
+        blocks.forEach((b) => {
+          b.style.textAlign = alignVal === 'left' ? '' : alignVal;
+          b.removeAttribute('align');
+        });
+        return;
+      }
+      const cmdMap = {
+        left: 'justifyLeft',
+        center: 'justifyCenter',
+        right: 'justifyRight',
+        justify: 'justifyFull',
+      };
+      if (cmdMap[alignVal]) document.execCommand(cmdMap[alignVal], false, null);
+    }
+
+    function toggleFirstLineIndent() {
+      const blocks = getSelectedBlocks();
+      if (!blocks.length) {
+        showToast('请先点击需要缩进的段落', 'info', 1600);
+        return;
+      }
+      const allIndented = blocks.every((b) => b.style.textIndent === '2em' || b.classList.contains('text-indent-2'));
+      blocks.forEach((b) => {
+        if (allIndented) {
+          b.style.textIndent = '';
+          b.classList.remove('text-indent-2');
+        } else {
+          b.style.textIndent = '2em';
+          b.classList.add('text-indent-2');
+        }
+      });
     }
 
     editor.addEventListener('keyup', saveSelection);
@@ -124,6 +205,18 @@
         } else if (item.action === 'image') {
           fileInput.value = '';
           fileInput.click();
+        } else if (item.action === 'align') {
+          applyAlignment(item.val);
+        } else if (item.action === 'indentFirst') {
+          toggleFirstLineIndent();
+        } else if (item.action === 'clearFormat') {
+          document.execCommand('removeFormat', false, null);
+          getSelectedBlocks().forEach((b) => {
+            b.style.textAlign = '';
+            b.style.textIndent = '';
+            b.classList.remove('text-indent-2', 'text-left', 'text-center', 'text-right', 'text-justify');
+            b.removeAttribute('align');
+          });
         } else if (item.cmd) {
           document.execCommand(item.cmd, false, item.val || null);
         }
@@ -159,6 +252,18 @@
       },
       setHtml(html) {
         editor.innerHTML = html || '<p></p>';
+      },
+      getImages() {
+        const urls = [];
+        const seen = new Set();
+        editor.querySelectorAll('img[src]').forEach((img) => {
+          const src = (img.getAttribute('src') || '').trim();
+          if (src && !seen.has(src)) {
+            seen.add(src);
+            urls.push(src);
+          }
+        });
+        return urls;
       },
       focus() {
         editor.focus();

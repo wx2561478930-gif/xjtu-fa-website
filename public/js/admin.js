@@ -911,9 +911,11 @@
             <input type="hidden" id="nwCoverUrl" value="${escapeHtml(existing ? existing.cover_image : '')}">
             <div style="display:flex;gap:8px;flex-wrap:wrap;">
               <button type="button" class="btn btn-outline btn-sm" id="nwCoverUploadBtn">上传封面</button>
+              <button type="button" class="btn btn-outline btn-sm" id="nwPickBodyImgBtn">从正文图片选择</button>
               <button type="button" class="btn btn-ghost btn-sm" id="nwCoverClearBtn">清除</button>
             </div>
           </div>
+          <div id="nwBodyImgPicker" class="hidden" style="margin-top:10px;padding:10px 12px;background:#f8fbff;border:1px solid #cbdcf5;border-radius:var(--radius-sm);"></div>
         </div>
 
         <div class="form-group">
@@ -946,6 +948,45 @@
     document.getElementById('nwCoverClearBtn').addEventListener('click', () => {
       document.getElementById('nwCoverUrl').value = '';
       document.getElementById('nwCoverPreview').src = '/assets/hero-default.svg';
+    });
+    document.getElementById('nwPickBodyImgBtn').addEventListener('click', () => {
+      const picker = document.getElementById('nwBodyImgPicker');
+      const imgs = typeof editor.getImages === 'function' ? editor.getImages() : [];
+      if (!imgs.length) {
+        picker.classList.add('hidden');
+        showToast('正文中暂未插入图片，请先在下方正文插入图片或直接上传封面', 'warning');
+        return;
+      }
+      const curUrl = document.getElementById('nwCoverUrl').value.trim();
+      picker.innerHTML = `
+        <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
+          <span style="font-size:12.5px;font-weight:700;color:var(--xjtu-blue-dark);">点击选择正文图片作为封面（共 ${imgs.length} 张）</span>
+          <button type="button" class="btn btn-ghost btn-sm" id="nwCloseBodyPickerBtn" style="padding:2px 8px;">收起</button>
+        </div>
+        <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(96px,1fr));gap:8px;">
+          ${imgs
+            .map(
+              (url, idx) => `
+            <button type="button" data-pick-body-img="${escapeHtml(url)}" style="padding:3px;border-radius:6px;border:2px solid ${url === curUrl ? 'var(--xjtu-blue)' : 'var(--border-color)'};background:#fff;cursor:pointer;overflow:hidden;" title="设为封面（图 ${idx + 1}）">
+              <img src="${escapeHtml(url)}" alt="正文图 ${idx + 1}" style="width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:4px;display:block;">
+            </button>
+          `
+            )
+            .join('')}
+        </div>
+      `;
+      picker.classList.remove('hidden');
+      const closeBtn = document.getElementById('nwCloseBodyPickerBtn');
+      if (closeBtn) closeBtn.addEventListener('click', () => picker.classList.add('hidden'));
+      picker.querySelectorAll('[data-pick-body-img]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const chosen = btn.getAttribute('data-pick-body-img');
+          document.getElementById('nwCoverUrl').value = chosen;
+          document.getElementById('nwCoverPreview').src = chosen;
+          picker.classList.add('hidden');
+          showToast('已选用正文图片作为新闻封面', 'success');
+        });
+      });
     });
     coverInput.addEventListener('change', async () => {
       const file = coverInput.files && coverInput.files[0];

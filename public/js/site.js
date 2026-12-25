@@ -14,6 +14,9 @@
     teamFilter: { category: '书院足球队', q: '' },
     playerFilter: { teamId: 0, sort: 'default', q: '' },
     lastRouteSection: '',
+    currentHash: '',
+    prevHash: '',
+    playerReturnInfo: null,
     lightboxImages: [],
     lightboxIndex: 0,
     carouselTimer: null,
@@ -389,25 +392,31 @@
         <section class="news-carousel-section" aria-label="焦点新闻滚动栏">
           <div class="news-carousel-viewport" id="newsCarouselViewport">
             ${carouselList
-              .map(
-                (item, idx) => `
+              .map((item, idx) => {
+                const cover = item.cover_image || heroImg;
+                return `
               <div class="news-carousel-slide ${idx === 0 ? 'active' : ''}">
-                <img src="${escapeHtml(item.cover_image || heroImg)}" alt="${escapeHtml(item.title)}" class="news-carousel-bg">
+                <img src="${escapeHtml(cover)}" alt="" aria-hidden="true" class="news-carousel-ambient">
                 <div class="news-carousel-scrim"></div>
-                <div class="news-carousel-content">
-                  <div class="container">
+                <div class="container news-carousel-stage">
+                  <a href="#/news/${item.id}" class="news-carousel-media-frame">
+                    <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" class="news-carousel-media-img">
+                  </a>
+                  <div class="news-carousel-info">
                     <div class="news-carousel-meta">
                       <span class="news-carousel-cat ${getNewsCatClass(item.category)}">${escapeHtml(item.category)}</span>
                       <span class="news-carousel-date">${formatDate(item.published_at)}</span>
                     </div>
                     <h1 class="news-carousel-title">${escapeHtml(item.title)}</h1>
                     ${item.summary ? `<p class="news-carousel-summary">${escapeHtml(item.summary)}</p>` : ''}
-                    <a href="#/news/${item.id}" class="btn btn-primary btn-lg" style="background:linear-gradient(135deg,#e5ba56,#c89b3c);color:#0f172a;font-weight:800;">阅读全文 →</a>
+                    <div>
+                      <a href="#/news/${item.id}" class="btn btn-primary btn-lg news-carousel-cta">阅读全文 →</a>
+                    </div>
                   </div>
                 </div>
               </div>
-            `
-              )
+            `;
+              })
               .join('')}
             ${
               carouselList.length > 1
@@ -433,13 +442,18 @@
         <section class="news-carousel-section">
           <div class="news-carousel-viewport">
             <div class="news-carousel-slide active">
-              <img src="${escapeHtml(heroImg)}" alt="西交大足协" class="news-carousel-bg">
+              <img src="${escapeHtml(heroImg)}" alt="" aria-hidden="true" class="news-carousel-ambient">
               <div class="news-carousel-scrim"></div>
-              <div class="news-carousel-content">
-                <div class="container">
+              <div class="container news-carousel-stage">
+                <a href="#/news" class="news-carousel-media-frame">
+                  <img src="${escapeHtml(heroImg)}" alt="西交大足协" class="news-carousel-media-img">
+                </a>
+                <div class="news-carousel-info">
                   <h1 class="news-carousel-title">${escapeHtml(s.hero_title || '西安交通大学学生足球协会')}</h1>
                   <p class="news-carousel-summary">${escapeHtml(s.hero_desc || '')}</p>
-                  <a href="#/news" class="btn btn-primary btn-lg" style="background:linear-gradient(135deg,#e5ba56,#c89b3c);color:#0f172a;font-weight:800;">浏览新闻动态 →</a>
+                  <div>
+                    <a href="#/news" class="btn btn-primary btn-lg news-carousel-cta">浏览新闻动态 →</a>
+                  </div>
                 </div>
               </div>
             </div>
@@ -980,14 +994,6 @@
             <span>编辑：${escapeHtml(item.author_name || '西交大足协')}</span>
             <span>浏览次数：${Number(item.views || 0)}</span>
           </div>
-
-          ${
-            item.cover_image
-              ? `<div style="margin-bottom:22px;border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--border-color);">
-                  <img src="${escapeHtml(item.cover_image)}" alt="${escapeHtml(item.title)}" style="width:100%;max-height:420px;object-fit:cover;">
-                </div>`
-              : ''
-          }
 
           <div class="prose">${item.content_html || ''}</div>
         </article>
@@ -1539,10 +1545,36 @@
     await window.SiteFootball.renderPlayersPage(mainEl, state.playerFilter, renderPlayers);
   }
 
+  function resolvePlayerReturnInfo(prevHash) {
+    const raw = String(prevHash || '').trim();
+    if (!raw || raw === '#/players' || raw.startsWith('#/players?')) {
+      return { href: '#/players', label: '← 返回球员列表' };
+    }
+    if (/^#\/archives\/\d+\/leaderboards\//.test(raw)) {
+      return { href: raw, label: '← 返回完整榜单' };
+    }
+    if (/^#\/archives\/\d+\/teams\/\d+/.test(raw)) {
+      return { href: raw, label: '← 返回参赛球队名单' };
+    }
+    if (/^#\/archives\/\d+/.test(raw)) {
+      return { href: raw, label: '← 返回赛事详情' };
+    }
+    if (/^#\/teams\/\d+/.test(raw)) {
+      return { href: raw, label: '← 返回球队详情' };
+    }
+    if (raw.startsWith('#/search')) {
+      return { href: raw, label: '← 返回搜索结果' };
+    }
+    if (raw === '#/' || raw === '#') {
+      return { href: '#/', label: '← 返回首页' };
+    }
+    return { href: raw, label: '← 返回上一页' };
+  }
+
   async function renderPlayerDetail(id) {
     updateActiveNav('players');
     await ensureSiteSettings();
-    await window.SiteFootball.renderPlayerDetailPage(mainEl, id);
+    await window.SiteFootball.renderPlayerDetailPage(mainEl, id, state.playerReturnInfo);
   }
 
   async function renderSearch(q) {
@@ -1806,10 +1838,27 @@
     stopCarouselTimer();
     clearHomeCarouselHost();
     const rawHash = window.location.hash || '#/';
-    const clean = rawHash.startsWith('#') ? rawHash.slice(1) : rawHash;
+    const normalizedHash = rawHash.startsWith('#') ? rawHash : `#${rawHash}`;
+    if (state.currentHash && state.currentHash !== normalizedHash) {
+      state.prevHash = state.currentHash;
+    }
+    state.currentHash = normalizedHash;
+
+    const clean = normalizedHash.slice(1);
     const [pathPart, queryPart] = clean.split('?');
     const pathname = pathPart || '/';
     const query = new URLSearchParams(queryPart || '');
+
+    // 进入球员详情页时记录来源页面（若在球员详情页内跳另一个球员则保留原始来源）
+    if (/^\/players\/(\d+)$/.test(pathname)) {
+      if (state.prevHash && !/^#\/players\/\d+/.test(state.prevHash)) {
+        state.playerReturnInfo = resolvePlayerReturnInfo(state.prevHash);
+      } else if (!state.playerReturnInfo) {
+        state.playerReturnInfo = { href: '#/players', label: '← 返回球员列表' };
+      }
+    } else {
+      state.playerReturnInfo = null;
+    }
 
     const nextSection = pathname.startsWith('/about') ? 'about' : pathname;
     const stayingInAbout = nextSection === 'about' && state.lastRouteSection === 'about';
@@ -1868,6 +1917,9 @@
       } else {
         await renderHome();
       }
+      if (window.SiteI18n) {
+        window.SiteI18n.applyLanguageToDom();
+      }
     } catch (err) {
       mainEl.innerHTML = `
         <div class="container" style="padding-top:40px;">
@@ -1879,6 +1931,12 @@
         </div>
       `;
     }
+  }
+
+  if (window.SiteI18n) {
+    window.SiteI18n.init(() => {
+      handleRoute();
+    });
   }
 
   window.addEventListener('hashchange', handleRoute);

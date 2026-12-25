@@ -16,10 +16,25 @@ function sanitizeRichHtml(dirtyHtml) {
       img: ['src', 'alt', 'title', 'width', 'height'],
       th: ['colspan', 'rowspan'],
       td: ['colspan', 'rowspan'],
+      p: ['style', 'class', 'align'],
+      div: ['style', 'class', 'align'],
+      h1: ['style', 'class', 'align'],
+      h2: ['style', 'class', 'align'],
+      h3: ['style', 'class', 'align'],
+      h4: ['style', 'class', 'align'],
+      blockquote: ['style', 'class'],
+      li: ['style', 'class'],
+      figcaption: ['style', 'class'],
       '*': ['class'],
     },
+    allowedStyles: {
+      '*': {
+        'text-align': [/^(left|right|center|justify)$/i],
+        'text-indent': [/^(0|2em|2rem|32px)$/i],
+      },
+    },
     allowedClasses: {
-      '*': ['text-center', 'text-right', 'img-caption', 'callout'],
+      '*': ['text-left', 'text-center', 'text-right', 'text-justify', 'text-indent-2', 'img-caption', 'callout'],
     },
     allowedSchemes: ['http', 'https', 'mailto'],
     allowedSchemesByTag: {
