@@ -187,6 +187,7 @@ CREATE TABLE IF NOT EXISTS archive_officials (
 CREATE TABLE IF NOT EXISTS matches (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   archive_id INTEGER NOT NULL,
+  match_no TEXT NOT NULL DEFAULT '',
   stage TEXT NOT NULL DEFAULT '',
   round_name TEXT NOT NULL DEFAULT '',
   match_time TEXT NOT NULL DEFAULT '',
@@ -320,6 +321,9 @@ function runSchemaMigrations(instance) {
   const matchCols = getTableColumns(instance, 'matches');
   if (!matchCols.has('stage')) {
     instance.run("ALTER TABLE matches ADD COLUMN stage TEXT NOT NULL DEFAULT ''");
+  }
+  if (!matchCols.has('match_no')) {
+    instance.run("ALTER TABLE matches ADD COLUMN match_no TEXT NOT NULL DEFAULT ''");
   }
 
   // 迁移 match_events 表的 CHECK 约束以支持「两黄变一红」(second_yellow_red)

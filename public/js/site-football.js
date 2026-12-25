@@ -33,6 +33,75 @@
     });
   }
 
+  function sortMatchesAsc(list) {
+    return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+      const ka = normalizeMatchTimeKey(a && a.match_time);
+      const kb = normalizeMatchTimeKey(b && b.match_time);
+      if (ka && kb && ka !== kb) return ka.localeCompare(kb);
+      if (ka && !kb) return -1;
+      if (!ka && kb) return 1;
+      const na = parseInt(a && a.match_no, 10);
+      const nb = parseInt(b && b.match_no, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+      return Number((a && a.id) || 0) - Number((b && b.id) || 0);
+    });
+  }
+
+  function groupArchiveMatchesStructured(matches, enrolledTeams) {
+    const teamGroupMap = new Map();
+    (enrolledTeams || []).forEach((t) => {
+      if (t.group_name) teamGroupMap.set(Number(t.team_id), String(t.group_name).trim());
+    });
+
+    const knockout = [];
+    const groupMap = new Map();
+    const other = [];
+
+    (matches || []).forEach((m) => {
+      const st = String(m.stage || '').trim();
+      const rn = String(m.round_name || '').trim();
+      const isKo =
+        st === '淘汰赛' ||
+        (!st && /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组|附加赛|排位)/.test(rn));
+      if (isKo) {
+        knockout.push(m);
+        return;
+      }
+      const hg = teamGroupMap.get(Number(m.home_team_id)) || '';
+      const ag = teamGroupMap.get(Number(m.away_team_id)) || '';
+      const isGrp =
+        st === '小组赛' ||
+        (st !== '联赛' && st !== '其他' && (Boolean(hg || ag) || /(小组|[A-Za-z0-9]+组)/.test(rn)));
+      if (isGrp) {
+        let gName = '';
+        if (hg && ag && hg === ag) gName = hg;
+        else {
+          const gm = rn.match(/([A-Za-z0-9\u4e00-\u9fa5]{1,4}组)/);
+          if (gm) gName = gm[1];
+          else gName = hg || ag || '未分组';
+        }
+        if (!groupMap.has(gName)) groupMap.set(gName, []);
+        groupMap.get(gName).push(m);
+        return;
+      }
+      other.push(m);
+    });
+
+    const groupSections = Array.from(groupMap.keys())
+      .sort((a, b) => {
+        if (a === '未分组') return 1;
+        if (b === '未分组') return -1;
+        return a.localeCompare(b, 'zh-CN');
+      })
+      .map((gName) => ({ groupName: gName, matches: sortMatchesAsc(groupMap.get(gName)) }));
+
+    return {
+      knockout: sortMatchesAsc(knockout),
+      groupSections,
+      other: sortMatchesAsc(other),
+    };
+  }
+
   const INITIAL_MATCHES_VISIBLE = 5;
   const LOAD_MORE_MATCHES_STEP = 6;
   const LEADERBOARD_PREVIEW_LIMIT = 5;
@@ -229,12 +298,12 @@
     const pNum = ev.player_jersey ? `${renderJerseyBadge(ev.player_jersey, true)} ` : '';
     const rNum = ev.related_player_jersey ? `${renderJerseyBadge(ev.related_player_jersey, true)} ` : '';
     const pLink = ev.player_id
-      ? `${pNum}<a href="#/players/${ev.player_id}" style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(ev.player_name || '球员')}</a>`
-      : `${pNum}<strong>${escapeHtml(ev.player_name || '球员')}</strong>`;
+      ? `${pNum}<a href="#/players/${ev.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(ev.player_name || '球员')}</a>`
+      : `${pNum}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
     const rLink = ev.related_player_id
-      ? `${rNum}<a href="#/players/${ev.related_player_id}" style="font-weight:600;color:var(--xjtu-blue);">${escapeHtml(ev.related_player_name || '球员')}</a>`
+      ? `${rNum}<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name || '球员')}</a>`
       : ev.related_player_name
-      ? `${rNum}<span>${escapeHtml(ev.related_player_name)}</span>`
+      ? `${rNum}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>`
       : '';
 
     let detail = '';
@@ -273,9 +342,9 @@
     }
     return `
       <div class="timeline-team-legend">
-        <div class="timeline-legend-home">${escapeHtml(match.home_team_name || '主队')}</div>
+        <div class="timeline-legend-home team-name-text">${escapeHtml(match.home_team_name || '主队')}</div>
         <div style="text-align:center;color:var(--text-muted);font-size:11.5px;">时间</div>
-        <div class="timeline-legend-away">${escapeHtml(match.away_team_name || '客队')}</div>
+        <div class="timeline-legend-away team-name-text">${escapeHtml(match.away_team_name || '客队')}</div>
       </div>
       <div class="match-timeline">
         ${events
@@ -321,10 +390,9 @@
     `;
   }
 
-  /* ---------- 2. 比赛卡片（点击跳转比赛详情二级页查看完整比分、事件图例与时间轴） ---------- */
+  /* ---------- 2. 比赛卡片（仅未开始标注、上方居中数字场序、去底部提示条、点击卡片直达比赛详情） ---------- */
   function renderMatchCard(m, showArchiveLink = false, showOutcome = false) {
     const isCompleted = m.status === 'completed';
-    const events = Array.isArray(m.events) ? m.events : [];
     const hasPen =
       isCompleted &&
       m.home_penalty_score !== null &&
@@ -341,15 +409,18 @@
 
     return `
       <a href="#/matches/${m.id}" class="match-card match-card-link">
-        <div class="match-card-head">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+        <div class="match-card-head match-card-head-3col">
+          <div class="match-card-head-left">
             ${outcomeHtml}
             ${showArchiveLink && m.archive_title ? `<span style="font-weight:700;color:var(--xjtu-blue);">${escapeHtml(m.archive_title)}</span>` : ''}
             ${m.stage ? `<span class="badge badge-gray">${escapeHtml(m.stage)}</span>` : ''}
             ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
-            <span class="badge ${isCompleted ? 'badge-green' : 'badge-gray'}">${isCompleted ? '已完赛' : '未开始'}</span>
+            ${!isCompleted ? '<span class="badge badge-gray">未开始</span>' : ''}
           </div>
-          <div style="display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+          <div class="match-card-head-center">
+            ${m.match_no ? `<span class="match-no-pill">${escapeHtml(m.match_no)}</span>` : ''}
+          </div>
+          <div class="match-card-head-right">
             ${m.match_time ? `<span>${escapeHtml(m.match_time)}</span>` : ''}
             ${m.venue ? `<span>${escapeHtml(m.venue)}</span>` : ''}
           </div>
@@ -357,7 +428,7 @@
 
         <div class="match-card-main">
           <div class="match-team-side home">
-            <span>${escapeHtml(m.home_team_name)}</span>
+            <span class="team-name-text">${escapeHtml(m.home_team_name)}</span>
             <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.home_team_name)}" class="match-team-logo" loading="lazy">
           </div>
 
@@ -372,30 +443,20 @@
 
           <div class="match-team-side">
             <img src="${escapeHtml(m.away_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.away_team_name)}" class="match-team-logo" loading="lazy">
-            <span>${escapeHtml(m.away_team_name)}</span>
+            <span class="team-name-text">${escapeHtml(m.away_team_name)}</span>
           </div>
         </div>
 
         ${
           m.notes
-            ? `<div style="padding:0 18px 10px;font-size:12.5px;color:var(--text-muted);text-align:center;">${escapeHtml(m.notes)}</div>`
+            ? `<div style="padding:0 18px 12px;font-size:12.5px;color:var(--text-muted);text-align:center;">${escapeHtml(m.notes)}</div>`
             : ''
         }
-
-        <div class="match-card-foot">
-          <span>${
-            isCompleted && events.length > 0
-              ? `查看赛中事件时间轴（${events.length} 条记录） →`
-              : isCompleted
-              ? '查看比赛详情 →'
-              : '查看赛程详情 →'
-          }</span>
-        </div>
       </a>
     `;
   }
 
-  /* ---------- 2.2 比赛详情二级页面（双方比分/赛事/阶段 + 全事件图标图例 + 赛中事件时间轴） ---------- */
+  /* ---------- 2.2 比赛详情二级页面（上方居中场序号 + 双方比分/赛事/阶段 + 全事件图标图例 + 赛中事件时间轴） ---------- */
   async function renderMatchDetailPage(mainEl, matchId, returnInfo = null) {
     mainEl.innerHTML = '<div class="loading-box">正在加载比赛详情...</div>';
     const data = await apiFetch(`/api/public/matches/${matchId}`);
@@ -432,18 +493,19 @@
         </div>
 
         <article class="detail-card match-detail-hero">
+          ${m.match_no ? `<div class="match-detail-no-row"><span class="match-no-pill is-lg">${escapeHtml(m.match_no)}</span></div>` : ''}
           <div class="match-detail-tags">
             ${m.archive_title ? `<a href="#/archives/${m.archive_id}" class="badge badge-blue" style="font-size:12.5px;">🏆 ${escapeHtml(m.archive_title)}</a>` : ''}
             ${m.academic_year ? `<span class="badge badge-gray">${escapeHtml(m.academic_year)}</span>` : ''}
             ${m.stage ? `<span class="badge badge-gold">${escapeHtml(m.stage)}</span>` : ''}
             ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
-            <span class="badge ${isCompleted ? 'badge-green' : 'badge-gray'}">${isCompleted ? '已完赛' : '未开始'}</span>
+            ${!isCompleted ? '<span class="badge badge-gray">未开始</span>' : ''}
           </div>
 
           <div class="match-detail-scoreboard">
             <a href="#/teams/${m.home_team_id}" class="match-detail-team is-home">
               <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.home_team_name)}" class="match-detail-logo">
-              <div class="match-detail-team-name">${escapeHtml(m.home_team_name)}</div>
+              <div class="match-detail-team-name team-name-text">${escapeHtml(m.home_team_name)}</div>
             </a>
 
             <div class="match-detail-score-col">
@@ -457,7 +519,7 @@
 
             <a href="#/teams/${m.away_team_id}" class="match-detail-team is-away">
               <img src="${escapeHtml(m.away_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.away_team_name)}" class="match-detail-logo">
-              <div class="match-detail-team-name">${escapeHtml(m.away_team_name)}</div>
+              <div class="match-detail-team-name team-name-text">${escapeHtml(m.away_team_name)}</div>
             </a>
           </div>
 
@@ -579,6 +641,7 @@
   function renderKoSlotCard(slotDef, resolvedMap, extraClass = '') {
     const data = (resolvedMap && resolvedMap[slotDef.id]) || null;
     const isComp = data && data.status === 'completed';
+    const linkedMatchId = data && data.match_id ? Number(data.match_id) : 0;
     const hasPen =
       isComp &&
       data.home_penalty_score !== null &&
@@ -596,9 +659,9 @@
       const isLose = isComp && data.winner && data.winner !== side;
 
       const nameInner = name
-        ? tid
-          ? `<a href="#/teams/${tid}" class="ko-team-name">${escapeHtml(name)}</a>`
-          : `<span class="ko-team-name">${escapeHtml(name)}</span>`
+        ? !linkedMatchId && tid
+          ? `<a href="#/teams/${tid}" class="ko-team-name team-name-text">${escapeHtml(name)}</a>`
+          : `<span class="ko-team-name team-name-text">${escapeHtml(name)}</span>`
         : '<span class="ko-team-name is-tbd">待定</span>';
 
       return `
@@ -615,22 +678,21 @@
     };
 
     const timeText = data && data.match_time ? formatKoShortTime(data.match_time) : '';
-    const matchLinkHtml =
-      data && data.match_id
-        ? `<a href="#/matches/${data.match_id}" class="ko-match-detail-link" title="查看比赛详情">${timeText ? escapeHtml(timeText) : '详情'} ›</a>`
-        : timeText
-        ? `<span class="ko-match-time">${escapeHtml(timeText)}</span>`
-        : '';
-    return `
-      <div class="ko-match-box ${isComp ? 'is-completed' : ''} ${extraClass}">
-        <div class="ko-match-meta">
-          <span class="ko-match-lbl">${escapeHtml(slotDef.label)}</span>
-          ${matchLinkHtml}
-        </div>
-        ${renderTeamLine('home')}
-        ${renderTeamLine('away')}
+    const matchNoHtml = data && data.match_no ? `<span class="match-no-pill is-sm">${escapeHtml(data.match_no)}</span>` : '';
+    const innerHtml = `
+      <div class="ko-match-meta ko-match-meta-3col">
+        <span class="ko-match-lbl">${escapeHtml(slotDef.label)}</span>
+        <span class="ko-match-no-center">${matchNoHtml}</span>
+        ${timeText ? `<span class="ko-match-time">${escapeHtml(timeText)}</span>` : '<span></span>'}
       </div>
+      ${renderTeamLine('home')}
+      ${renderTeamLine('away')}
     `;
+
+    if (linkedMatchId) {
+      return `<a href="#/matches/${linkedMatchId}" class="ko-match-box ko-match-link ${isComp ? 'is-completed' : ''} ${extraClass}">${innerHtml}</a>`;
+    }
+    return `<div class="ko-match-box ${isComp ? 'is-completed' : ''} ${extraClass}">${innerHtml}</div>`;
   }
 
   function renderKnockoutBracketHtml(knockout) {
@@ -739,7 +801,7 @@
                 <a href="#/teams/${r.team_id}" class="archive-simple-rank-row">
                   <span class="archive-simple-rank-pos">${rankCell}</span>
                   <img src="${escapeHtml(r.team_logo || '/assets/logo-default.svg')}" alt="" class="archive-simple-rank-logo" loading="lazy">
-                  <span class="archive-simple-rank-name">${escapeHtml(r.team_name)}</span>
+                  <span class="archive-simple-rank-name team-name-text">${escapeHtml(r.team_name)}</span>
                 </a>
               `;
             })
@@ -837,7 +899,7 @@
                         <tr class="${rowCls}">
                           <td><span class="st-rank-pill ${rankCls}">${idx + 1}</span></td>
                           <td class="st-team-col">
-                            <a href="#/teams/${r.team_id}" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--text-primary);">
+                            <a href="#/teams/${r.team_id}" class="team-name-text" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;">
                               <img src="${escapeHtml(r.team_logo || '/assets/logo-default.svg')}" alt="" style="width:20px;height:20px;object-fit:contain;border-radius:3px;">
                               <span>${escapeHtml(r.team_name)}</span>
                             </a>
@@ -870,14 +932,17 @@
       html += renderKnockoutBracketHtml(knockout);
     }
 
-    // 2. 赛程与赛果（按时间倒序排列，时间越早越靠后，默认展示前 5 场并提供「查看更多」）
+    // 2. 赛程与赛果（概览保留倒序预览 + 新增「查看全部赛程」入口跳转分组时间正序二级页）
     if (matches.length) {
       const sortedMatches = sortMatchesDesc(matches);
       const initialMatches = sortedMatches.slice(0, INITIAL_MATCHES_VISIBLE);
       const remain = sortedMatches.length - initialMatches.length;
       html += `
         <section class="comp-section">
-          <h3 class="comp-section-title">📅 赛程与赛果（共 ${sortedMatches.length} 场）</h3>
+          <div class="comp-section-head">
+            <h3 class="comp-section-title" style="margin:0;">📅 赛程与赛果（共 ${sortedMatches.length} 场）</h3>
+            <a href="#/archives/${archiveId}/matches" class="btn btn-outline btn-sm">查看全部赛程 →</a>
+          </div>
           <div class="match-card-list" id="archiveMatchListMount">
             ${initialMatches.map((m) => renderMatchCard(m, false, false)).join('')}
           </div>
@@ -912,8 +977,8 @@
                 <span class="badge ${idx === 0 ? 'badge-gold' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(s.jersey_number, true)}
-                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>
-                <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.team_name || '')}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>
+                <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.team_name || '')}</span>
               </div>
               <strong style="color:var(--xjtu-blue);white-space:nowrap;">${s.goals} 球${s.penalties > 0 ? `（${s.penalties}点）` : ''}</strong>
             </div>
@@ -943,8 +1008,8 @@
                 <span class="badge ${idx < 3 ? 'badge-blue' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(a.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(a.jersey_number, true)}
-                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</span>
-                <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.team_name || '')}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</span>
+                <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.team_name || '')}</span>
               </div>
               <strong style="color:var(--pitch-green);white-space:nowrap;">${a.assists} 次</strong>
             </div>
@@ -973,8 +1038,8 @@
                 <span class="badge badge-gray">${idx + 1}</span>
                 <img src="${escapeHtml(c.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(c.jersey_number, true)}
-                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</span>
-                <span style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name || '')}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</span>
+                <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name || '')}</span>
               </div>
               <span style="white-space:nowrap;font-weight:700;">🟥 ${c.red_cards} · 🟨 ${c.yellow_cards}</span>
             </div>
@@ -1002,7 +1067,7 @@
               <div class="lb-row-left">
                 <span class="badge badge-gray">${idx + 1}</span>
                 <img src="${escapeHtml(c.team_logo || '/assets/logo-default.svg')}" alt="" style="width:24px;height:24px;object-fit:contain;border-radius:4px;flex-shrink:0;">
-                <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name)}</span>
+                <span class="team-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name)}</span>
               </div>
               <span style="white-space:nowrap;font-weight:700;">🟥 ${c.red_cards} · 🟨 ${c.yellow_cards}</span>
             </div>
@@ -1034,7 +1099,7 @@
                 (t) => `
               <a href="#/archives/${archiveId}/teams/${t.team_id}" class="archive-team-crest-card">
                 <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="archive-team-crest-logo" loading="lazy">
-                <div class="archive-team-crest-name">${escapeHtml(t.name)}</div>
+                <div class="archive-team-crest-name team-name-text">${escapeHtml(t.name)}</div>
               </a>
             `
               )
@@ -1070,6 +1135,111 @@
         wrap.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);">已展示全部 ${sortedMatches.length} 场赛程与赛果</span>`;
       }
     });
+  }
+
+  /* ---------- 3.4 赛事全部赛程二级页面（与后台同步：按时间顺序，按淘汰赛/小组赛分阶段，小组赛内按组别分组） ---------- */
+  async function renderArchiveMatchesPage(mainEl, archiveId, returnInfo = null) {
+    mainEl.innerHTML = '<div class="loading-box">正在加载全部赛程...</div>';
+    const data = await apiFetch(`/api/public/archives/${archiveId}`);
+    const a = data.item;
+    const comp = (a && a.competition) || {};
+    const matches = Array.isArray(comp.matches) ? comp.matches : [];
+    const enrolledTeams = Array.isArray(comp.teams) ? comp.teams : [];
+    const grouped = groupArchiveMatchesStructured(matches, enrolledTeams);
+    const backHref = (returnInfo && returnInfo.href) || `#/archives/${archiveId}`;
+    const backLabel = (returnInfo && returnInfo.label) || `← 返回《${a.title}》`;
+
+    const hasKo = grouped.knockout.length > 0;
+    const hasGrp = grouped.groupSections.length > 0;
+    const hasOther = grouped.other.length > 0;
+
+    let bodyHtml = '';
+    if (!matches.length) {
+      bodyHtml = '<div class="card empty-state"><div class="empty-state-title">本届赛事暂未编排赛程</div></div>';
+    } else {
+      if (hasKo) {
+        bodyHtml += `
+          <article class="detail-card schedule-stage-card" data-stage-section="knockout" style="margin-bottom:20px;">
+            <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">🏆 淘汰赛（${grouped.knockout.length} 场）</h2>
+            <div class="match-card-list">
+              ${grouped.knockout.map((m) => renderMatchCard(m, false, false)).join('')}
+            </div>
+          </article>
+        `;
+      }
+      if (hasGrp) {
+        const totalGrpCount = grouped.groupSections.reduce((s, g) => s + g.matches.length, 0);
+        bodyHtml += `
+          <article class="detail-card schedule-stage-card" data-stage-section="group" style="margin-bottom:20px;">
+            <h2 style="margin:0 0 16px;font-size:19px;color:var(--xjtu-blue-dark);">📊 小组赛（共 ${totalGrpCount} 场）</h2>
+            ${grouped.groupSections
+              .map(
+                (gs) => `
+              <div class="schedule-subgroup-block">
+                <div class="schedule-subgroup-title">${escapeHtml(gs.groupName)}（${gs.matches.length} 场）</div>
+                <div class="match-card-list">
+                  ${gs.matches.map((m) => renderMatchCard(m, false, false)).join('')}
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+          </article>
+        `;
+      }
+      if (hasOther) {
+        bodyHtml += `
+          <article class="detail-card schedule-stage-card" data-stage-section="other">
+            <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">📋 联赛 / 其他比赛（${grouped.other.length} 场）</h2>
+            <div class="match-card-list">
+              ${grouped.other.map((m) => renderMatchCard(m, false, false)).join('')}
+            </div>
+          </article>
+        `;
+      }
+    }
+
+    mainEl.innerHTML = `
+      <div class="container detail-container">
+        <div class="detail-breadcrumb">
+          <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+        </div>
+
+        <article class="detail-card" style="margin-bottom:20px;">
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+            ${renderArchiveStatusBadge(a.event_status || '已结束')}
+            <span class="badge badge-blue">${escapeHtml(a.academic_year)}</span>
+            <span class="badge badge-gray">${escapeHtml(a.title)}</span>
+          </div>
+          <h1 class="detail-title" style="margin-bottom:${hasKo && hasGrp ? '14px' : '4px'};">📅 全部赛程与赛果（共 ${matches.length} 场）</h1>
+          ${
+            hasKo && hasGrp
+              ? `<div class="filter-pills" id="scheduleStageFilterPills">
+                  <button type="button" class="filter-pill active" data-sched-filter="all">全部赛程（${matches.length}）</button>
+                  <button type="button" class="filter-pill" data-sched-filter="knockout">淘汰赛（${grouped.knockout.length}）</button>
+                  <button type="button" class="filter-pill" data-sched-filter="group">小组赛（${grouped.groupSections.reduce((s, g) => s + g.matches.length, 0)}）</button>
+                </div>`
+              : ''
+          }
+        </article>
+
+        ${bodyHtml}
+      </div>
+    `;
+
+    const pills = document.getElementById('scheduleStageFilterPills');
+    if (pills) {
+      pills.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-sched-filter]');
+        if (!btn) return;
+        const val = btn.getAttribute('data-sched-filter');
+        pills.querySelectorAll('[data-sched-filter]').forEach((b) => b.classList.toggle('active', b === btn));
+        mainEl.querySelectorAll('[data-stage-section]').forEach((sec) => {
+          const secKey = sec.getAttribute('data-stage-section');
+          sec.classList.toggle('hidden', val !== 'all' && secKey !== val);
+        });
+      });
+    }
   }
 
   /* ---------- 3.6 赛事全部榜单二级页面（射手榜 / 助攻榜 / 球员红黄牌榜 / 球队红黄牌榜） ---------- */
@@ -1114,7 +1284,7 @@
                 <tr>
                   <td><span class="badge ${idx < 3 ? 'badge-blue' : 'badge-gray'}">${idx + 1}</span></td>
                   <td>
-                    <a href="#/teams/${c.team_id}" style="display:inline-flex;align-items:center;gap:10px;font-weight:700;color:var(--xjtu-blue-dark);">
+                    <a href="#/teams/${c.team_id}" class="team-name-text" style="display:inline-flex;align-items:center;gap:10px;font-weight:700;">
                       <img src="${escapeHtml(c.team_logo || '/assets/logo-default.svg')}" alt="" style="width:32px;height:32px;object-fit:contain;border-radius:6px;border:1px solid var(--border-color);background:#fff;padding:2px;">
                       <span>${escapeHtml(c.team_name)}</span>
                     </a>
@@ -1174,11 +1344,11 @@
                         <div style="display:flex;align-items:center;gap:9px;">
                           <img src="${escapeHtml(row.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(row.player_name)}" class="lb-avatar" style="width:36px;height:36px;" loading="lazy">
                           ${renderJerseyBadge(row.jersey_number)}
-                          <a href="#/players/${row.player_id}" style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(row.player_name)}</a>
+                          <a href="#/players/${row.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(row.player_name)}</a>
                         </div>
                       </td>
                       <td>
-                        ${row.team_id ? `<a href="#/teams/${row.team_id}" style="color:var(--text-secondary);font-weight:600;">${escapeHtml(row.team_name || '')}</a>` : escapeHtml(row.team_name || '—')}
+                        ${row.team_id ? `<a href="#/teams/${row.team_id}" class="team-name-text" style="font-weight:600;">${escapeHtml(row.team_name || '')}</a>` : `<span class="team-name-text">${escapeHtml(row.team_name || '—')}</span>`}
                       </td>
                       <td style="text-align:right;white-space:nowrap;">${statCell}</td>
                     </tr>
@@ -1263,7 +1433,7 @@
               <span class="badge badge-green">${escapeHtml(a.title)}</span>
               ${team.group_name ? `<span class="badge badge-gold">${escapeHtml(team.group_name)}</span>` : ''}
             </div>
-            <h1 style="margin:0 0 6px;font-size:24px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(team.name)}</h1>
+            <h1 class="team-name-text" style="margin:0 0 6px;font-size:24px;font-weight:900;">${escapeHtml(team.name)}</h1>
             <div style="font-size:13.5px;color:var(--text-secondary);">球队官员 ${officials.length} 人 · 参赛球员 ${players.length} 人</div>
           </div>
         </div>
@@ -1304,8 +1474,8 @@
                     <a href="#/players/${p.player_id}" class="roster-player-chip">
                       <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.player_name)}" class="roster-player-avatar" loading="lazy">
                       <div style="min-width:0;">
-                        <div style="font-weight:700;font-size:14px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                          ${renderJerseyBadge(p.jersey_number, true)}<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.player_name)}</span>
+                        <div style="font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                          ${renderJerseyBadge(p.jersey_number, true)}<span class="player-name-text" style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.player_name)}</span>
                         </div>
                         <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
                           ${[p.position, p.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}
@@ -1351,7 +1521,7 @@
                         <span class="sidebar-rank-pos">${rankBadge}</span>
                         <img src="${escapeHtml(r.logo_url || '/assets/logo-default.svg')}" alt="" class="sidebar-rank-logo" loading="lazy">
                         <div class="sidebar-rank-info">
-                          <div class="sidebar-rank-name">${escapeHtml(r.name)}</div>
+                          <div class="sidebar-rank-name team-name-text">${escapeHtml(r.name)}</div>
                           <div class="sidebar-rank-meta">${r.wins || 0}胜 · ${r.honors_count || 0} 项荣誉</div>
                         </div>
                         <div class="sidebar-rank-val">${Number(r.ranking_points || 0).toFixed(1)}<small>分</small></div>
@@ -1432,7 +1602,7 @@
                 <div class="team-crest-logo-wrap">
                   <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy">
                 </div>
-                <h3 class="team-crest-name">${escapeHtml(t.name)}</h3>
+                <h3 class="team-crest-name team-name-text">${escapeHtml(t.name)}</h3>
               </a>
             `
               )
@@ -1502,7 +1672,7 @@
               ${t.founded_year ? `<span class="badge badge-gray">成立于 ${escapeHtml(t.founded_year)}</span>` : ''}
               ${t.captain_name ? `<span class="badge badge-green">队长：${escapeHtml(t.captain_name)}</span>` : ''}
             </div>
-            <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(t.name)}</h1>
+            <h1 class="team-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(t.name)}</h1>
             ${t.intro ? `<p style="margin:0;font-size:14.5px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(t.intro)}</p>` : ''}
           </div>
           <a href="#/teams/${t.id}/ranking" class="team-rank-panel is-clickable" title="点击查看积分计算方式与逐届积分详情">
@@ -1623,8 +1793,8 @@
                     <a href="#/players/${p.id}" class="roster-player-chip">
                       <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.name)}" class="roster-player-avatar" loading="lazy">
                       <div style="min-width:0;flex:1;">
-                        <div style="font-weight:700;font-size:14.5px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-                          <span>${escapeHtml(p.name)}</span>
+                        <div style="font-weight:700;font-size:14.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <span class="player-name-text">${escapeHtml(p.name)}</span>
                           <span class="badge ${p.career_status === '退役' ? 'badge-gray' : 'badge-green'}" style="padding:1px 6px;font-size:11px;">${escapeHtml(p.career_status || '现役')}</span>
                         </div>
                       </div>
@@ -1687,7 +1857,7 @@
               <span class="badge badge-blue">${escapeHtml(t.category)}</span>
               <span class="badge badge-gold">实力积分详情</span>
             </div>
-            <h1 style="margin:0 0 6px;font-size:25px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(t.name)} · 赛事积分详情</h1>
+            <h1 style="margin:0 0 6px;font-size:25px;font-weight:900;color:var(--xjtu-blue-dark);"><span class="team-name-text">${escapeHtml(t.name)}</span> · 赛事积分详情</h1>
             <div style="font-size:14px;color:var(--text-secondary);">
               当前排名：<strong>${displayRank ? `第 ${displayRank} 名` : '—'}</strong>${displayTotal ? `（${escapeHtml(t.category)}共 ${displayTotal} 队）` : ''}
               · 累计赛事积分：<strong style="color:#b45309;font-size:16px;">${Number(st.ranking_points || 0).toFixed(1)} 分</strong>
@@ -1813,7 +1983,7 @@
               <span class="badge badge-blue">${escapeHtml(t.category)}</span>
               <span class="badge badge-gold">🏆 共 ${st.honors_count || 0} 项荣誉</span>
             </div>
-            <h1 style="margin:0 0 6px;font-size:25px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(t.name)} · 历史荣誉</h1>
+            <h1 style="margin:0 0 6px;font-size:25px;font-weight:900;color:var(--xjtu-blue-dark);"><span class="team-name-text">${escapeHtml(t.name)}</span> · 历史荣誉</h1>
             <div style="font-size:14px;color:var(--text-secondary);">
               冠军 ${goldHonors.length} 次 · 亚军 ${silverHonors.length} 次 · 季军 ${bronzeHonors.length} 次
             </div>
@@ -1856,7 +2026,7 @@
           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.name)}" class="player-card-photo" loading="lazy">
           <div class="player-card-meta">
             <h3 class="player-card-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
-              <span>${escapeHtml(p.name)}</span>
+              <span class="player-name-text">${escapeHtml(p.name)}</span>
               <span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}" style="font-size:11px;padding:2px 7px;">${escapeHtml(p.career_status || '现役')}</span>
             </h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -1890,10 +2060,10 @@
                     <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                     <div class="sidebar-rank-info">
                       <div class="sidebar-rank-name" style="display:flex;align-items:center;gap:5px;">
-                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.name)}</span>
+                        <span class="player-name-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.name)}</span>
                         <span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}" style="font-size:10px;padding:1px 6px;flex-shrink:0;">${escapeHtml(s.career_status || '现役')}</span>
                       </div>
-                      <div class="sidebar-rank-meta">${escapeHtml(s.team_name || '西交大足协')}</div>
+                      <div class="sidebar-rank-meta team-name-text" style="opacity:.8;">${escapeHtml(s.team_name || '西交大足协')}</div>
                     </div>
                     <div class="sidebar-rank-val">${s.goals}<small>球</small></div>
                   </a>
@@ -2057,7 +2227,7 @@
                 .map((ht) => `<a href="#/teams/${ht.id}" class="badge badge-green">老乡杯队：${escapeHtml(ht.name)}</a>`)
                 .join('')}
             </div>
-            <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(p.name)}</h1>
+            <h1 class="player-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(p.name)}</h1>
             <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--text-secondary);margin-bottom:8px;">
               ${p.student_id ? `<span><strong>学号：</strong>${escapeHtml(p.student_id)}</span>` : ''}
               ${p.class_name ? `<span><strong>所属班级：</strong>${escapeHtml(p.class_name)}</span>` : ''}
@@ -2136,7 +2306,7 @@
                             <a href="#/matches/${gm.match_id}" class="player-goal-match-row">
                               <div class="player-goal-match-info">
                                 ${gm.round_name ? `<span class="badge badge-blue" style="font-size:11px;">${escapeHtml(gm.round_name)}</span>` : ''}
-                                <strong style="color:var(--text-primary);">${escapeHtml(gm.home_team_name)} ${gm.home_score}:${gm.away_score} ${escapeHtml(gm.away_team_name)}</strong>
+                                <strong class="team-name-text">${escapeHtml(gm.home_team_name)} ${gm.home_score}:${gm.away_score} ${escapeHtml(gm.away_team_name)}</strong>
                                 ${gm.match_time ? `<span style="font-size:12px;color:var(--text-muted);">${escapeHtml(gm.match_time)}</span>` : ''}
                               </div>
                               <div class="player-goal-match-right">
@@ -2174,7 +2344,7 @@
                         <span class="badge badge-blue">${escapeHtml(r.academic_year)}</span>
                         <strong>${escapeHtml(r.archive_title)}</strong>
                       </div>
-                      <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 ${escapeHtml(r.team_name)}${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}</span>
+                      <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 <span class="team-name-text" style="font-weight:700;">${escapeHtml(r.team_name)}</span>${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}</span>
                     </a>
                   `
                     )
@@ -2203,6 +2373,7 @@
     renderArchiveTeamRankingsCard,
     renderArchiveCompetitionSection,
     bindArchiveCompetitionEvents,
+    renderArchiveMatchesPage,
     renderArchiveLeaderboardPage,
     renderArchiveTeamRosterPage,
     renderTeamsPage,

@@ -101,6 +101,7 @@
     if (pathPart === '/notices') return '← 返回通知公告列表';
     if (/^\/notices\/\d+$/.test(pathPart)) return '← 返回公告详情';
     if (pathPart === '/archives') return '← 返回赛事列表';
+    if (/^\/archives\/\d+\/matches$/.test(pathPart)) return '← 返回全部赛程';
     if (/^\/archives\/\d+\/leaderboards\//.test(pathPart)) return '← 返回完整榜单';
     if (/^\/archives\/\d+\/teams\/\d+$/.test(pathPart)) return '← 返回参赛球队名单';
     if (/^\/archives\/\d+$/.test(pathPart)) return '← 返回赛事详情';
@@ -1482,9 +1483,9 @@
                     a.champion
                       ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
                           <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('gold', 18)}<span>冠军</span></div>
-                          <div class="honor-medal-team">${
+                          <div class="honor-medal-team team-name-text">${
                             a.champion_team_id
-                              ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
+                              ? `<a href="#/teams/${a.champion_team_id}" class="team-name-text">${escapeHtml(a.champion)}</a>`
                               : escapeHtml(a.champion)
                           }</div>
                         </div>`
@@ -1494,9 +1495,9 @@
                     a.runner_up
                       ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
                           <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('silver', 18)}<span>亚军</span></div>
-                          <div class="honor-medal-team">${
+                          <div class="honor-medal-team team-name-text">${
                             a.runner_up_team_id
-                              ? `<a href="#/teams/${a.runner_up_team_id}">${escapeHtml(a.runner_up)}</a>`
+                              ? `<a href="#/teams/${a.runner_up_team_id}" class="team-name-text">${escapeHtml(a.runner_up)}</a>`
                               : escapeHtml(a.runner_up)
                           }</div>
                         </div>`
@@ -1506,9 +1507,9 @@
                     a.third_place
                       ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
                           <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('bronze', 18)}<span>季军</span></div>
-                          <div class="honor-medal-team">${
+                          <div class="honor-medal-team team-name-text">${
                             a.third_place_team_id
-                              ? `<a href="#/teams/${a.third_place_team_id}">${escapeHtml(a.third_place)}</a>`
+                              ? `<a href="#/teams/${a.third_place_team_id}" class="team-name-text">${escapeHtml(a.third_place)}</a>`
                               : escapeHtml(a.third_place)
                           }</div>
                         </div>`
@@ -1524,8 +1525,8 @@
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBootIcon(20)}<span>金靴奖</span></div>
                                 <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                                   ${window.SiteFootball.renderJerseyBadge(gb.jersey_number, true)}
-                                  <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
-                                  ${gb.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
+                                  <a href="#/players/${gb.player_id}" class="player-name-text">${escapeHtml(gb.player_name)}</a>
+                                  ${gb.team_name ? `<span style="font-size:12px;font-weight:600;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}" class="team-name-text">${escapeHtml(gb.team_name)}</a>` : `<span class="team-name-text">${escapeHtml(gb.team_name)}</span>`})</span>` : ''}
                                 </div>
                               </div>`
                             : ''
@@ -1536,8 +1537,8 @@
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBallIcon(20)}<span>FMVP</span></div>
                                 <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                                   ${window.SiteFootball.renderJerseyBadge(fmvp.jersey_number, true)}
-                                  <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
-                                  ${fmvp.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
+                                  <a href="#/players/${fmvp.player_id}" class="player-name-text">${escapeHtml(fmvp.player_name)}</a>
+                                  ${fmvp.team_name ? `<span style="font-size:12px;font-weight:600;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}" class="team-name-text">${escapeHtml(fmvp.team_name)}</a>` : `<span class="team-name-text">${escapeHtml(fmvp.team_name)}</span>`})</span>` : ''}
                                 </div>
                               </div>`
                             : ''
@@ -1626,6 +1627,12 @@
     updateActiveNav('archives');
     await ensureSiteSettings();
     await window.SiteFootball.renderArchiveTeamRosterPage(mainEl, archiveId, teamId, getStackReturnInfo());
+  }
+
+  async function renderArchiveMatches(archiveId) {
+    updateActiveNav('archives');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderArchiveMatchesPage(mainEl, archiveId, getStackReturnInfo());
   }
 
   async function renderArchiveLeaderboard(archiveId, boardKey) {
@@ -1979,6 +1986,9 @@
         await renderResources();
       } else if (pathname === '/archives') {
         await renderArchives();
+      } else if (/^\/archives\/(\d+)\/matches$/.test(pathname)) {
+        const m = pathname.match(/^\/archives\/(\d+)\/matches$/);
+        await renderArchiveMatches(m[1]);
       } else if (/^\/archives\/(\d+)\/leaderboards\/(scorers|assists|player_cards|team_cards)$/.test(pathname)) {
         const m = pathname.match(/^\/archives\/(\d+)\/leaderboards\/(scorers|assists|player_cards|team_cards)$/);
         await renderArchiveLeaderboard(m[1], m[2]);

@@ -1470,7 +1470,11 @@
 .honor-medal-team {
   font-size: 15px;
   font-weight: 800;
-  color: var(--text-primary);
+  color: #000000;
+}
+
+.honor-medal-team a {
+  color: #000000;
 }
 
 /* 相册画廊与全屏灯箱 */
@@ -2429,6 +2433,34 @@
   color: var(--xjtu-blue-dark);
 }
 
+.comp-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.schedule-subgroup-block {
+  margin-bottom: 18px;
+}
+
+.schedule-subgroup-block:last-child {
+  margin-bottom: 0;
+}
+
+.schedule-subgroup-title {
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  padding: 7px 12px;
+  margin-bottom: 10px;
+  border-left: 3.5px solid var(--xjtu-blue);
+  background: var(--xjtu-blue-tint);
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
+}
+
 .match-card-list {
   display: flex;
   flex-direction: column;
@@ -2477,6 +2509,12 @@ a.match-card-link:hover .match-card-foot {
   text-align: center;
 }
 
+.match-detail-no-row {
+  display: flex;
+  justify-content: center;
+  margin-bottom: 10px;
+}
+
 .match-detail-tags {
   display: flex;
   align-items: center;
@@ -2500,13 +2538,13 @@ a.match-card-link:hover .match-card-foot {
   align-items: center;
   gap: 10px;
   text-decoration: none;
-  color: var(--xjtu-blue-dark);
+  color: #000000;
   transition: transform var(--transition), color var(--transition);
 }
 
 .match-detail-team:hover {
   transform: translateY(-2px);
-  color: var(--xjtu-blue);
+  color: #000000;
 }
 
 .match-detail-logo {
@@ -2714,6 +2752,47 @@ a.match-card-link:hover .match-card-foot {
   flex-wrap: wrap;
 }
 
+.match-card-head-3col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+}
+
+.match-card-head-left {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.match-card-head-center {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.match-card-head-right {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+  flex-wrap: wrap;
+  text-align: right;
+  min-width: 0;
+}
+
+@media (max-width: 640px) {
+  .match-card-head-3col {
+    grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+    gap: 4px;
+  }
+  .match-card-head-right {
+    gap: 6px;
+  }
+}
+
 .match-card-main {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
@@ -2728,13 +2807,13 @@ a.match-card-link:hover .match-card-foot {
   gap: 10px;
   min-width: 0;
   text-decoration: none;
-  color: var(--text-primary);
+  color: #000000;
   font-weight: 800;
   font-size: 15.5px;
 }
 
 .match-team-side:hover {
-  color: var(--xjtu-blue);
+  color: #000000;
 }
 
 .match-team-side.home {
@@ -3060,7 +3139,7 @@ a.match-card-link:hover .match-card-foot {
   margin: 0;
   font-size: 16.5px;
   font-weight: 800;
-  color: var(--xjtu-blue-dark);
+  color: #000000;
   line-height: 1.35;
 }
 
@@ -3207,7 +3286,7 @@ a.match-card-link:hover .match-card-foot {
   margin: 0 0 4px;
   font-size: 17px;
   font-weight: 800;
-  color: var(--xjtu-blue-dark);
+  color: #000000;
 }
 
 .player-card-sub {
@@ -3315,7 +3394,7 @@ a.match-card-link:hover .match-card-foot {
 .archive-team-crest-name {
   font-size: 14px;
   font-weight: 800;
-  color: var(--xjtu-blue-dark);
+  color: #000000;
   line-height: 1.3;
 }
 
@@ -4008,7 +4087,7 @@ a.honor-pill-other:hover {
 .sidebar-rank-name {
   font-size: 13.5px;
   font-weight: 800;
-  color: var(--text-primary);
+  color: #000000;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -4473,6 +4552,21 @@ a.player-goal-match-row:hover {
   background: #ffffff;
   overflow: hidden;
   box-shadow: var(--shadow-xs);
+  display: block;
+  color: inherit;
+  text-decoration: none;
+}
+
+a.ko-match-link {
+  cursor: pointer;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition);
+}
+
+a.ko-match-link:hover {
+  transform: translateY(-2px);
+  border-color: var(--xjtu-blue);
+  box-shadow: var(--shadow-sm);
+  color: inherit;
 }
 
 .ko-match-box.is-final-match {
@@ -4496,6 +4590,19 @@ a.player-goal-match-row:hover {
   color: var(--text-muted);
 }
 
+.ko-match-meta-3col {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+}
+
+.ko-match-no-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
 .ko-match-lbl {
   font-weight: 700;
   color: var(--xjtu-blue-dark);
@@ -4507,6 +4614,7 @@ a.player-goal-match-row:hover {
 .ko-match-time {
   white-space: nowrap;
   flex-shrink: 0;
+  text-align: right;
 }
 
 .ko-team-row {
@@ -4559,14 +4667,15 @@ a.player-goal-match-row:hover {
 }
 
 .ko-team-name {
-  color: var(--text-primary);
+  color: #000000;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
 }
 
 a.ko-team-name:hover {
-  color: var(--xjtu-blue);
+  color: #000000;
+  text-decoration: underline;
 }
 
 .ko-team-name.is-tbd {
@@ -4754,8 +4863,20 @@ a.ko-team-name:hover {
 
 [data-theme="dark"] .match-detail-team,
 [data-theme="dark"] .match-detail-score,
-[data-theme="dark"] .archive-simple-rank-name {
-  color: #f1f5f9;
+[data-theme="dark"] .archive-simple-rank-name,
+[data-theme="dark"] .team-crest-name,
+[data-theme="dark"] .archive-team-crest-name,
+[data-theme="dark"] .player-card-name,
+[data-theme="dark"] .sidebar-rank-name,
+[data-theme="dark"] .honor-medal-team a,
+[data-theme="dark"] .ko-team-name:not(.is-tbd) {
+  color: #f8fafc;
+}
+
+[data-theme="dark"] .schedule-subgroup-title {
+  background: #18263d;
+  color: #93c5fd;
+  border-left-color: #4da3ff;
 }
 
 [data-theme="dark"] .football-stat-hint {

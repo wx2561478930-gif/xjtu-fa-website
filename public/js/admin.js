@@ -1672,7 +1672,7 @@
                       <td style="white-space:nowrap;">
                         <span class="badge badge-gray">${a.teams_count || 0} 队 · ${a.matches_count || 0} 场</span>
                       </td>
-                      <td style="max-width:160px;">${escapeHtml(a.champion || '—')}</td>
+                      <td style="max-width:160px;" class="team-name-text">${escapeHtml(a.champion || '—')}</td>
                       <td>
                         <div class="table-actions">
                           <button type="button" class="btn btn-green btn-sm" data-comp-arch="${a.id}">名单与赛程</button>

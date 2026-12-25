@@ -63,8 +63,8 @@
   function formatAdminEventText(ev) {
     const pNum = ev.player_jersey ? `${renderJerseyBadge(ev.player_jersey, true)} ` : '';
     const rNum = ev.related_player_jersey ? `${renderJerseyBadge(ev.related_player_jersey, true)} ` : '';
-    const p = `${pNum}<strong>${escapeHtml(ev.player_name || '球员')}</strong>`;
-    const r = ev.related_player_name ? `${rNum}<span>${escapeHtml(ev.related_player_name)}</span>` : '';
+    const p = `${pNum}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
+    const r = ev.related_player_name ? `${rNum}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>` : '';
     let detail = '';
     if (ev.event_type === 'goal') {
       detail = `${p} 进球${r ? ` <span style="color:var(--text-muted);font-size:12px;">（助攻：${r}）</span>` : ''}`;
@@ -281,7 +281,7 @@
                           <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="队徽" style="width:42px;height:42px;object-fit:contain;border-radius:6px;border:1px solid var(--border-color);background:#fff;padding:2px;">
                         </td>
                         <td>
-                          <strong>${escapeHtml(t.name)}</strong>
+                          <strong class="team-name-text">${escapeHtml(t.name)}</strong>
                           ${t.captain_name ? `<div style="font-size:12px;color:var(--text-muted);">队长：${escapeHtml(t.captain_name)}</div>` : ''}
                         </td>
                         <td><span class="badge ${t.category === '书院足球队' ? 'badge-blue' : 'badge-green'}">${escapeHtml(t.category)}</span></td>
@@ -565,7 +565,7 @@
                           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="照片" style="width:38px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border-color);">
                         </td>
                         <td>
-                          <strong>${escapeHtml(p.name)}</strong>
+                          <strong class="player-name-text">${escapeHtml(p.name)}</strong>
                           ${p.jersey_number ? `<span style="margin-left:5px;">${renderJerseyBadge(p.jersey_number, true)}</span>` : ''}
                           ${p.position ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.position)}</div>` : ''}
                         </td>
@@ -961,6 +961,86 @@
     };
   }
 
+  function normalizeAdminMatchTimeKey(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const dMatch = str.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    if (!dMatch) return str;
+    const datePart = `${dMatch[1]}-${dMatch[2].padStart(2, '0')}-${dMatch[3].padStart(2, '0')}`;
+    const tMatch = str.match(/(\d{1,2}):(\d{2})/);
+    const timePart = tMatch ? `${tMatch[1].padStart(2, '0')}:${tMatch[2]}` : '00:00';
+    return `${datePart} ${timePart}`;
+  }
+
+  function sortAdminMatchesAsc(list) {
+    return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+      const ka = normalizeAdminMatchTimeKey(a && a.match_time);
+      const kb = normalizeAdminMatchTimeKey(b && b.match_time);
+      if (ka && kb && ka !== kb) return ka.localeCompare(kb);
+      if (ka && !kb) return -1;
+      if (!ka && kb) return 1;
+      const na = parseInt(a && a.match_no, 10);
+      const nb = parseInt(b && b.match_no, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+      return Number((a && a.id) || 0) - Number((b && b.id) || 0);
+    });
+  }
+
+  function groupAdminMatchesStructured(matches, enrolledTeams) {
+    const teamGroupMap = new Map();
+    (enrolledTeams || []).forEach((t) => {
+      if (t.group_name) teamGroupMap.set(Number(t.team_id), String(t.group_name).trim());
+    });
+
+    const knockout = [];
+    const groupMap = new Map();
+    const other = [];
+
+    (matches || []).forEach((m) => {
+      const st = String(m.stage || '').trim();
+      const rn = String(m.round_name || '').trim();
+      const isKo =
+        st === '淘汰赛' ||
+        (!st && /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组|附加赛|排位)/.test(rn));
+      if (isKo) {
+        knockout.push(m);
+        return;
+      }
+      const hg = teamGroupMap.get(Number(m.home_team_id)) || '';
+      const ag = teamGroupMap.get(Number(m.away_team_id)) || '';
+      const isGrp =
+        st === '小组赛' ||
+        (st !== '联赛' && st !== '其他' && (Boolean(hg || ag) || /(小组|[A-Za-z0-9]+组)/.test(rn)));
+      if (isGrp) {
+        let gName = '';
+        if (hg && ag && hg === ag) gName = hg;
+        else {
+          const gm = rn.match(/([A-Za-z0-9\u4e00-\u9fa5]{1,4}组)/);
+          if (gm) gName = gm[1];
+          else gName = hg || ag || '未分组';
+        }
+        if (!groupMap.has(gName)) groupMap.set(gName, []);
+        groupMap.get(gName).push(m);
+        return;
+      }
+      other.push(m);
+    });
+
+    const groupSections = Array.from(groupMap.keys())
+      .sort((a, b) => {
+        if (a === '未分组') return 1;
+        if (b === '未分组') return -1;
+        return a.localeCompare(b, 'zh-CN');
+      })
+      .map((gName) => ({ groupName: gName, matches: sortAdminMatchesAsc(groupMap.get(gName)) }));
+
+    return {
+      knockout: sortAdminMatchesAsc(knockout),
+      groupSections,
+      other: sortAdminMatchesAsc(other),
+    };
+  }
+
   async function renderArchiveCompetitionPanel(archiveId, activeSub = 'matches', expandedTeamIds = new Set()) {
     const [compData, teamsRes, playersRes] = await Promise.all([
       apiFetch(`/api/admin/archives/${archiveId}/competition`),
@@ -985,77 +1065,122 @@
 
     let subBodyHtml = '';
     if (activeSub === 'matches') {
+      const grouped = groupAdminMatchesStructured(matches, enrolledTeams);
+      const renderAdminMatchesTable = (list) => `
+        <div class="table-responsive">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th style="width:66px;text-align:center;">场序</th>
+                <th>轮次 / 时间 / 场地</th>
+                <th>主队 vs 客队</th>
+                <th>比分 / 状态</th>
+                <th>赛中事件</th>
+                <th>操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${list
+                .map((m) => {
+                  const isComp = m.status === 'completed';
+                  const hasPen =
+                    isComp &&
+                    m.home_penalty_score !== null &&
+                    m.away_penalty_score !== null;
+                  return `
+                    <tr>
+                      <td style="text-align:center;">
+                        ${m.match_no ? `<span class="match-no-pill">${escapeHtml(m.match_no)}</span>` : '<span style="color:var(--text-muted);">—</span>'}
+                      </td>
+                      <td>
+                        <div style="display:flex;gap:4px;flex-wrap:wrap;">
+                          ${m.stage ? `<span class="badge badge-gray">${escapeHtml(m.stage)}</span>` : ''}
+                          ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
+                        </div>
+                        <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(m.match_time || '待定')}</div>
+                        ${m.venue ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(m.venue)}</div>` : ''}
+                      </td>
+                      <td>
+                        <strong class="team-name-text">${escapeHtml(m.home_team_name)}</strong>
+                        <span style="color:var(--text-muted);margin:0 6px;">vs</span>
+                        <strong class="team-name-text">${escapeHtml(m.away_team_name)}</strong>
+                      </td>
+                      <td style="white-space:nowrap;">
+                        ${
+                          isComp
+                            ? `<strong style="font-size:16px;color:var(--xjtu-blue-dark);">${m.home_score ?? 0} : ${m.away_score ?? 0}</strong>${hasPen ? `<div style="font-size:11.5px;color:var(--text-muted);">点球 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}`
+                            : '<span class="badge badge-gray">未开始</span>'
+                        }
+                      </td>
+                      <td>
+                        ${
+                          isComp
+                            ? `<button type="button" class="btn btn-green btn-sm" data-match-events="${m.id}">赛中事件（${(m.events || []).length}）</button>`
+                            : '<span style="font-size:12px;color:var(--text-muted);">完赛后可录入</span>'
+                        }
+                      </td>
+                      <td>
+                        <div class="table-actions">
+                          <button type="button" class="btn btn-outline btn-sm" data-edit-match="${m.id}">编辑</button>
+                          <button type="button" class="btn btn-danger-outline btn-sm" data-del-match="${m.id}">删除</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `;
+                })
+                .join('')}
+            </tbody>
+          </table>
+        </div>
+      `;
+
+      let matchGroupsHtml = '';
+      if (!matches.length) {
+        matchGroupsHtml = '<div style="text-align:center;color:var(--text-muted);padding:36px;">暂未添加比赛赛程，点击右上角「+ 新增比赛」开始编排</div>';
+      } else {
+        if (grouped.knockout.length) {
+          matchGroupsHtml += `
+            <div style="margin-bottom:20px;">
+              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">🏆 淘汰赛（${grouped.knockout.length} 场）</div>
+              ${renderAdminMatchesTable(grouped.knockout)}
+            </div>
+          `;
+        }
+        if (grouped.groupSections.length) {
+          const totalGrpMatches = grouped.groupSections.reduce((sum, g) => sum + g.matches.length, 0);
+          matchGroupsHtml += `
+            <div style="margin-bottom:20px;">
+              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">📊 小组赛（共 ${totalGrpMatches} 场）</div>
+              ${grouped.groupSections
+                .map(
+                  (gs) => `
+                <div style="border-bottom:1px solid var(--border-color);">
+                  <div style="padding:8px 16px;background:#f8fbff;border-bottom:1px solid var(--border-color);font-size:13.5px;font-weight:800;color:var(--xjtu-blue);">${escapeHtml(gs.groupName)}（${gs.matches.length} 场）</div>
+                  ${renderAdminMatchesTable(gs.matches)}
+                </div>
+              `
+                )
+                .join('')}
+            </div>
+          `;
+        }
+        if (grouped.other.length) {
+          matchGroupsHtml += `
+            <div>
+              <div style="padding:10px 16px;background:#f1f5f9;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--text-secondary);">📋 联赛 / 其他比赛（${grouped.other.length} 场）</div>
+              ${renderAdminMatchesTable(grouped.other)}
+            </div>
+          `;
+        }
+      }
+
       subBodyHtml = `
         <div class="panel-card">
           <div class="panel-header">
-            <h2 class="panel-title">赛程与赛果（共 ${matches.length} 场）</h2>
+            <h2 class="panel-title">赛程与赛果（共 ${matches.length} 场 · 按时间顺序）</h2>
             <button type="button" class="btn btn-primary btn-sm" id="addMatchBtn">+ 新增比赛</button>
           </div>
-          <div class="table-responsive">
-            <table class="admin-table">
-              <thead>
-                <tr>
-                  <th>阶段 / 轮次 / 时间</th>
-                  <th>主队 vs 客队</th>
-                  <th>状态与比分</th>
-                  <th>赛中事件</th>
-                  <th>操作</th>
-                </tr>
-              </thead>
-              <tbody>
-                ${
-                  matches.length
-                    ? matches
-                        .map((m) => {
-                          const isComp = m.status === 'completed';
-                          const hasPen =
-                            isComp &&
-                            m.home_penalty_score !== null &&
-                            m.away_penalty_score !== null;
-                          return `
-                        <tr>
-                          <td>
-                            <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                              ${m.stage ? `<span class="badge badge-gray">${escapeHtml(m.stage)}</span>` : ''}
-                              ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
-                            </div>
-                            <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(m.match_time || '待定')}</div>
-                            ${m.venue ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(m.venue)}</div>` : ''}
-                          </td>
-                          <td>
-                            <strong>${escapeHtml(m.home_team_name)}</strong>
-                            <span style="color:var(--text-muted);margin:0 6px;">vs</span>
-                            <strong>${escapeHtml(m.away_team_name)}</strong>
-                          </td>
-                          <td style="white-space:nowrap;">
-                            ${
-                              isComp
-                                ? `<span class="badge badge-green" style="margin-right:6px;">已完赛</span><strong style="font-size:16px;color:var(--xjtu-blue-dark);">${m.home_score ?? 0} : ${m.away_score ?? 0}</strong>${hasPen ? `<div style="font-size:11.5px;color:var(--text-muted);">点球 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}`
-                                : '<span class="badge badge-gray">未开始</span>'
-                            }
-                          </td>
-                          <td>
-                            ${
-                              isComp
-                                ? `<button type="button" class="btn btn-green btn-sm" data-match-events="${m.id}">赛中事件（${(m.events || []).length}）</button>`
-                                : '<span style="font-size:12px;color:var(--text-muted);">完赛后可录入</span>'
-                            }
-                          </td>
-                          <td>
-                            <div class="table-actions">
-                              <button type="button" class="btn btn-outline btn-sm" data-edit-match="${m.id}">编辑</button>
-                              <button type="button" class="btn btn-danger-outline btn-sm" data-del-match="${m.id}">删除</button>
-                            </div>
-                          </td>
-                        </tr>
-                      `;
-                        })
-                        .join('')
-                    : '<tr><td colspan="5" style="text-align:center;color:var(--text-muted);padding:32px;">暂未添加比赛赛程，点击右上角「+ 新增比赛」开始编排</td></tr>'
-                }
-              </tbody>
-            </table>
-          </div>
+          ${matchGroupsHtml}
         </div>
       `;
     } else if (activeSub === 'bracket') {
@@ -1137,7 +1262,7 @@
                         <div class="admin-accordion-title-area">
                           <span class="admin-accordion-chevron">▸</span>
                           <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="队徽" style="width:28px;height:28px;object-fit:contain;border-radius:5px;background:#fff;border:1px solid var(--border-color);">
-                          <strong style="font-size:15px;color:var(--xjtu-blue);">${escapeHtml(t.name)}</strong>
+                          <strong class="team-name-text" style="font-size:15px;">${escapeHtml(t.name)}</strong>
                           ${
                             t.group_name
                               ? `<span class="badge badge-blue">${escapeHtml(t.group_name)}</span>`
@@ -1218,7 +1343,7 @@
                                     (rp) => `
                                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;">
                                     <div style="min-width:0;">
-                                      <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;">${renderJerseyBadge(rp.jersey_number, true)}<span>${escapeHtml(rp.player_name)}</span></div>
+                                      <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;">${renderJerseyBadge(rp.jersey_number, true)}<span class="player-name-text">${escapeHtml(rp.player_name)}</span></div>
                                       <div style="font-size:11.5px;color:var(--text-muted);">${[rp.position, rp.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}</div>
                                     </div>
                                     <button type="button" class="btn btn-danger-outline btn-sm" data-del-roster="${rp.id}" style="padding:2px 7px;font-size:12px;">移出</button>
@@ -2397,7 +2522,11 @@
       title: isEdit ? '编辑比赛赛程 / 赛果' : '新增比赛',
       bodyHtml: `
         ${noEnoughEnrolledWarn}
-        <div class="form-row-3">
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="mtMatchNo">场序号（数字，可选）</label>
+            <input type="text" inputmode="numeric" class="form-input" id="mtMatchNo" value="${escapeHtml(existing ? existing.match_no || '' : '')}" placeholder="如：1（前台卡片上方居中显示）">
+          </div>
           <div class="form-group">
             <label class="form-label" for="mtStage">比赛阶段</label>
             <select class="form-select" id="mtStage">
@@ -2406,6 +2535,9 @@
                 .join('')}
             </select>
           </div>
+        </div>
+
+        <div class="form-row-2">
           <div class="form-group">
             <label class="form-label" for="mtRound">轮次名称</label>
             <input type="text" class="form-input" id="mtRound" value="${escapeHtml(existing ? existing.round_name : '')}" placeholder="如：第1轮 / 半决赛 / 决赛">
@@ -2498,6 +2630,7 @@
       const cStr = document.getElementById('mtClock').value.trim();
       const matchTime = dStr ? (cStr ? `${dStr} ${cStr}` : dStr) : cStr;
       const payload = {
+        match_no: document.getElementById('mtMatchNo').value.trim(),
         stage: document.getElementById('mtStage').value,
         round_name: document.getElementById('mtRound').value.trim(),
         match_time: matchTime,

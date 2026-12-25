@@ -778,7 +778,7 @@ textarea {
   padding: 0 8px 8px;
   font-size: 12.5px;
   font-weight: 800;
-  color: var(--xjtu-blue-dark);
+  color: #000000;
   border-bottom: 1px solid var(--border-color);
   margin-bottom: 4px;
 }
@@ -992,6 +992,71 @@ textarea {
   padding: 0 5px;
   font-size: 11px;
   border-radius: 4px;
+}
+
+/* 比赛场序号居中数字徽章（仅显示数字） */
+.match-no-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 26px;
+  height: 22px;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--xjtu-blue-soft);
+  border: 1px solid #bfd7f5;
+  color: var(--xjtu-blue-dark);
+  font-size: 12px;
+  font-weight: 900;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.match-no-pill.is-sm {
+  min-width: 20px;
+  height: 17px;
+  padding: 0 5px;
+  font-size: 10.5px;
+}
+
+.match-no-pill.is-lg {
+  min-width: 34px;
+  height: 28px;
+  padding: 0 12px;
+  font-size: 14px;
+}
+
+[data-theme="dark"] .match-no-pill {
+  background: rgba(77, 163, 255, 0.22);
+  border-color: #3b6ea5;
+  color: #dbeafe;
+}
+
+/* 全站统一规范：球员姓名与球队队名在常规界面始终采用纯黑色 */
+.team-name-text,
+a.team-name-text,
+.player-name-text,
+a.player-name-text {
+  color: #000000 !important;
+}
+
+a.team-name-text:hover,
+a.player-name-text:hover {
+  color: #000000 !important;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+[data-theme="dark"] .team-name-text,
+[data-theme="dark"] a.team-name-text,
+[data-theme="dark"] .player-name-text,
+[data-theme="dark"] a.player-name-text {
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .timeline-bubble a.player-name-text {
+  color: #f8fafc !important;
 }
 
 /* 富文本对齐与首行缩进 */

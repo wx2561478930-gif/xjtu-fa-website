@@ -1001,10 +1001,9 @@ router.post('/archives/:id/rosters/import-team', (req, res) => {
   const teamId = parsePositiveId(req.body && req.body.team_id);
   if (!archiveId || !teamId) return res.status(400).json({ error: '参数无效' });
 
-  const teamPlayers = db.all(
-    "SELECT id, jersey_number, position FROM players WHERE (college_team_id = ? OR hometown_team_id = ?) AND career_status = '现役'",
-    [teamId, teamId]
-  );
+  const teamPlayers = db
+    .all("SELECT id, jersey_number, position, college_team_id, hometown_team_id, hometown_team_ids_json FROM players WHERE career_status = '现役'")
+    .filter((p) => Number(p.college_team_id) === teamId || parseHometownTeamIds(p).includes(teamId));
   if (!teamPlayers.length) {
     return res.status(400).json({ error: '该球队暂无现役球员' });
   }
@@ -1058,6 +1057,7 @@ router.post('/archives/:id/matches', (req, res) => {
   const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
   const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
   const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const matchNo = String(body.match_no || '').trim().replace(/[^\d]/g, '').slice(0, 10);
   const stage = String(body.stage || '').trim().slice(0, 20);
   const roundName = String(body.round_name || '').trim().slice(0, 40);
   const matchTime = String(body.match_time || '').trim().slice(0, 40);
@@ -1080,13 +1080,14 @@ router.post('/archives/:id/matches', (req, res) => {
     );
     const resIns = db.run(
       `INSERT INTO matches (
-        archive_id, stage, round_name, match_time, venue,
+        archive_id, match_no, stage, round_name, match_time, venue,
         home_team_id, away_team_id,
         home_score, away_score, home_penalty_score, away_penalty_score,
         status, notes, sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         archiveId,
+        matchNo,
         stage,
         roundName,
         matchTime,
@@ -1129,6 +1130,10 @@ router.put('/matches/:id', (req, res) => {
   const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
   const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
   const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const matchNo =
+    body.match_no !== undefined
+      ? String(body.match_no || '').trim().replace(/[^\d]/g, '').slice(0, 10)
+      : String(existing.match_no || '');
   const stage = String(body.stage !== undefined ? body.stage : existing.stage || '').trim().slice(0, 20);
   const roundName = String(body.round_name !== undefined ? body.round_name : existing.round_name).trim().slice(0, 40);
   const matchTime = String(body.match_time !== undefined ? body.match_time : existing.match_time).trim().slice(0, 40);
@@ -1139,12 +1144,13 @@ router.put('/matches/:id', (req, res) => {
 
   db.run(
     `UPDATE matches
-     SET stage = ?, round_name = ?, match_time = ?, venue = ?,
+     SET match_no = ?, stage = ?, round_name = ?, match_time = ?, venue = ?,
          home_team_id = ?, away_team_id = ?,
          home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
          status = ?, notes = ?, sort_order = ?, updated_at = ?
      WHERE id = ?`,
     [
+      matchNo,
       stage,
       roundName,
       matchTime,

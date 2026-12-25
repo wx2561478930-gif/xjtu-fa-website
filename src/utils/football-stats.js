@@ -1085,6 +1085,7 @@ function enrichMatchesList(rows) {
       archive_id: Number(m.archive_id),
       archive_title: arch ? arch.title : '',
       academic_year: arch ? arch.academic_year : '',
+      match_no: m.match_no || '',
       stage: m.stage || '',
       round_name: m.round_name || '',
       match_time: m.match_time || '',
@@ -1968,6 +1969,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
       }
       resolvedSlots[slotId] = {
         match_id: mid,
+        match_no: m.match_no || '',
         home_team_id: m.home_team_id,
         home_name: m.home_team_name,
         home_logo: m.home_team_logo || '',
