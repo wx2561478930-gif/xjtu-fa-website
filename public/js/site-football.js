@@ -246,10 +246,12 @@
                     m.home_penalty_score !== undefined &&
                     m.away_penalty_score !== null &&
                     m.away_penalty_score !== undefined;
+                  const roundLabel = String(m.round_name || m.stage || '').trim();
                   return `
                     <a href="#/matches/${m.id}" class="match-ticker-card ${idx === defaultIdx ? 'is-active' : ''}" data-ticker-idx="${idx}">
                       <div class="match-ticker-top">
                         <div class="match-ticker-archive" title="${escapeHtml(m.archive_title)}">${escapeHtml(m.archive_title || '协会赛事')}</div>
+                        ${roundLabel ? `<div class="match-ticker-round" title="${escapeHtml(roundLabel)}">${escapeHtml(roundLabel)}</div>` : ''}
                       </div>
                       <div class="match-ticker-main">
                         <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.home_team_name)}" title="${escapeHtml(m.home_team_name)}" class="match-ticker-logo" loading="lazy">
@@ -325,7 +327,32 @@
     window.requestAnimationFrame(() => syncTicker(false));
   }
 
+  function groupTimelineEventsByTime(events, homeTeamId) {
+    const groups = [];
+    const byKey = new Map();
+    for (const ev of events || []) {
+      const isHt = Boolean(ev.is_halftime);
+      const key = isHt ? 'HT' : `${Number(ev.period || 0)}:${Number(ev.minute || 0)}:${Number(ev.extra_minute || 0)}`;
+      let grp = byKey.get(key);
+      if (!grp) {
+        grp = {
+          key,
+          is_halftime: isHt,
+          minute_label: ev.minute_label || (isHt ? '半场' : `${Number(ev.minute || 0)}'`),
+          home: [],
+          away: [],
+        };
+        byKey.set(key, grp);
+        groups.push(grp);
+      }
+      if (Number(ev.team_id) === Number(homeTeamId)) grp.home.push(ev);
+      else grp.away.push(ev);
+    }
+    return groups;
+  }
+
   function renderEventRowsHtml(ev) {
+    const isSub = ev.event_type === 'substitution';
     const pBadge = renderJerseyBadge(ev.player_jersey, true);
     const pName = ev.player_id
       ? `<a href="#/players/${ev.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(ev.player_name || '球员')}</a>`
@@ -333,17 +360,20 @@
     const pWho = `<span class="timeline-ev-who">${pBadge}${pName}${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
 
     const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
+    const rWeight = isSub ? '700' : '600';
     const rName = ev.related_player_id
-      ? `<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name || '球员')}</a>`
+      ? `<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:${rWeight};">${escapeHtml(ev.related_player_name || '球员')}</a>`
       : ev.related_player_name
-      ? `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
+      ? isSub
+        ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
+        : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
       : '';
     const rWho = rName
       ? `<span class="timeline-ev-who">${rBadge}${rName}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
       : '';
 
     const rows = [];
-    if (ev.event_type === 'substitution') {
+    if (isSub) {
       rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
       if (rWho) {
         rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
@@ -362,12 +392,19 @@
     return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
 
-  /* ---------- 左右分列赛中事件时间轴（主队在左、时间居中、客队在右，所有图形标识统一居卡片最右侧） ---------- */
+  /* ---------- 左右分列赛中事件时间轴（同一时间并行合并显示，图形标识统一居卡片最右侧） ---------- */
   function renderMatchTimelineHtml(match) {
     const events = Array.isArray(match.events) ? match.events : [];
     if (!events.length) {
       return '<div style="text-align:center;font-size:13px;color:var(--text-muted);padding:14px;">暂无赛中事件</div>';
     }
+    const groups = groupTimelineEventsByTime(events, match.home_team_id);
+    const renderSideStack = (list) => {
+      if (!list.length) return '';
+      return `<div class="timeline-side-stack">${list
+        .map((ev) => `<div class="timeline-bubble is-icon-right">${renderEventRowsHtml(ev)}</div>`)
+        .join('')}</div>`;
+    };
     return `
       <div class="timeline-team-legend">
         <div class="timeline-legend-home team-name-text">${escapeHtml(match.home_team_name || '主队')}</div>
@@ -375,19 +412,16 @@
         <div class="timeline-legend-away team-name-text">${escapeHtml(match.away_team_name || '客队')}</div>
       </div>
       <div class="match-timeline">
-        ${events
-          .map((ev) => {
-            const isHome = Number(ev.team_id) === Number(match.home_team_id);
-            const isHt = Boolean(ev.is_halftime);
-            const bubble = `<div class="timeline-bubble is-icon-right">${renderEventRowsHtml(ev)}</div>`;
-            return `
+        ${groups
+          .map(
+            (grp) => `
               <div class="timeline-row">
-                <div class="timeline-side timeline-side-home">${isHome ? bubble : ''}</div>
-                <div class="timeline-axis"><span class="timeline-min-pill${isHt ? ' is-halftime' : ''}">${escapeHtml(ev.minute_label)}</span></div>
-                <div class="timeline-side timeline-side-away">${!isHome ? bubble : ''}</div>
+                <div class="timeline-side timeline-side-home">${renderSideStack(grp.home)}</div>
+                <div class="timeline-axis"><span class="timeline-min-pill${grp.is_halftime ? ' is-halftime' : ''}">${escapeHtml(grp.minute_label)}</span></div>
+                <div class="timeline-side timeline-side-away">${renderSideStack(grp.away)}</div>
               </div>
-            `;
-          })
+            `
+          )
           .join('')}
       </div>
     `;
@@ -521,8 +555,8 @@
         <article class="detail-card match-detail-hero">
           ${m.match_no ? `<div class="match-detail-no-row"><span class="match-no-pill is-lg">${escapeHtml(m.match_no)}</span></div>` : ''}
           <div class="match-detail-tags">
-            ${m.archive_title ? `<a href="#/archives/${m.archive_id}" class="badge badge-blue" style="font-size:12.5px;">🏆 ${escapeHtml(m.archive_title)}</a>` : ''}
             ${m.academic_year ? `<span class="badge badge-gray">${escapeHtml(m.academic_year)}</span>` : ''}
+            ${m.archive_title ? `<a href="#/archives/${m.archive_id}" class="badge badge-blue" style="font-size:12.5px;">🏆 ${escapeHtml(m.archive_title)}</a>` : ''}
             ${m.stage ? `<span class="badge badge-gold">${escapeHtml(m.stage)}</span>` : ''}
             ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
             ${!isCompleted ? '<span class="badge badge-gray">未开始</span>' : ''}
@@ -594,12 +628,12 @@
       if (cnt === 16) rounds.push({ title: '1/8 决赛', slots: makeSlots('S-R16', 8, '1/8 决赛') });
       if (cnt >= 8) rounds.push({ title: '1/4 决赛', slots: makeSlots('S-QF', 4, '1/4 决赛') });
       rounds.push({ title: '半决赛', slots: makeSlots('S-SF', 2, '半决赛') });
-      rounds.push({ title: '决赛', slots: [{ id: 'S-F-1', label: '决赛' }] });
+      rounds.push({ title: '总决赛', slots: [{ id: 'S-F-1', label: '总决赛' }] });
       return {
         format: 'single',
         team_count: cnt,
         sections: [{ key: 'main', title: '', tone: 'main', rounds }],
-        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '季军争夺战' } : null,
+        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '三四名决赛' } : null,
       };
     }
 
@@ -764,7 +798,7 @@
               if (schema.format === 'single' && rIdx === sec.rounds.length - 1 && schema.thirdPlace) {
                 bodyHtml += `
                   <div class="ko-third-place-wrap">
-                    <div class="ko-third-place-title">${renderMedalIcon('bronze', 15)} 季军争夺战</div>
+                    <div class="ko-third-place-title">${renderMedalIcon('bronze', 15)} 三四名决赛</div>
                     ${renderKoSlotCard(schema.thirdPlace, slotsMap, 'is-third-match')}
                   </div>
                 `;

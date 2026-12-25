@@ -377,7 +377,7 @@
       else if (tab === 'notices') await renderNoticesPanel('', '全部');
       else if (tab === 'resources') await renderResourcesPanel('', '全部');
       else if (tab === 'archives') await renderArchivesPanel('', '全部', '全部');
-      else if (tab === 'teams') await window.AdminFootball.renderTeamsPanel('全部', '');
+      else if (tab === 'teams') await window.AdminFootball.renderTeamsPanel('书院足球队', '');
       else if (tab === 'players') await window.AdminFootball.renderPlayersPanel(0, '');
       else if (tab === 'settings') await renderSettingsPanel();
       else if (tab === 'leadership') await renderLeadershipPanel();
@@ -1675,7 +1675,7 @@
                       <td style="max-width:160px;" class="team-name-text">${escapeHtml(a.champion || '—')}</td>
                       <td>
                         <div class="table-actions">
-                          <button type="button" class="btn btn-green btn-sm" data-comp-arch="${a.id}">名单与赛程</button>
+                          <button type="button" class="btn btn-green btn-sm" data-comp-arch="${a.id}">赛程与球队</button>
                           <button type="button" class="btn btn-outline btn-sm" data-edit-arch="${a.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-arch="${a.id}">删除</button>
                         </div>
@@ -2167,9 +2167,16 @@
     let headerExtraLogos = Array.isArray(s.header_extra_logos_list)
       ? s.header_extra_logos_list.map((b) => ({ ...b }))
       : [];
-    const invertFooterName = s.footer_name_invert !== 'false';
-    const headerBgDark = s.header_bg_dark === 'true';
     const headerBgColor = /^#[0-9a-fA-F]{6}$/.test(s.header_bg_color || '') ? s.header_bg_color : '#ffffff';
+    const isHexDark = (hex) => {
+      let raw = String(hex || '').trim().replace(/^#/, '');
+      if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
+      if (!/^[0-9a-fA-F]{6}$/.test(raw)) return false;
+      const r = parseInt(raw.slice(0, 2), 16);
+      const g = parseInt(raw.slice(2, 4), 16);
+      const b = parseInt(raw.slice(4, 6), 16);
+      return 0.299 * r + 0.587 * g + 0.114 * b < 150;
+    };
 
     adminContent.innerHTML = `
       <div class="sticky-action-bar">
@@ -2212,10 +2219,8 @@
                   <button type="button" class="btn btn-ghost btn-sm" id="stNameImgReset">恢复默认</button>
                 </div>
               </div>
-              <div style="margin-top:8px;">
-                <label class="checkbox-inline" style="font-size:13px;font-weight:500;color:var(--text-secondary);" title="透明底深色字体建议勾选，彩色或白底图片请取消">
-                  <input type="checkbox" id="stFooterNameInvert" ${invertFooterName ? 'checked' : ''}> 页脚深蓝底自动反白
-                </label>
+              <div style="margin-top:6px;font-size:12px;color:var(--text-muted);">
+                请上传黑色文字图片，网站将根据页首/页脚及夜间模式背景颜色自动选择原色或反白
               </div>
             </div>
           </div>
@@ -2231,12 +2236,10 @@
             <div class="form-row-2">
               <div class="form-group">
                 <label class="form-label">横栏背景色</label>
-                <div style="display:flex;gap:8px;align-items:center;">
+                <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
                   <input type="color" id="stHeaderBgColor" value="${escapeHtml(headerBgColor)}" style="width:46px;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#fff;cursor:pointer;">
-                  <input type="text" class="form-input" id="stHeaderBgColorText" value="${escapeHtml(headerBgColor)}" placeholder="#ffffff" style="width:130px;">
-                  <label class="checkbox-inline" style="font-size:13px;font-weight:500;color:var(--text-secondary);">
-                    <input type="checkbox" id="stHeaderBgDark" ${headerBgDark ? 'checked' : ''}> 深色背景
-                  </label>
+                  <input type="text" class="form-input" id="stHeaderBgColorText" value="${escapeHtml(headerBgColor)}" placeholder="#ffffff" style="width:120px;">
+                  <span class="badge ${isHexDark(headerBgColor) ? 'badge-blue' : 'badge-gray'}" id="stHeaderBgModeBadge">${isHexDark(headerBgColor) ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色'}</span>
                 </div>
               </div>
               <div class="form-group">
@@ -2464,12 +2467,22 @@
 
     const bgColorPicker = document.getElementById('stHeaderBgColor');
     const bgColorText = document.getElementById('stHeaderBgColorText');
+    const bgModeBadge = document.getElementById('stHeaderBgModeBadge');
+    const syncHeaderBgModeBadge = (hexVal) => {
+      if (!bgModeBadge) return;
+      const dark = isHexDark(hexVal);
+      bgModeBadge.className = `badge ${dark ? 'badge-blue' : 'badge-gray'}`;
+      bgModeBadge.textContent = dark ? '深色背景 · 名称图自动反白' : '浅色背景 · 名称图保持原色';
+    };
     bgColorPicker.addEventListener('input', () => {
       bgColorText.value = bgColorPicker.value;
+      syncHeaderBgModeBadge(bgColorPicker.value);
     });
     bgColorText.addEventListener('input', () => {
-      if (/^#[0-9a-fA-F]{6}$/.test(bgColorText.value.trim())) {
-        bgColorPicker.value = bgColorText.value.trim();
+      const val = bgColorText.value.trim();
+      if (/^#[0-9a-fA-F]{6}$/.test(val)) {
+        bgColorPicker.value = val;
+        syncHeaderBgModeBadge(val);
       }
     });
 
@@ -2690,15 +2703,16 @@
 
     async function saveAllSettings() {
       const logoUrl = document.getElementById('stLogoUrl').value.trim();
+      const chosenBgColor = document.getElementById('stHeaderBgColorText').value.trim() || '#ffffff';
       const payload = {
         site_subtitle: document.getElementById('stSubtitle').value.trim(),
         logo_url: logoUrl,
         name_image_url: document.getElementById('stNameImgUrl').value.trim(),
-        header_bg_color: document.getElementById('stHeaderBgColorText').value.trim() || '#ffffff',
+        header_bg_color: chosenBgColor,
         header_bg_image: document.getElementById('stHeaderBgImgUrl').value.trim(),
-        header_bg_dark: document.getElementById('stHeaderBgDark').checked ? 'true' : 'false',
+        header_bg_dark: isHexDark(chosenBgColor) ? 'true' : 'false',
         header_extra_logos_list: headerExtraLogos,
-        footer_name_invert: document.getElementById('stFooterNameInvert').checked ? 'true' : 'false',
+        footer_name_invert: 'true',
         hero_image_url: document.getElementById('stHeroUrl').value.trim(),
         hero_title: document.getElementById('stHeroTitle').value.trim(),
         hero_desc: document.getElementById('stHeroDesc').value.trim(),

@@ -817,6 +817,28 @@ textarea {
   justify-content: flex-start;
 }
 
+.timeline-side-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 100%;
+}
+
+.timeline-side-home .timeline-side-stack {
+  align-items: flex-end;
+}
+
+.timeline-side-away .timeline-side-stack {
+  align-items: flex-start;
+}
+
+.timeline-item-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+}
+
 .timeline-axis {
   display: flex;
   align-items: center;
@@ -1198,6 +1220,38 @@ textarea {
   border-radius: 3px;
   background: #ffffff;
   flex-shrink: 0;
+}
+
+/* 后台球队管理分类页签（与前台两类页签同步） */
+.admin-team-cat-tabs {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.admin-team-cat-tab {
+  padding: 7px 16px;
+  border-radius: 999px;
+  border: 1.5px solid var(--border-strong);
+  background: #ffffff;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: all var(--transition);
+}
+
+.admin-team-cat-tab:hover {
+  border-color: var(--xjtu-blue);
+  color: var(--xjtu-blue);
+}
+
+.admin-team-cat-tab.active {
+  background: var(--xjtu-blue);
+  border-color: var(--xjtu-blue);
+  color: #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 78, 151, 0.22);
 }
 
 /* 比赛场序号居中数字徽章（仅显示数字） */

@@ -144,13 +144,72 @@
     }
   }
 
+  function parseHexRgb(hex) {
+    let raw = String(hex || '').trim().replace(/^#/, '');
+    if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
+    if (!/^[0-9a-fA-F]{6}$/.test(raw)) return { r: 255, g: 255, b: 255 };
+    return {
+      r: parseInt(raw.slice(0, 2), 16),
+      g: parseInt(raw.slice(2, 4), 16),
+      b: parseInt(raw.slice(4, 6), 16),
+    };
+  }
+
+  function isHexColorDark(hex) {
+    const { r, g, b } = parseHexRgb(hex);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 150;
+  }
+
+  // 根据页首背景色及（如有）背景图左侧品牌区平均亮度，自动判断黑色名称图是否需要反白
+  function applyAdaptiveHeaderContrast(siteHeader, bgColor, bgImage) {
+    const colorDark = isHexColorDark(bgColor);
+    siteHeader.classList.toggle('header-is-dark', colorDark);
+    if (!bgImage) return;
+    try {
+      const probe = new Image();
+      if (/^https?:\/\//i.test(bgImage) && !bgImage.startsWith(window.location.origin)) {
+        probe.crossOrigin = 'anonymous';
+      }
+      probe.onload = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          const cw = 32;
+          const ch = 16;
+          canvas.width = cw;
+          canvas.height = ch;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) return;
+          const bgRgb = parseHexRgb(bgColor);
+          ctx.fillStyle = `rgb(${bgRgb.r},${bgRgb.g},${bgRgb.b})`;
+          ctx.fillRect(0, 0, cw, ch);
+          ctx.drawImage(probe, 0, 0, cw, ch);
+          // 采样左侧品牌名称所在区域（宽 0~60%）平均亮度
+          const sampleW = Math.max(1, Math.round(cw * 0.6));
+          const pixels = ctx.getImageData(0, 0, sampleW, ch).data;
+          let sum = 0;
+          const count = pixels.length / 4;
+          for (let i = 0; i < pixels.length; i += 4) {
+            sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
+          }
+          if (count > 0) {
+            siteHeader.classList.toggle('header-is-dark', sum / count < 150);
+          }
+        } catch (_) {
+          // 跨域图片无法采样时保持背景色亮度判定结果
+        }
+      };
+      probe.src = bgImage;
+    } catch (_) {
+      // 静默降级为背景色判定
+    }
+  }
+
   function applySiteBranding(settings) {
     if (!settings) return;
     state.settings = settings;
     const siteName = settings.site_name || '西安交通大学学生足球协会';
     const logoUrl = settings.logo_url || '/assets/logo-default.svg';
     const nameImgUrl = settings.name_image_url || '/assets/name-default.svg';
-    const invertFooterName = settings.footer_name_invert !== 'false';
     const subtitle = settings.site_subtitle || '';
 
     document.title = `${siteName}官方网站`;
@@ -184,12 +243,11 @@
     setImg('siteNameImg', nameImgUrl);
     setImg('footerNameImg', nameImgUrl);
 
-    // 页首品牌横幅背景与右侧其他标识
+    // 页首品牌横幅背景（按背景色与背景图亮度自动自适应反色）与右侧其他标识
     const siteHeader = document.getElementById('siteHeader');
     if (siteHeader) {
       const bgColor = (settings.header_bg_color || '').trim() || '#ffffff';
       const bgImage = (settings.header_bg_image || '').trim();
-      const isHeaderDark = settings.header_bg_dark === 'true';
       siteHeader.style.backgroundColor = bgColor;
       if (bgImage) {
         siteHeader.style.backgroundImage = `url('${bgImage.replace(/'/g, '')}')`;
@@ -198,7 +256,7 @@
       } else {
         siteHeader.style.backgroundImage = '';
       }
-      siteHeader.classList.toggle('header-is-dark', isHeaderDark);
+      applyAdaptiveHeaderContrast(siteHeader, bgColor, bgImage);
     }
 
     const extraLogosEl = document.getElementById('headerExtraLogos');
@@ -216,9 +274,10 @@
         .join('');
     }
 
+    // 页脚固定为深色交大蓝背景，默认上传黑色文字名称图时始终自动反白
     const footerNameImg = document.getElementById('footerNameImg');
     if (footerNameImg) {
-      footerNameImg.classList.toggle('invert-on-dark', invertFooterName);
+      footerNameImg.classList.add('invert-on-dark');
     }
 
     const linksEl = document.getElementById('footerFriendlyLinks');

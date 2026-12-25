@@ -64,6 +64,7 @@
     '半决赛': 'Semi-Finals',
     '决赛': 'Final',
     '季军争夺战': '3rd Place Match',
+    '三四名决赛': '3rd Place Match',
     '总决赛': 'Grand Final',
     '总决赛加赛': 'Bracket Reset',
     '待定': 'TBD',

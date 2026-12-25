@@ -96,14 +96,24 @@ async function bootstrap() {
       .replace(/>/g, '&gt;');
   }
 
+  function isHexColorDark(hex) {
+    let raw = String(hex || '').trim().replace(/^#/, '');
+    if (raw.length === 3) raw = raw.split('').map((c) => c + c).join('');
+    if (!/^[0-9a-fA-F]{6}$/.test(raw)) return false;
+    const r = parseInt(raw.slice(0, 2), 16);
+    const g = parseInt(raw.slice(2, 4), 16);
+    const b = parseInt(raw.slice(4, 6), 16);
+    return 0.299 * r + 0.587 * g + 0.114 * b < 150;
+  }
+
   function sendBrandedHtml(res, fileName) {
     const filePath = path.join(publicDir, fileName);
     let html = fs.readFileSync(filePath, 'utf8');
     const rows = db.all(
       `SELECT key, value FROM site_settings
        WHERE key IN (
-         'logo_url', 'name_image_url', 'footer_name_invert', 'site_subtitle', 'footer_copyright',
-         'header_bg_color', 'header_bg_image', 'header_bg_dark', 'header_extra_logos', 'contact_extra'
+         'logo_url', 'name_image_url', 'site_subtitle', 'footer_copyright',
+         'header_bg_color', 'header_bg_image', 'header_extra_logos', 'contact_extra'
        )`
     );
     const map = {};
@@ -111,17 +121,12 @@ async function bootstrap() {
 
     const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
     const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
-    const invertFooter = map.footer_name_invert !== 'false';
     const slogan = map.site_subtitle !== undefined ? String(map.site_subtitle) : '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友';
     const copyright = map.footer_copyright !== undefined ? String(map.footer_copyright) : '© 西安交通大学学生足球协会（XJTUFA）';
 
     html = html
       .replace(/\/assets\/logo-default\.svg/g, logoUrl)
       .replace(/\/assets\/name-default\.svg/g, nameImgUrl);
-
-    if (!invertFooter) {
-      html = html.replace('footer-name-img invert-on-dark', 'footer-name-img');
-    }
 
     // 服务端首字节实时注入页首标语、页脚标语与版权，彻底消除弱网闪现默认文案
     const safeSlogan = escapeAttr(slogan);
@@ -148,13 +153,13 @@ async function bootstrap() {
           : '<li id="footerExtra" class="hidden"></li>'
     );
 
-    // 注入页首品牌横栏背景设置与右侧其他标识
+    // 注入页首品牌横栏背景设置（根据背景颜色明暗自动判断是否反白名称图）与右侧其他标识
     if (fileName === 'index.html') {
       const bgColorRaw = String(map.header_bg_color || '').trim();
       const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
       const bgImgRaw = String(map.header_bg_image || '').trim();
       const safeBgImg = (/^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(bgImgRaw) && !/["'()<>]/.test(bgImgRaw)) ? bgImgRaw : '';
-      const isHeaderDark = map.header_bg_dark === 'true';
+      const isHeaderDark = isHexColorDark(safeBgColor);
 
       const styleParts = [`background-color:${safeBgColor}`];
       if (safeBgImg) {

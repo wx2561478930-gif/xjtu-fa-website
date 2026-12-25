@@ -36,26 +36,64 @@ function parseHometownTeamIds(row) {
   return Array.from(set);
 }
 
-// 公平竞赛积分：黄牌 -1 分，双黄变一红 -3 分，直接红牌 -4 分（分值越高越靠前）
-// 兼容管理员同时录入「黄牌 + 双黄变一红」与仅录入「双黄变一红」两种习惯，单场单人不重复多扣
-function computeFairPlayPoints(events) {
-  if (!Array.isArray(events) || !events.length) return 0;
+// 单场单人红黄牌归一化统计：
+// 若某球员在单场比赛中出现「双黄变一红」(second_yellow_red)，该场该球员的黄牌（无论录入 1 张还是 2 张）
+// 均已合并转化为红牌，在红黄牌榜及统计中仅计为 1 张红牌、0 张黄牌。
+function aggregateNormalizedCards(events) {
+  if (!Array.isArray(events) || !events.length) return [];
   const byMatchPlayer = new Map();
+  let seq = 0;
   for (const ev of events) {
     if (ev.event_type !== 'yellow_card' && ev.event_type !== 'second_yellow_red' && ev.event_type !== 'red_card') {
       continue;
     }
-    const key = `${ev.match_id || 0}:${ev.player_id || `ev_${ev.id || 0}`}`;
-    const cur = byMatchPlayer.get(key) || { y: 0, syr: 0, dr: 0 };
+    seq += 1;
+    const mid = Number(ev.match_id || 0);
+    const pid = ev.player_id ? Number(ev.player_id) : 0;
+    const tid = ev.team_id ? Number(ev.team_id) : 0;
+    const key = pid ? `${mid}:p:${pid}` : `${mid}:e:${ev.id || seq}`;
+    const cur = byMatchPlayer.get(key) || {
+      match_id: mid,
+      player_id: pid,
+      team_id: tid,
+      y: 0,
+      syr: 0,
+      dr: 0,
+      sample: ev,
+    };
     if (ev.event_type === 'yellow_card') cur.y += 1;
     else if (ev.event_type === 'second_yellow_red') cur.syr += 1;
     else if (ev.event_type === 'red_card') cur.dr += 1;
+    if (!cur.team_id && tid) cur.team_id = tid;
+    // 优先保留携带红牌或完整球员信息的事件样本
+    if (ev.event_type !== 'yellow_card' && cur.sample && cur.sample.event_type === 'yellow_card') {
+      cur.sample = ev;
+    }
     byMatchPlayer.set(key, cur);
   }
-  let score = 0;
+  const list = [];
   for (const c of byMatchPlayer.values()) {
-    const standaloneYellows = Math.max(0, c.y - c.syr);
-    score -= standaloneYellows * 1 + c.syr * 3 + c.dr * 4;
+    const effectiveYellow = c.syr > 0 ? Math.max(0, c.y - c.syr * 2) : c.y;
+    const effectiveRed = c.syr + c.dr;
+    list.push({
+      match_id: c.match_id,
+      player_id: c.player_id,
+      team_id: c.team_id,
+      yellow: effectiveYellow,
+      red: effectiveRed,
+      second_yellow_red: c.syr,
+      direct_red: c.dr,
+      sample: c.sample,
+    });
+  }
+  return list;
+}
+
+// 公平竞赛积分：黄牌 -1 分，双黄变一红 -3 分，直接红牌 -4 分（分值越高越靠前）
+function computeFairPlayPoints(events) {
+  let score = 0;
+  for (const c of aggregateNormalizedCards(events)) {
+    score -= c.yellow * 1 + c.second_yellow_red * 3 + c.direct_red * 4;
   }
   return score;
 }
@@ -585,7 +623,7 @@ function getAllTeamStatsMap() {
     }
   }
 
-  // 统计各队累计红黄牌（含双黄变一红）
+  // 统计各队累计红黄牌（双黄变一红归一化仅计红牌，不叠计黄牌）
   const cardEvents = db.all(
     `SELECT e.id, e.match_id, e.team_id, e.player_id, e.event_type, m.archive_id
      FROM match_events e
@@ -594,17 +632,19 @@ function getAllTeamStatsMap() {
   );
   const cardEventsByArchTeam = new Map();
   for (const ev of cardEvents) {
-    const st = map.get(Number(ev.team_id));
-    if (st) {
-      if (ev.event_type === 'yellow_card') st.yellow_cards += 1;
-      else st.red_cards += 1;
-    }
     const aid = Number(ev.archive_id);
     if (!cardEventsByArchTeam.has(aid)) cardEventsByArchTeam.set(aid, new Map());
     const tMap = cardEventsByArchTeam.get(aid);
     const tid = Number(ev.team_id);
     if (!tMap.has(tid)) tMap.set(tid, []);
     tMap.get(tid).push(ev);
+  }
+  for (const c of aggregateNormalizedCards(cardEvents)) {
+    const st = map.get(Number(c.team_id));
+    if (st) {
+      st.yellow_cards += c.yellow;
+      st.red_cards += c.red;
+    }
   }
 
   // 统计绑定赛事冠亚季军荣誉
@@ -903,7 +943,7 @@ function getAllPlayerStatsMap() {
 
   // 仅统计已完赛场次的赛中事件
   const events = db.all(
-    `SELECT e.event_type, e.player_id, e.related_player_id
+    `SELECT e.id, e.match_id, e.team_id, e.event_type, e.player_id, e.related_player_id
      FROM match_events e
      INNER JOIN matches m ON m.id = e.match_id
      WHERE m.status = 'completed'`
@@ -930,10 +970,14 @@ function getAllPlayerStatsMap() {
       if (pStat) pStat.own_goals += 1;
     } else if (ev.event_type === 'assist') {
       if (pStat) pStat.match_assists += 1;
-    } else if (ev.event_type === 'yellow_card') {
-      if (pStat) pStat.yellow_cards += 1;
-    } else if (ev.event_type === 'red_card' || ev.event_type === 'second_yellow_red') {
-      if (pStat) pStat.red_cards += 1;
+    }
+  }
+
+  for (const c of aggregateNormalizedCards(events)) {
+    const pStat = c.player_id ? map.get(c.player_id) : null;
+    if (pStat) {
+      pStat.yellow_cards += c.yellow;
+      pStat.red_cards += c.red;
     }
   }
 
@@ -1644,6 +1688,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   const playerCardMap = new Map();
   const teamCardMap = new Map();
 
+  const completedCardEvents = [];
   for (const m of matches) {
     if (m.status !== 'completed') continue;
     for (const ev of m.events) {
@@ -1691,36 +1736,42 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         ac.assists += 1;
         assisterMap.set(ev.player_id, ac);
       } else if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
-        if (ev.player_id) {
-          const pc = playerCardMap.get(ev.player_id) || {
-            player_id: ev.player_id,
-            player_name: ev.player_name,
-            photo_url: getPlayerPhoto(ev.player_id),
-            jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
-            is_special_athlete: getPlayerSpecial(ev.player_id),
-            team_id: ev.team_id,
-            team_name: ev.team_name,
-            yellow_cards: 0,
-            red_cards: 0,
-          };
-          if (ev.event_type === 'yellow_card') pc.yellow_cards += 1;
-          else pc.red_cards += 1;
-          playerCardMap.set(ev.player_id, pc);
-        }
-        if (ev.team_id) {
-          const tInfo = teamInfoMap.get(ev.team_id);
-          const tc = teamCardMap.get(ev.team_id) || {
-            team_id: ev.team_id,
-            team_name: ev.team_name || (tInfo ? tInfo.name : ''),
-            team_logo: tInfo ? tInfo.logo_url : '',
-            yellow_cards: 0,
-            red_cards: 0,
-          };
-          if (ev.event_type === 'yellow_card') tc.yellow_cards += 1;
-          else tc.red_cards += 1;
-          teamCardMap.set(ev.team_id, tc);
-        }
+        completedCardEvents.push(ev);
       }
+    }
+  }
+
+  for (const c of aggregateNormalizedCards(completedCardEvents)) {
+    if (c.yellow <= 0 && c.red <= 0) continue;
+    const ev = c.sample || {};
+    if (c.player_id) {
+      const pc = playerCardMap.get(c.player_id) || {
+        player_id: c.player_id,
+        player_name: ev.player_name || '',
+        photo_url: getPlayerPhoto(c.player_id),
+        jersey_number: getPlayerJersey(c.player_id, ev.player_jersey),
+        is_special_athlete: getPlayerSpecial(c.player_id),
+        team_id: c.team_id,
+        team_name: ev.team_name || '',
+        yellow_cards: 0,
+        red_cards: 0,
+      };
+      pc.yellow_cards += c.yellow;
+      pc.red_cards += c.red;
+      playerCardMap.set(c.player_id, pc);
+    }
+    if (c.team_id) {
+      const tInfo = teamInfoMap.get(c.team_id);
+      const tc = teamCardMap.get(c.team_id) || {
+        team_id: c.team_id,
+        team_name: ev.team_name || (tInfo ? tInfo.name : ''),
+        team_logo: tInfo ? tInfo.logo_url : '',
+        yellow_cards: 0,
+        red_cards: 0,
+      };
+      tc.yellow_cards += c.yellow;
+      tc.red_cards += c.red;
+      teamCardMap.set(c.team_id, tc);
     }
   }
 

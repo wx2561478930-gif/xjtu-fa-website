@@ -92,16 +92,46 @@
     return `<span class="jersey-num-badge${small ? ' is-sm' : ''}">${escapeHtml(val)}</span>`;
   }
 
+  function groupAdminTimelineEventsByTime(events, homeTeamId) {
+    const groups = [];
+    const byKey = new Map();
+    for (const ev of events || []) {
+      const isHt = Boolean(ev.is_halftime);
+      const key = isHt ? 'HT' : `${Number(ev.period || 0)}:${Number(ev.minute || 0)}:${Number(ev.extra_minute || 0)}`;
+      let grp = byKey.get(key);
+      if (!grp) {
+        grp = {
+          key,
+          is_halftime: isHt,
+          minute_label: ev.minute_label || (isHt ? '半场' : `${Number(ev.minute || 0)}'`),
+          home: [],
+          away: [],
+        };
+        byKey.set(key, grp);
+        groups.push(grp);
+      }
+      if (Number(ev.team_id) === Number(homeTeamId)) grp.home.push(ev);
+      else grp.away.push(ev);
+    }
+    return groups;
+  }
+
   function renderAdminEventRowsHtml(ev) {
+    const isSub = ev.event_type === 'substitution';
     const pBadge = renderJerseyBadge(ev.player_jersey, true);
     const pWho = `<span class="timeline-ev-who">${pBadge}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
     const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
-    const rWho = ev.related_player_name
-      ? `<span class="timeline-ev-who">${rBadge}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
+    const rNameHtml = ev.related_player_name
+      ? isSub
+        ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
+        : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
+      : '';
+    const rWho = rNameHtml
+      ? `<span class="timeline-ev-who">${rBadge}${rNameHtml}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
       : '';
 
     const rows = [];
-    if (ev.event_type === 'substitution') {
+    if (isSub) {
       rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
       if (rWho) {
         rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
@@ -259,25 +289,26 @@
     await renderModalInner();
   }
 
-  /* ==================== 2. 球队管理（书院足球队 / 老乡杯足球队） ==================== */
-  async function renderTeamsPanel(category = '全部', q = '') {
+  /* ==================== 2. 球队管理（与前台同步：分为「书院足球队」与「老乡杯足球队」两大类） ==================== */
+  async function renderTeamsPanel(category = '书院足球队', q = '') {
+    const activeCat = category === '老乡杯足球队' ? '老乡杯足球队' : '书院足球队';
     const params = new URLSearchParams();
-    if (category && category !== '全部') params.set('category', category);
     if (q) params.set('q', q);
     const query = params.toString() ? `?${params.toString()}` : '';
     const data = await apiFetch(`/api/admin/teams${query}`);
-    const items = Array.isArray(data.items) ? data.items : [];
+    const allItems = Array.isArray(data.items) ? data.items : [];
+    const collegeCount = allItems.filter((t) => t.category === '书院足球队').length;
+    const hometownCount = allItems.filter((t) => t.category === '老乡杯足球队').length;
+    const items = allItems.filter((t) => t.category === activeCat);
 
     ctx.adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <div class="toolbar-inline">
-            <h2 class="panel-title">球队列表（${items.length}）</h2>
-            <select class="form-select" id="adminTeamCatFilter" style="width:150px;">
-              <option value="全部" ${category === '全部' ? 'selected' : ''}>全部类别</option>
-              <option value="书院足球队" ${category === '书院足球队' ? 'selected' : ''}>书院足球队</option>
-              <option value="老乡杯足球队" ${category === '老乡杯足球队' ? 'selected' : ''}>老乡杯足球队</option>
-            </select>
+          <div class="toolbar-inline" style="gap:10px;">
+            <div class="admin-team-cat-tabs" role="tablist">
+              <button type="button" class="admin-team-cat-tab ${activeCat === '书院足球队' ? 'active' : ''}" data-admin-team-cat="书院足球队">书院足球队（${collegeCount}）</button>
+              <button type="button" class="admin-team-cat-tab ${activeCat === '老乡杯足球队' ? 'active' : ''}" data-admin-team-cat="老乡杯足球队">老乡杯足球队（${hometownCount}）</button>
+            </div>
             <input type="search" class="form-input" id="adminTeamSearch" value="${escapeHtml(q)}" placeholder="搜索队名或队长..." style="width:200px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminTeamSearchBtn">筛选</button>
           </div>
@@ -290,7 +321,6 @@
               <tr>
                 <th>队徽</th>
                 <th>球队名称</th>
-                <th>大类</th>
                 <th>荣誉数</th>
                 <th>完赛战绩</th>
                 <th>进/失球</th>
@@ -313,7 +343,6 @@
                           <strong class="team-name-text">${escapeHtml(t.name)}</strong>
                           ${t.captain_name ? `<div style="font-size:12px;color:var(--text-muted);">队长：${escapeHtml(t.captain_name)}</div>` : ''}
                         </td>
-                        <td><span class="badge ${t.category === '书院足球队' ? 'badge-blue' : 'badge-green'}">${escapeHtml(t.category)}</span></td>
                         <td><span class="badge badge-gold">🏆 ${st.honors_count || 0}</span></td>
                         <td style="white-space:nowrap;">${st.wins || 0}胜 ${st.draws || 0}平 ${st.losses || 0}负</td>
                         <td style="white-space:nowrap;">${st.goals_for || 0} / ${st.goals_against || 0}</td>
@@ -328,7 +357,7 @@
                     `;
                       })
                       .join('')
-                  : '<tr><td colspan="8" style="text-align:center;color:var(--text-muted);padding:32px;">暂无注册球队，点击右上角「+ 注册新球队」添加</td></tr>'
+                  : `<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无${escapeHtml(activeCat)}，点击右上角「+ 新增球队」添加</td></tr>`
               }
             </tbody>
           </table>
@@ -336,24 +365,27 @@
       </div>
     `;
 
-    const reload = () =>
-      renderTeamsPanel(
-        document.getElementById('adminTeamCatFilter').value,
-        document.getElementById('adminTeamSearch').value.trim()
-      );
+    const reload = (nextCat = activeCat) =>
+      renderTeamsPanel(nextCat, document.getElementById('adminTeamSearch').value.trim());
 
-    document.getElementById('addTeamBtn').addEventListener('click', () => openTeamModal(null, reload));
-    document.getElementById('adminTeamCatFilter').addEventListener('change', reload);
-    document.getElementById('adminTeamSearchBtn').addEventListener('click', reload);
+    ctx.adminContent.querySelectorAll('[data-admin-team-cat]').forEach((tabBtn) => {
+      tabBtn.addEventListener('click', () => {
+        const nextCat = tabBtn.getAttribute('data-admin-team-cat');
+        if (nextCat !== activeCat) reload(nextCat);
+      });
+    });
+
+    document.getElementById('addTeamBtn').addEventListener('click', () => openTeamModal(null, () => reload(activeCat), activeCat));
+    document.getElementById('adminTeamSearchBtn').addEventListener('click', () => reload(activeCat));
     document.getElementById('adminTeamSearch').addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') reload();
+      if (e.key === 'Enter') reload(activeCat);
     });
 
     ctx.adminContent.querySelectorAll('[data-edit-team]').forEach((b) => {
       b.addEventListener('click', () => {
         const id = Number(b.getAttribute('data-edit-team'));
         const found = items.find((t) => t.id === id);
-        if (found) openTeamModal(found, reload);
+        if (found) openTeamModal(found, () => reload(activeCat), activeCat);
       });
     });
 
@@ -364,7 +396,7 @@
         try {
           await apiFetch(`/api/admin/teams/${id}`, { method: 'DELETE' });
           showToast('球队已删除', 'success');
-          reload();
+          reload(activeCat);
         } catch (err) {
           showToast(err.message || '删除失败', 'error');
         }
@@ -372,8 +404,9 @@
     });
   }
 
-  function openTeamModal(existing, onSaved) {
+  function openTeamModal(existing, onSaved, defaultCategory = '书院足球队') {
     const isEdit = Boolean(existing);
+    const initCat = existing ? existing.category : defaultCategory === '老乡杯足球队' ? '老乡杯足球队' : '书院足球队';
     const honors = existing && Array.isArray(existing.honors_list) ? existing.honors_list.map((h) => ({ ...h })) : [];
 
     ctx.openModal({
@@ -387,8 +420,8 @@
           <div class="form-group">
             <label class="form-label" for="tmCategory">球队类别 *</label>
             <select class="form-select" id="tmCategory">
-              <option value="书院足球队" ${!existing || existing.category === '书院足球队' ? 'selected' : ''}>书院足球队</option>
-              <option value="老乡杯足球队" ${existing && existing.category === '老乡杯足球队' ? 'selected' : ''}>老乡杯足球队</option>
+              <option value="书院足球队" ${initCat === '书院足球队' ? 'selected' : ''}>书院足球队</option>
+              <option value="老乡杯足球队" ${initCat === '老乡杯足球队' ? 'selected' : ''}>老乡杯足球队</option>
             </select>
           </div>
         </div>
@@ -875,12 +908,12 @@
       if (cnt === 16) rounds.push({ title: '1/8 决赛', slots: makeSlots('S-R16', 8, '1/8 决赛') });
       if (cnt >= 8) rounds.push({ title: '1/4 决赛', slots: makeSlots('S-QF', 4, '1/4 决赛') });
       rounds.push({ title: '半决赛', slots: makeSlots('S-SF', 2, '半决赛') });
-      rounds.push({ title: '决赛', slots: [{ id: 'S-F-1', label: '决赛' }] });
+      rounds.push({ title: '总决赛', slots: [{ id: 'S-F-1', label: '总决赛' }] });
       return {
         format: 'single',
         team_count: cnt,
         sections: [{ key: 'main', title: `单败淘汰赛（${cnt} 强）`, tone: 'main', rounds }],
-        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '季军争夺战' } : null,
+        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '三四名决赛' } : null,
       };
     }
 
@@ -1084,7 +1117,7 @@
                       <td style="white-space:nowrap;">
                         ${
                           isComp
-                            ? `<strong style="font-size:16px;color:var(--xjtu-blue-dark);">${m.home_score ?? 0} : ${m.away_score ?? 0}</strong>${hasPen ? `<div style="font-size:11.5px;color:var(--text-muted);">点球 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}`
+                            ? `<strong style="font-size:16px;color:var(--xjtu-blue-dark);">${m.home_score ?? 0} : ${m.away_score ?? 0}</strong>${hasPen ? `<div style="margin-top:3px;"><span style="display:inline-block;padding:1px 7px;border-radius:999px;background:#fef3c7;border:1px solid #f59e0b;color:#92400e;font-size:11.5px;font-weight:800;">点球 ${m.home_penalty_score}:${m.away_penalty_score}</span></div>` : ''}`
                             : '<span class="badge badge-gray">未开始</span>'
                         }
                       </td>
@@ -1190,7 +1223,7 @@
                 </select>
               </div>
               <label class="checkbox-inline ${knockout.format === 'double' ? 'hidden' : ''}" id="koThirdWrap">
-                <input type="checkbox" id="koThirdChk" ${knockout.has_third_place !== false ? 'checked' : ''}> 包含季军争夺战
+                <input type="checkbox" id="koThirdChk" ${knockout.has_third_place !== false ? 'checked' : ''}> 包含三四名决赛
               </label>
             </div>
             <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;line-height:1.6;">
@@ -1508,7 +1541,7 @@
         if (schema.thirdPlace) {
           html += `
             <div style="margin-bottom:16px;">
-              <h3 style="margin:0 0 12px;font-size:15.5px;font-weight:800;color:#b45309;padding-bottom:6px;border-bottom:2px solid var(--border-color);">季军争夺战</h3>
+              <h3 style="margin:0 0 12px;font-size:15.5px;font-weight:800;color:#b45309;padding-bottom:6px;border-bottom:2px solid var(--border-color);">三四名决赛</h3>
               <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;">
                 ${renderSlotCard(schema.thirdPlace)}
               </div>
@@ -1580,7 +1613,7 @@
         const koPool = matches.filter((m) => m.stage === '淘汰赛' || /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组)/.test(m.round_name || ''));
         const allSlots = [];
         schema.sections.forEach((sec) => sec.rounds.forEach((rd) => rd.slots.forEach((sl) => allSlots.push({ ...sl, roundTitle: rd.title }))));
-        if (schema.thirdPlace) allSlots.push({ ...schema.thirdPlace, roundTitle: '季军争夺战' });
+        if (schema.thirdPlace) allSlots.push({ ...schema.thirdPlace, roundTitle: '三四名决赛' });
 
         let matchedCount = 0;
         const pickMatch = (predicate) => {
@@ -2532,7 +2565,7 @@
     const initDate = dateMatch
       ? `${dateMatch[1]}-${dateMatch[2].padStart(2, '0')}-${dateMatch[3].padStart(2, '0')}`
       : new Date().toISOString().slice(0, 10);
-    const initClock = clockMatch ? `${clockMatch[1].padStart(2, '0')}:${clockMatch[2]}` : '';
+    const initClock = clockMatch ? `${clockMatch[1].padStart(2, '0')}:${clockMatch[2]}` : isEdit ? '' : '12:30';
     const initStage = existing && existing.stage ? existing.stage : '小组赛';
 
     ctx.openModal({
@@ -2557,7 +2590,7 @@
         <div class="form-row-2">
           <div class="form-group">
             <label class="form-label" for="mtRound">轮次名称</label>
-            <input type="text" class="form-input" id="mtRound" value="${escapeHtml(existing ? existing.round_name : '')}" placeholder="如：第1轮 / 半决赛 / 决赛">
+            <input type="text" class="form-input" id="mtRound" value="${escapeHtml(existing ? existing.round_name : '')}" placeholder="如：第1轮 / 半决赛 / 三四名决赛 / 总决赛">
           </div>
           <div class="form-group">
             <label class="form-label" for="mtVenue">场地</label>
@@ -2842,6 +2875,18 @@
         return;
       }
 
+      const groups = groupAdminTimelineEventsByTime(events, curMatch.home_team_id);
+      const renderAdminSideStack = (list, isHomeSide) => {
+        if (!list.length) return '';
+        return `<div class="timeline-side-stack">${list
+          .map((ev) => {
+            const delBtn = `<button type="button" class="timeline-del-btn" data-del-ev="${ev.id}" title="删除此事件">&times;</button>`;
+            const bubble = `<div class="timeline-bubble is-icon-right">${renderAdminEventRowsHtml(ev)}</div>`;
+            return `<div class="timeline-item-wrap">${isHomeSide ? `${delBtn}${bubble}` : `${bubble}${delBtn}`}</div>`;
+          })
+          .join('')}</div>`;
+      };
+
       mount.innerHTML = `
         <div class="timeline-team-legend">
           <div class="timeline-legend-home team-name-text">${escapeHtml(curMatch.home_team_name || '主队')}</div>
@@ -2849,20 +2894,16 @@
           <div class="timeline-legend-away team-name-text">${escapeHtml(curMatch.away_team_name || '客队')}</div>
         </div>
         <div class="match-timeline">
-          ${events
-            .map((ev) => {
-              const isHome = Number(ev.team_id) === Number(curMatch.home_team_id);
-              const isHt = Boolean(ev.is_halftime);
-              const delBtn = `<button type="button" class="timeline-del-btn" data-del-ev="${ev.id}" title="删除此事件">&times;</button>`;
-              const bubble = `<div class="timeline-bubble is-icon-right">${renderAdminEventRowsHtml(ev)}</div>`;
-              return `
+          ${groups
+            .map(
+              (grp) => `
                 <div class="timeline-row">
-                  <div class="timeline-side timeline-side-home">${isHome ? `${delBtn}${bubble}` : ''}</div>
-                  <div class="timeline-axis"><span class="timeline-min-pill${isHt ? ' is-halftime' : ''}">${escapeHtml(ev.minute_label)}</span></div>
-                  <div class="timeline-side timeline-side-away">${!isHome ? `${bubble}${delBtn}` : ''}</div>
+                  <div class="timeline-side timeline-side-home">${renderAdminSideStack(grp.home, true)}</div>
+                  <div class="timeline-axis"><span class="timeline-min-pill${grp.is_halftime ? ' is-halftime' : ''}">${escapeHtml(grp.minute_label)}</span></div>
+                  <div class="timeline-side timeline-side-away">${renderAdminSideStack(grp.away, false)}</div>
                 </div>
-              `;
-            })
+              `
+            )
             .join('')}
         </div>
       `;
