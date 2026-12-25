@@ -230,20 +230,41 @@ function nowIso() {
   return new Date().toISOString();
 }
 
+const MAX_AUDIT_LOGS_PER_ACCOUNT = 1000;
+
 function recordAudit(user, action, target = '') {
   try {
+    const uname = user && user.username ? String(user.username) : 'system';
     run(
       `INSERT INTO audit_logs (user_id, username, display_name, action, target, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`,
       [
         user ? user.id : null,
-        user ? user.username : 'system',
+        uname,
         user ? user.display_name : '系统',
         action,
         String(target || '').slice(0, 240),
         nowIso(),
-      ]
+      ],
+      { persist: false, bumpVersion: false }
     );
+    // 每个账号最多保留最近 1000 条操作日志，超出后自动清理最早记录
+    const cntRow = get('SELECT COUNT(*) AS cnt FROM audit_logs WHERE username = ?', [uname]);
+    if (cntRow && Number(cntRow.cnt || 0) > MAX_AUDIT_LOGS_PER_ACCOUNT) {
+      run(
+        `DELETE FROM audit_logs
+         WHERE username = ?
+           AND id NOT IN (
+             SELECT id FROM audit_logs
+             WHERE username = ?
+             ORDER BY id DESC
+             LIMIT ?
+           )`,
+        [uname, uname, MAX_AUDIT_LOGS_PER_ACCOUNT],
+        { persist: false, bumpVersion: false }
+      );
+    }
+    saveToDisk();
   } catch (err) {
     console.error('[AuditLog] 写入日志失败:', err.message);
   }

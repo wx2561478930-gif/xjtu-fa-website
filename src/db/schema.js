@@ -263,6 +263,7 @@ CREATE INDEX IF NOT EXISTS idx_match_events_related ON match_events(related_play
 CREATE INDEX IF NOT EXISTS idx_match_lineups_match ON match_lineups(match_id, team_id, sort_order ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_match_lineups_player ON match_lineups(player_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_username_id ON audit_logs(username, id DESC);
 `;
 
 const REQUIRED_TABLES = [

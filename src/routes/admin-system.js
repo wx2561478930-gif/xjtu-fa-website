@@ -512,10 +512,12 @@ router.put('/nav-labels', (req, res) => {
   return res.json({ ok: true, labels: cleaned, message: '后台页面显示名称已保存并即时生效' });
 });
 
-// ================= 操作留痕日志 =================
+// ================= 操作留痕日志（每个账号保留 1000 条，支持按操作类型/账号筛选，仅超管可删除） =================
 router.get('/logs', (req, res) => {
-  const limit = Math.min(200, Math.max(10, parseInt(req.query.limit || '100', 10) || 100));
+  const pageSize = Math.min(200, Math.max(10, parseInt(req.query.pageSize || req.query.limit || '100', 10) || 100));
+  const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const action = String(req.query.action || '').trim();
+  const username = String(req.query.username || '').trim();
   const where = [];
   const params = [];
 
@@ -523,14 +525,103 @@ router.get('/logs', (req, res) => {
     where.push('action = ?');
     params.push(action);
   }
+  if (username && username !== '全部') {
+    where.push('username = ?');
+    params.push(username);
+  }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereSql}`, params);
+  const total = totalRow ? Number(totalRow.cnt || 0) : 0;
+  const totalPages = Math.max(1, Math.ceil(total / pageSize));
+  const safePage = Math.min(page, totalPages);
+  const offset = (safePage - 1) * pageSize;
+
   const rows = db.all(
     `SELECT id, user_id, username, display_name, action, target, created_at
-     FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ?`,
-    [...params, limit]
+     FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+    [...params, pageSize, offset]
   );
   const actionRows = db.all('SELECT DISTINCT action FROM audit_logs ORDER BY action ASC');
-  res.json({ items: rows, actions: actionRows.map((a) => a.action) });
+  const logAccRows = db.all(
+    `SELECT username, MAX(display_name) AS display_name, COUNT(*) AS cnt
+     FROM audit_logs GROUP BY username ORDER BY username ASC`
+  );
+  const userRows = db.all('SELECT username, display_name FROM users ORDER BY username ASC');
+  const accMap = new Map();
+  for (const u of userRows) {
+    accMap.set(u.username, { username: u.username, display_name: u.display_name || u.username, count: 0 });
+  }
+  for (const r of logAccRows) {
+    const existing = accMap.get(r.username);
+    if (existing) {
+      existing.count = Number(r.cnt || 0);
+      if (!existing.display_name && r.display_name) existing.display_name = r.display_name;
+    } else {
+      accMap.set(r.username, {
+        username: r.username,
+        display_name: r.display_name || r.username,
+        count: Number(r.cnt || 0),
+      });
+    }
+  }
+  const accounts = Array.from(accMap.values()).sort((a, b) => a.username.localeCompare(b.username));
+
+  res.json({
+    items: rows,
+    total,
+    page: safePage,
+    pageSize,
+    totalPages,
+    maxPerAccount: 1000,
+    actions: actionRows.map((a) => a.action),
+    accounts,
+  });
+});
+
+// 仅超级管理员可删除单条日志
+router.delete('/logs/:id', requireSuperAdmin, (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的日志 ID' });
+  }
+  const existing = db.get('SELECT id FROM audit_logs WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '日志记录不存在' });
+
+  db.run('DELETE FROM audit_logs WHERE id = ?', [id], { bumpVersion: false });
+  return res.json({ ok: true, deleted: 1, message: '日志已删除' });
+});
+
+// 仅超级管理员可批量删除或清空筛选日志
+router.delete('/logs', requireSuperAdmin, (req, res) => {
+  const body = req.body || {};
+  if (Array.isArray(body.ids) && body.ids.length > 0) {
+    const cleanIds = Array.from(
+      new Set(body.ids.map((x) => parseInt(x, 10)).filter((n) => Number.isInteger(n) && n > 0))
+    );
+    if (!cleanIds.length) return res.status(400).json({ error: '未选择有效的日志记录' });
+    const placeholders = cleanIds.map(() => '?').join(',');
+    const r = db.run(`DELETE FROM audit_logs WHERE id IN (${placeholders})`, cleanIds, { bumpVersion: false });
+    return res.json({ ok: true, deleted: r.changes, message: `已删除 ${r.changes} 条日志` });
+  }
+
+  const action = String(body.action || '').trim();
+  const username = String(body.username || '').trim();
+  const where = [];
+  const params = [];
+  if (action && action !== '全部') {
+    where.push('action = ?');
+    params.push(action);
+  }
+  if (username && username !== '全部') {
+    where.push('username = ?');
+    params.push(username);
+  }
+  if (!where.length && !body.clear_all) {
+    return res.status(400).json({ error: '请指定要删除的日志条件' });
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const r = db.run(`DELETE FROM audit_logs ${whereSql}`, params, { bumpVersion: false });
+  return res.json({ ok: true, deleted: r.changes, message: `已清空 ${r.changes} 条日志` });
 });
 
 // ================= 一键整站备份导出与恢复 =================

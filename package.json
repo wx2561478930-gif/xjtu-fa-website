@@ -1,6 +1,6 @@
 {
   "name": "xjtu-fa-website",
-  "version": "3.6.1",
+  "version": "3.7.0",
   "description": "西安交通大学学生足球协会官方网站（面向 Altare 免费 Node.js 服务器优化）",
   "main": "src/server.js",
   "engines": {

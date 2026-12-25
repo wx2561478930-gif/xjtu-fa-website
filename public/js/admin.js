@@ -385,7 +385,7 @@
       else if (tab === 'menu_labels') await renderMenuLabelsPanel();
       else if (tab === 'users') await renderUsersPanel();
       else if (tab === 'backup') renderBackupPanel();
-      else if (tab === 'logs') await renderLogsPanel('全部');
+      else if (tab === 'logs') await renderLogsPanel('全部', '全部', 1);
     } catch (err) {
       if (err.status === 401) {
         showToast('登录已过期，请重新登录', 'warning');
@@ -616,7 +616,7 @@
                 <th style="text-align:center;">封面</th>
                 <th>新闻标题</th>
                 <th style="text-align:center;">分类</th>
-                <th>作者</th>
+                <th style="text-align:center;">作者</th>
                 <th style="text-align:center;">首页滚动</th>
                 <th style="text-align:center;">状态</th>
                 <th style="text-align:center;">发布日期</th>
@@ -638,7 +638,7 @@
                         <strong>${escapeHtml(item.title)}</strong>
                       </td>
                       <td style="text-align:center;"><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
-                      <td style="white-space:nowrap;">${escapeHtml(item.author_name || '西交大足协')}</td>
+                      <td style="white-space:nowrap;text-align:center;">${escapeHtml(item.author_name || '西交大足协')}</td>
                       <td style="white-space:nowrap;text-align:center;">
                         ${item.is_carousel ? '<span class="badge badge-gold">首页滚动</span>' : '<span class="badge badge-gray">未滚动</span>'}
                         <button type="button" class="btn btn-ghost btn-sm" data-toggle-carousel="${item.id}" style="margin-left:4px;padding:3px 7px;font-size:12px;">
@@ -1078,7 +1078,7 @@
                 <th>标题</th>
                 <th style="text-align:center;">分类</th>
                 <th style="text-align:center;">状态</th>
-                <th>发布部门</th>
+                <th style="text-align:center;">发布部门</th>
                 <th style="text-align:center;">发布日期</th>
                 <th style="text-align:center;">浏览</th>
                 <th style="text-align:center;">操作</th>
@@ -1097,7 +1097,7 @@
                       </td>
                       <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(n.category)}</span></td>
                       <td style="text-align:center;">${n.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
-                      <td>${escapeHtml(n.author_name)}</td>
+                      <td style="text-align:center;">${escapeHtml(n.author_name)}</td>
                       <td style="white-space:nowrap;text-align:center;">${formatDate(n.published_at)}</td>
                       <td style="text-align:center;">${n.views}</td>
                       <td style="text-align:center;">
@@ -3909,35 +3909,61 @@
     });
   }
 
-  /* ==================== 8. 操作留痕日志（超管） ==================== */
-  async function renderLogsPanel(action = '全部') {
-    const params = new URLSearchParams({ limit: '100' });
+  /* ==================== 8. 操作留痕日志（超管：每账号保留 1000 条、按账号/类型筛选、删除日志） ==================== */
+  async function renderLogsPanel(action = '全部', username = '全部', page = 1) {
+    const params = new URLSearchParams({ pageSize: '100', page: String(page) });
     if (action && action !== '全部') params.set('action', action);
+    if (username && username !== '全部') params.set('username', username);
     const data = await apiFetch(`/api/admin/system/logs?${params.toString()}`);
-    const logs = data.items || [];
+    const logs = Array.isArray(data.items) ? data.items : [];
     const actions = ['全部', ...(data.actions || [])];
+    const accounts = Array.isArray(data.accounts) ? data.accounts : [];
+    const total = Number(data.total || 0);
+    const curPage = Number(data.page || 1);
+    const totalPages = Number(data.totalPages || 1);
+    const isSuper = state.user && state.user.role === 'superadmin';
+    const colCount = isSuper ? 6 : 4;
 
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
           <div class="toolbar-inline">
-            <h2 class="panel-title">操作日志（最近 ${logs.length} 条）</h2>
+            <h2 class="panel-title">操作日志（共 ${total} 条）</h2>
+            <select class="form-select" id="adminLogUserFilter" style="width:190px;">
+              <option value="全部" ${username === '全部' ? 'selected' : ''}>全部账号</option>
+              ${accounts
+                .map(
+                  (acc) =>
+                    `<option value="${escapeHtml(acc.username)}" ${acc.username === username ? 'selected' : ''}>${escapeHtml(acc.display_name)} (${escapeHtml(acc.username)}) · ${acc.count}</option>`
+                )
+                .join('')}
+            </select>
             <select class="form-select" id="adminLogActionFilter" style="width:190px;">
               ${actions
                 .map((act) => `<option value="${escapeHtml(act)}" ${act === action ? 'selected' : ''}>${act === '全部' ? '全部操作类型' : escapeHtml(act)}</option>`)
                 .join('')}
             </select>
           </div>
-          <button type="button" class="btn btn-outline btn-sm" id="refreshLogsBtn">刷新</button>
+          <div class="toolbar-inline">
+            ${
+              isSuper
+                ? `<button type="button" class="btn btn-danger-outline btn-sm" id="delSelectedLogsBtn" disabled>删除所选</button>
+                   <button type="button" class="btn btn-danger-outline btn-sm" id="clearFilteredLogsBtn" ${total ? '' : 'disabled'}>清空当前筛选</button>`
+                : ''
+            }
+            <button type="button" class="btn btn-outline btn-sm" id="refreshLogsBtn">刷新</button>
+          </div>
         </div>
         <div class="table-responsive">
           <table class="admin-table">
             <thead>
               <tr>
-                <th>时间</th>
-                <th>操作人</th>
-                <th>动作类型</th>
+                ${isSuper ? '<th style="width:42px;text-align:center;"><input type="checkbox" id="logsCheckAll" aria-label="全选"></th>' : ''}
+                <th style="text-align:center;">时间</th>
+                <th style="text-align:center;">操作账号</th>
+                <th style="text-align:center;">动作类型</th>
                 <th>操作详情</th>
+                ${isSuper ? '<th style="text-align:center;">操作</th>' : ''}
               </tr>
             </thead>
             <tbody>
@@ -3947,25 +3973,140 @@
                       .map(
                         (l) => `
                     <tr>
-                      <td style="white-space:nowrap;">${formatDateTime(l.created_at)}</td>
-                      <td>${escapeHtml(l.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(l.username)})</span></td>
-                      <td><span class="badge badge-blue">${escapeHtml(l.action)}</span></td>
+                      ${isSuper ? `<td style="text-align:center;"><input type="checkbox" data-log-chk="${l.id}"></td>` : ''}
+                      <td style="white-space:nowrap;text-align:center;">${formatDateTime(l.created_at)}</td>
+                      <td style="white-space:nowrap;text-align:center;">${escapeHtml(l.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(l.username)})</span></td>
+                      <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(l.action)}</span></td>
                       <td>${escapeHtml(l.target)}</td>
+                      ${
+                        isSuper
+                          ? `<td style="text-align:center;">
+                              <div class="table-actions">
+                                <button type="button" class="btn btn-danger-outline btn-sm" data-del-log="${l.id}">删除</button>
+                              </div>
+                            </td>`
+                          : ''
+                      }
                     </tr>
                   `
                       )
                       .join('')
-                  : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:32px;">暂无日志记录</td></tr>'
+                  : `<tr><td colspan="${colCount}" style="text-align:center;color:var(--text-muted);padding:32px;">暂无日志记录</td></tr>`
               }
             </tbody>
           </table>
         </div>
+        ${
+          totalPages > 1
+            ? `<div style="display:flex;align-items:center;justify-content:center;gap:12px;padding:14px 16px;border-top:1px solid var(--border-color);">
+                <button type="button" class="btn btn-outline btn-sm" id="logsPrevPageBtn" ${curPage <= 1 ? 'disabled' : ''}>上一页</button>
+                <span style="font-size:13px;color:var(--text-secondary);">第 ${curPage} / ${totalPages} 页（共 ${total} 条）</span>
+                <button type="button" class="btn btn-outline btn-sm" id="logsNextPageBtn" ${curPage >= totalPages ? 'disabled' : ''}>下一页</button>
+              </div>`
+            : ''
+        }
       </div>
     `;
 
-    const reloadLogs = () => renderLogsPanel(document.getElementById('adminLogActionFilter').value);
-    document.getElementById('adminLogActionFilter').addEventListener('change', reloadLogs);
-    document.getElementById('refreshLogsBtn').addEventListener('click', reloadLogs);
+    const reloadLogs = (targetPage = 1) =>
+      renderLogsPanel(
+        document.getElementById('adminLogActionFilter').value,
+        document.getElementById('adminLogUserFilter').value,
+        targetPage
+      );
+
+    document.getElementById('adminLogUserFilter').addEventListener('change', () => reloadLogs(1));
+    document.getElementById('adminLogActionFilter').addEventListener('change', () => reloadLogs(1));
+    document.getElementById('refreshLogsBtn').addEventListener('click', () => reloadLogs(curPage));
+
+    const prevBtn = document.getElementById('logsPrevPageBtn');
+    const nextBtn = document.getElementById('logsNextPageBtn');
+    if (prevBtn) prevBtn.addEventListener('click', () => reloadLogs(Math.max(1, curPage - 1)));
+    if (nextBtn) nextBtn.addEventListener('click', () => reloadLogs(Math.min(totalPages, curPage + 1)));
+
+    if (isSuper) {
+      const checkAll = document.getElementById('logsCheckAll');
+      const delSelBtn = document.getElementById('delSelectedLogsBtn');
+      const clearBtn = document.getElementById('clearFilteredLogsBtn');
+      const getCheckedIds = () =>
+        Array.from(adminContent.querySelectorAll('[data-log-chk]:checked'))
+          .map((el) => Number(el.getAttribute('data-log-chk')))
+          .filter((n) => n > 0);
+
+      const syncBatchBtn = () => {
+        const chks = Array.from(adminContent.querySelectorAll('[data-log-chk]'));
+        const checkedCnt = chks.filter((c) => c.checked).length;
+        if (delSelBtn) {
+          delSelBtn.disabled = checkedCnt === 0;
+          delSelBtn.textContent = checkedCnt > 0 ? `删除所选（${checkedCnt}）` : '删除所选';
+        }
+        if (checkAll && chks.length > 0) {
+          checkAll.checked = checkedCnt === chks.length;
+        }
+      };
+
+      if (checkAll) {
+        checkAll.addEventListener('change', () => {
+          adminContent.querySelectorAll('[data-log-chk]').forEach((c) => {
+            c.checked = checkAll.checked;
+          });
+          syncBatchBtn();
+        });
+      }
+      adminContent.querySelectorAll('[data-log-chk]').forEach((c) => {
+        c.addEventListener('change', syncBatchBtn);
+      });
+
+      adminContent.querySelectorAll('[data-del-log]').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const id = Number(btn.getAttribute('data-del-log'));
+          if (!window.confirm('确定要删除这条操作日志吗？')) return;
+          try {
+            await apiFetch(`/api/admin/system/logs/${id}`, { method: 'DELETE' });
+            showToast('日志已删除', 'success');
+            reloadLogs(curPage);
+          } catch (err) {
+            showToast(err.message || '删除失败', 'error');
+          }
+        });
+      });
+
+      if (delSelBtn) {
+        delSelBtn.addEventListener('click', async () => {
+          const ids = getCheckedIds();
+          if (!ids.length) return;
+          if (!window.confirm(`确定要删除选中的 ${ids.length} 条操作日志吗？`)) return;
+          try {
+            const res = await apiFetch('/api/admin/system/logs', { method: 'DELETE', body: { ids } });
+            showToast(res.message || '日志已删除', 'success');
+            reloadLogs(curPage);
+          } catch (err) {
+            showToast(err.message || '删除失败', 'error');
+          }
+        });
+      }
+
+      if (clearBtn) {
+        clearBtn.addEventListener('click', async () => {
+          const curAct = document.getElementById('adminLogActionFilter').value;
+          const curUser = document.getElementById('adminLogUserFilter').value;
+          const scopeDesc =
+            curAct === '全部' && curUser === '全部'
+              ? `全部 ${total} 条操作日志`
+              : `当前筛选下的 ${total} 条操作日志`;
+          if (!window.confirm(`确定要永久清空${scopeDesc}吗？此操作不可恢复。`)) return;
+          try {
+            const body = { action: curAct, username: curUser };
+            if (curAct === '全部' && curUser === '全部') body.clear_all = true;
+            const res = await apiFetch('/api/admin/system/logs', { method: 'DELETE', body });
+            showToast(res.message || '日志已清空', 'success');
+            reloadLogs(1);
+          } catch (err) {
+            showToast(err.message || '清空失败', 'error');
+          }
+        });
+      }
+    }
   }
 
   if (window.AdminFootball && typeof window.AdminFootball.init === 'function') {
