@@ -423,7 +423,7 @@
           <div class="stat-card">
             <div class="stat-card-label">比赛场次</div>
             <div class="stat-card-value">${st.totalMatches || 0}</div>
-            <div class="stat-card-sub">赛事赛程与赛果</div>
+            <div class="stat-card-sub">赛事赛程</div>
           </div>
         </div>
 

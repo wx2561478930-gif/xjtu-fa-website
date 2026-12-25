@@ -796,7 +796,7 @@ textarea {
 .timeline-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   gap: 8px;
   position: relative;
   z-index: 1;
@@ -805,7 +805,7 @@ textarea {
 .timeline-side {
   min-width: 0;
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 6px;
 }
 
@@ -841,7 +841,7 @@ textarea {
 
 .timeline-axis {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
 }
 

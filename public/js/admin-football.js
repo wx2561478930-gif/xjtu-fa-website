@@ -986,17 +986,26 @@
     return `${datePart} ${timePart}`;
   }
 
-  function sortAdminMatchesAsc(list) {
+  function parseAdminMatchNoNumeric(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return null;
+    const m = str.match(/\d+/);
+    return m ? parseInt(m[0], 10) : null;
+  }
+
+  function sortAdminMatchesByNoDesc(list) {
     return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+      const na = parseAdminMatchNoNumeric(a && a.match_no);
+      const nb = parseAdminMatchNoNumeric(b && b.match_no);
+      if (na !== null && nb !== null && na !== nb) return nb - na;
+      if (na !== null && nb === null) return -1;
+      if (na === null && nb !== null) return 1;
       const ka = normalizeAdminMatchTimeKey(a && a.match_time);
       const kb = normalizeAdminMatchTimeKey(b && b.match_time);
-      if (ka && kb && ka !== kb) return ka.localeCompare(kb);
+      if (ka && kb && ka !== kb) return kb.localeCompare(ka);
       if (ka && !kb) return -1;
       if (!ka && kb) return 1;
-      const na = parseInt(a && a.match_no, 10);
-      const nb = parseInt(b && b.match_no, 10);
-      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
-      return Number((a && a.id) || 0) - Number((b && b.id) || 0);
+      return Number((b && b.id) || 0) - Number((a && a.id) || 0);
     });
   }
 
@@ -1046,12 +1055,12 @@
         if (b === '未分组') return -1;
         return a.localeCompare(b, 'zh-CN');
       })
-      .map((gName) => ({ groupName: gName, matches: sortAdminMatchesAsc(groupMap.get(gName)) }));
+      .map((gName) => ({ groupName: gName, matches: sortAdminMatchesByNoDesc(groupMap.get(gName)) }));
 
     return {
-      knockout: sortAdminMatchesAsc(knockout),
+      knockout: sortAdminMatchesByNoDesc(knockout),
       groupSections,
-      other: sortAdminMatchesAsc(other),
+      other: sortAdminMatchesByNoDesc(other),
     };
   }
 
@@ -1155,7 +1164,7 @@
         if (grouped.knockout.length) {
           matchGroupsHtml += `
             <div style="margin-bottom:20px;">
-              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">🏆 淘汰赛（${grouped.knockout.length} 场）</div>
+              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">淘汰赛（${grouped.knockout.length} 场）</div>
               ${renderAdminMatchesTable(grouped.knockout)}
             </div>
           `;
@@ -1164,7 +1173,7 @@
           const totalGrpMatches = grouped.groupSections.reduce((sum, g) => sum + g.matches.length, 0);
           matchGroupsHtml += `
             <div style="margin-bottom:20px;">
-              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">📊 小组赛（共 ${totalGrpMatches} 场）</div>
+              <div style="padding:10px 16px;background:#eef5fc;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--xjtu-blue-dark);">小组赛（共 ${totalGrpMatches} 场）</div>
               ${grouped.groupSections
                 .map(
                   (gs) => `
@@ -1181,7 +1190,7 @@
         if (grouped.other.length) {
           matchGroupsHtml += `
             <div>
-              <div style="padding:10px 16px;background:#f1f5f9;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--text-secondary);">📋 联赛 / 其他比赛（${grouped.other.length} 场）</div>
+              <div style="padding:10px 16px;background:#f1f5f9;border-bottom:1px solid var(--border-color);font-size:15px;font-weight:800;color:var(--text-secondary);">联赛 / 其他比赛（${grouped.other.length} 场）</div>
               ${renderAdminMatchesTable(grouped.other)}
             </div>
           `;
@@ -1191,7 +1200,7 @@
       subBodyHtml = `
         <div class="panel-card">
           <div class="panel-header">
-            <h2 class="panel-title">赛程与赛果（${matches.length} 场）</h2>
+            <h2 class="panel-title">赛程（${matches.length} 场）</h2>
             <button type="button" class="btn btn-primary btn-sm" id="addMatchBtn">+ 新增比赛</button>
           </div>
           ${matchGroupsHtml}
@@ -1232,7 +1241,7 @@
               </label>
             </div>
             <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;line-height:1.6;">
-              提示：优先为每个对阵槽位直接选择「赛程与赛果」中的对应比赛，前台将自动同步队徽、比分、点球与晋级高亮；若对阵尚未开赛或待定，也可不选比赛，手动指定参赛球队或输入占位文字（如「A组第1」「胜者1」「轮空」）。
+              提示：优先为每个对阵槽位直接选择「赛程」中的对应比赛，前台将自动同步队徽、比分、点球与晋级高亮；若对阵尚未开赛或待定，也可不选比赛，手动指定参赛球队或输入占位文字（如「A组第1」「胜者1」「轮空」）。
             </div>
             <div id="koSlotsMount"></div>
           </div>
@@ -1395,7 +1404,7 @@
           <span class="badge badge-blue">${escapeHtml(archive.academic_year)}</span>
         </div>
         <div class="sticky-bar-group">
-          <button type="button" class="btn ${activeSub === 'matches' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabMatchesBtn">赛程与赛果（${matches.length}）</button>
+          <button type="button" class="btn ${activeSub === 'matches' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabMatchesBtn">赛程（${matches.length}）</button>
           <button type="button" class="btn ${activeSub === 'rosters' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabRostersBtn">参赛球队与名单（${enrolledTeams.length}）</button>
           <button type="button" class="btn ${activeSub === 'bracket' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabBracketBtn">淘汰赛对阵图${knockout.enabled ? ' ✓' : ''}</button>
         </div>
@@ -2574,7 +2583,7 @@
     const initStage = existing && existing.stage ? existing.stage : '小组赛';
 
     ctx.openModal({
-      title: isEdit ? '编辑比赛赛程 / 赛果' : '新增比赛',
+      title: isEdit ? '编辑比赛赛程' : '新增比赛',
       bodyHtml: `
         ${noEnoughEnrolledWarn}
         <div class="form-row-2">
@@ -2634,8 +2643,8 @@
         <div class="form-group">
           <label class="form-label" for="mtStatus">比赛状态</label>
           <select class="form-select" id="mtStatus">
-            <option value="scheduled" ${!initCompleted ? 'selected' : ''}>未开始（仅赛程）</option>
-            <option value="completed" ${initCompleted ? 'selected' : ''}>已完赛（填写比分后可录入赛中事件）</option>
+            <option value="scheduled" ${!initCompleted ? 'selected' : ''}>未开始</option>
+            <option value="completed" ${initCompleted ? 'selected' : ''}>已完赛</option>
           </select>
         </div>
 
