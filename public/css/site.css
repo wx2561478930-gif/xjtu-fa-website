@@ -2906,3 +2906,223 @@
   font-size: 11.5px;
   color: var(--text-muted);
 }
+
+/* ================= 赛事详情页电脑端左右分栏与参赛球队队徽网格 ================= */
+.archive-detail-shell {
+  margin-top: 22px;
+}
+
+.archive-detail-layout {
+  display: grid;
+  grid-template-columns: minmax(340px, 430px) minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+
+.archive-overview-col {
+  min-width: 0;
+}
+
+.archive-comp-col {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+
+.archive-comp-col .comp-section {
+  margin-top: 0;
+  padding: 22px 24px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
+}
+
+.archive-comp-col .comp-section-title {
+  margin-top: 0;
+}
+
+.archive-team-crest-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  gap: 12px;
+}
+
+.archive-team-crest-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  gap: 10px;
+  padding: 16px 12px 14px;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--border-color);
+  background: #fafcff;
+  color: inherit;
+  text-decoration: none;
+  transition: transform var(--transition), border-color var(--transition), box-shadow var(--transition), background var(--transition);
+}
+
+.archive-team-crest-card:hover {
+  transform: translateY(-2px);
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  box-shadow: var(--shadow-sm);
+  color: inherit;
+}
+
+.archive-team-crest-logo {
+  width: 64px;
+  height: 64px;
+  object-fit: contain;
+  border-radius: 10px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  padding: 6px;
+}
+
+.archive-team-crest-name {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  line-height: 1.3;
+}
+
+@media (max-width: 1080px) {
+  .archive-detail-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+}
+
+@media (max-width: 640px) {
+  .archive-detail-shell {
+    margin-top: 14px;
+  }
+  .archive-comp-col .comp-section {
+    padding: 15px 12px;
+  }
+  .archive-team-crest-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .archive-team-crest-logo {
+    width: 52px;
+    height: 52px;
+  }
+  .archive-team-crest-name {
+    font-size: 13px;
+  }
+}
+
+/* ================= 球队详情页冠亚季军金/银/铜荣誉分区 ================= */
+.honor-tiers-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.honor-tier-group {
+  border-radius: var(--radius-md);
+  padding: 14px 16px;
+  border: 1px solid var(--border-color);
+}
+
+.honor-tier-gold {
+  background: linear-gradient(135deg, #fffdf0 0%, #fef08a 100%);
+  border-color: #eab308;
+}
+
+.honor-tier-silver {
+  background: linear-gradient(135deg, #f8fafc 0%, #cbd5e1 100%);
+  border-color: #94a3b8;
+}
+
+.honor-tier-bronze {
+  background: linear-gradient(135deg, #fff7ed 0%, #fdba74 100%);
+  border-color: #c2410c;
+}
+
+.honor-tier-other {
+  background: linear-gradient(135deg, #f8fbff 0%, #e6f0fa 100%);
+  border-color: #93c5fd;
+}
+
+.honor-tier-heading {
+  font-size: 14.5px;
+  font-weight: 800;
+  margin-bottom: 10px;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.honor-tier-gold .honor-tier-heading {
+  color: #854d0e;
+}
+
+.honor-tier-silver .honor-tier-heading {
+  color: #334155;
+}
+
+.honor-tier-bronze .honor-tier-heading {
+  color: #9a3412;
+}
+
+.honor-tier-other .honor-tier-heading {
+  color: var(--xjtu-blue-dark);
+}
+
+.honor-tier-items {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.honor-pill-gold,
+.honor-pill-silver,
+.honor-pill-bronze,
+.honor-pill-other {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 6px 13px;
+  border-radius: 999px;
+  font-size: 13.5px;
+  font-weight: 700;
+  transition: transform var(--transition), box-shadow var(--transition);
+}
+
+a.honor-pill-gold:hover,
+a.honor-pill-silver:hover,
+a.honor-pill-bronze:hover,
+a.honor-pill-other:hover {
+  transform: translateY(-1px);
+  box-shadow: var(--shadow-xs);
+}
+
+.honor-pill-gold {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #d97706;
+  color: #78350f;
+}
+
+.honor-pill-silver {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #64748b;
+  color: #1e293b;
+}
+
+.honor-pill-bronze {
+  background: rgba(255, 255, 255, 0.82);
+  border: 1px solid #c2410c;
+  color: #7c2d12;
+}
+
+.honor-pill-other {
+  background: rgba(255, 255, 255, 0.88);
+  border: 1px solid #60a5fa;
+  color: var(--xjtu-blue-dark);
+}

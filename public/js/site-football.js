@@ -220,8 +220,8 @@
     `;
   }
 
-  /* ---------- 3. 赛事详情页竞赛中心（小组赛积分榜、赛程赛果、射手/助攻/红黄牌榜、参赛名单） ---------- */
-  function renderArchiveCompetitionSection(comp) {
+  /* ---------- 3. 赛事详情页竞赛中心（小组赛积分榜、赛程赛果、射手/助攻/红黄牌榜、参赛球队） ---------- */
+  function renderArchiveCompetitionSection(comp, archiveId) {
     if (!comp) return '';
     const teams = Array.isArray(comp.teams) ? comp.teams : [];
     const matches = Array.isArray(comp.matches) ? comp.matches : [];
@@ -429,83 +429,23 @@
       `;
     }
 
-    // 4. 参赛球队与球员名单（含球队官员）
+    // 4. 参赛球队（仅展示队徽与队名，点击进入二级界面查看球队官员与球员）
     if (teams.length) {
       html += `
         <section class="comp-section">
-          <h3 class="comp-section-title">👥 参赛球队与球员名单（共 ${teams.length} 支球队）</h3>
-          ${teams
-            .map((t) => {
-              const officials = Array.isArray(t.officials) ? t.officials : [];
-              return `
-            <details class="term-accordion">
-              <summary>
-                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
-                  <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" style="width:30px;height:30px;object-fit:contain;border-radius:6px;background:#fff;border:1px solid var(--border-color);">
-                  <span>${escapeHtml(t.name)}</span>
-                  ${t.group_name ? `<span class="badge badge-blue">${escapeHtml(t.group_name)}</span>` : ''}
-                  ${officials.length ? `<span class="badge badge-gray">${officials.length} 名官员</span>` : ''}
-                  <span class="badge badge-gray">${t.players.length} 名球员</span>
-                </div>
-                <span class="term-accordion-arrow">▼</span>
-              </summary>
-              <div class="term-accordion-body">
-                <div style="margin-bottom:10px;">
-                  <a href="#/teams/${t.team_id}" class="btn btn-outline btn-sm">查看球队主页 →</a>
-                </div>
-                ${
-                  officials.length
-                    ? `<div style="margin-bottom:12px;">
-                        <div style="font-size:13px;font-weight:700;color:var(--xjtu-blue-dark);margin-bottom:6px;">球队官员</div>
-                        <div class="roster-team-grid" style="margin-top:0;">
-                          ${officials
-                            .map(
-                              (o) => `
-                            <div class="roster-player-chip" style="background:#f3f8fe;">
-                              <img src="${escapeHtml(o.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(o.name)}" class="roster-player-avatar" loading="lazy">
-                              <div style="min-width:0;">
-                                <div style="font-weight:700;font-size:14px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
-                                  <span class="badge badge-blue" style="padding:1px 6px;font-size:11px;">${escapeHtml(o.role || '领队')}</span>
-                                  <span>${escapeHtml(o.name)}</span>
-                                </div>
-                                ${o.class_name ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(o.class_name)}</div>` : ''}
-                              </div>
-                            </div>
-                          `
-                            )
-                            .join('')}
-                        </div>
-                      </div>`
-                    : ''
-                }
-                ${
-                  t.players.length
-                    ? `<div class="roster-team-grid">
-                        ${t.players
-                          .map(
-                            (p) => `
-                          <a href="#/players/${p.player_id}" class="roster-player-chip">
-                            <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.player_name)}" class="roster-player-avatar" loading="lazy">
-                            <div style="min-width:0;">
-                              <div style="font-weight:700;font-size:14px;color:var(--xjtu-blue-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                ${p.jersey_number ? `<span style="color:var(--xjtu-blue);margin-right:4px;">#${escapeHtml(p.jersey_number)}</span>` : ''}${escapeHtml(p.player_name)}
-                              </div>
-                              <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                                ${[p.position, p.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}
-                              </div>
-                            </div>
-                          </a>
-                        `
-                          )
-                          .join('')}
-                      </div>`
-                    : '<div style="font-size:13px;color:var(--text-muted);">暂未录入该队本届赛事球员</div>'
-                }
-              </div>
-            </details>
-          `;
-            })
-            .join('')}
+          <h3 class="comp-section-title">👥 参赛球队（共 ${teams.length} 支）</h3>
+          <div class="archive-team-crest-grid">
+            ${teams
+              .map(
+                (t) => `
+              <a href="#/archives/${archiveId}/teams/${t.team_id}" class="archive-team-crest-card">
+                <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="archive-team-crest-logo" loading="lazy">
+                <div class="archive-team-crest-name">${escapeHtml(t.name)}</div>
+              </a>
+            `
+              )
+              .join('')}
+          </div>
         </section>
       `;
     }
@@ -536,6 +476,107 @@
         wrap.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);">已展示全部 ${sortedMatches.length} 场赛程与赛果</span>`;
       }
     });
+  }
+
+  /* ---------- 3.5 赛事参赛球队二级页面（展示球队官员与本届参赛球员） ---------- */
+  async function renderArchiveTeamRosterPage(mainEl, archiveId, teamId) {
+    mainEl.innerHTML = '<div class="loading-box">正在加载参赛球队名单...</div>';
+    const data = await apiFetch(`/api/public/archives/${archiveId}`);
+    const a = data.item;
+    const teams = (a && a.competition && Array.isArray(a.competition.teams)) ? a.competition.teams : [];
+    const team = teams.find((t) => Number(t.team_id) === Number(teamId));
+
+    if (!team) {
+      mainEl.innerHTML = `
+        <div class="container detail-container">
+          <div class="detail-breadcrumb">
+            <a href="#/archives/${archiveId}" class="btn btn-outline btn-sm">← 返回赛事详情</a>
+          </div>
+          <div class="card empty-state">
+            <div class="empty-state-title">未找到该参赛球队信息</div>
+            <p style="margin:0;font-size:13.5px;">该球队可能已移出本届赛事名单</p>
+          </div>
+        </div>
+      `;
+      return;
+    }
+
+    const officials = Array.isArray(team.officials) ? team.officials : [];
+    const players = Array.isArray(team.players) ? team.players : [];
+
+    mainEl.innerHTML = `
+      <div class="container detail-container">
+        <div class="detail-breadcrumb">
+          <a href="#/archives/${archiveId}" class="btn btn-outline btn-sm">← 返回《${escapeHtml(a.title)}》</a>
+          <a href="#/teams/${team.team_id}" class="btn btn-primary btn-sm">查看球队主页 →</a>
+        </div>
+
+        <div class="team-hero-card">
+          <img src="${escapeHtml(team.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(team.name)}" class="team-hero-logo">
+          <div style="flex:1;min-width:200px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="badge badge-blue">${escapeHtml(a.academic_year)}</span>
+              <span class="badge badge-green">${escapeHtml(a.title)}</span>
+              ${team.group_name ? `<span class="badge badge-gold">${escapeHtml(team.group_name)}</span>` : ''}
+            </div>
+            <h1 style="margin:0 0 6px;font-size:24px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(team.name)}</h1>
+            <div style="font-size:13.5px;color:var(--text-secondary);">球队官员 ${officials.length} 人 · 参赛球员 ${players.length} 人</div>
+          </div>
+        </div>
+
+        <article class="detail-card" style="margin-bottom:20px;">
+          <h2 style="margin:0 0 14px;font-size:18px;color:var(--xjtu-blue-dark);">👔 球队官员（${officials.length} 人）</h2>
+          ${
+            officials.length
+              ? `<div class="roster-team-grid" style="margin-top:0;">
+                  ${officials
+                    .map(
+                      (o) => `
+                    <div class="roster-player-chip" style="background:#f3f8fe;">
+                      <img src="${escapeHtml(o.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(o.name)}" class="roster-player-avatar" loading="lazy">
+                      <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:14.5px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+                          <span class="badge badge-blue" style="padding:1px 7px;font-size:11.5px;">${escapeHtml(o.role || '领队')}</span>
+                          <span>${escapeHtml(o.name)}</span>
+                        </div>
+                      </div>
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>`
+              : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂未登记本届赛事球队官员</p>'
+          }
+        </article>
+
+        <article class="detail-card">
+          <h2 style="margin:0 0 14px;font-size:18px;color:var(--xjtu-blue-dark);">👥 参赛球员（${players.length} 人）</h2>
+          ${
+            players.length
+              ? `<div class="roster-team-grid" style="margin-top:0;">
+                  ${players
+                    .map(
+                      (p) => `
+                    <a href="#/players/${p.player_id}" class="roster-player-chip">
+                      <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.player_name)}" class="roster-player-avatar" loading="lazy">
+                      <div style="min-width:0;">
+                        <div style="font-weight:700;font-size:14px;color:var(--xjtu-blue-dark);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                          ${p.jersey_number ? `<span style="color:var(--xjtu-blue);margin-right:4px;">#${escapeHtml(p.jersey_number)}</span>` : ''}${escapeHtml(p.player_name)}
+                        </div>
+                        <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+                          ${[p.position, p.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}
+                        </div>
+                      </div>
+                    </a>
+                  `
+                    )
+                    .join('')}
+                </div>`
+              : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂未录入该队本届赛事球员</p>'
+          }
+        </article>
+      </div>
+    `;
   }
 
   /* ---------- 4. 球队一级页面（切换书院/老乡杯零闪烁，一级只显示 Logo 和队名） ---------- */
@@ -607,6 +648,34 @@
   }
 
   /* ---------- 5. 球队详情页 ---------- */
+  function classifyTeamHonorTier(h) {
+    const rank = String((h && h.rank) || '');
+    const title = String((h && h.title) || '');
+    if (rank === '冠军' || title.includes('冠军')) return 'gold';
+    if (rank === '亚军' || title.includes('亚军')) return 'silver';
+    if (rank === '季军' || title.includes('季军')) return 'bronze';
+    return 'other';
+  }
+
+  function renderHonorTierGroup(tierKey, headingText, iconText, list) {
+    if (!list.length) return '';
+    return `
+      <div class="honor-tier-group honor-tier-${tierKey}">
+        <div class="honor-tier-heading">${iconText} ${headingText}（${list.length}）</div>
+        <div class="honor-tier-items">
+          ${list
+            .map((h) => {
+              const label = `${h.year ? `${escapeHtml(h.year)} ` : ''}${escapeHtml(h.title)}`;
+              return h.archive_id
+                ? `<a href="#/archives/${h.archive_id}" class="honor-pill-${tierKey}">${iconText} ${label}</a>`
+                : `<span class="honor-pill-${tierKey}">${iconText} ${label}</span>`;
+            })
+            .join('')}
+        </div>
+      </div>
+    `;
+  }
+
   async function renderTeamDetailPage(mainEl, teamId) {
     mainEl.innerHTML = '<div class="loading-box">正在加载球队详情...</div>';
     const data = await apiFetch(`/api/public/teams/${teamId}`);
@@ -616,9 +685,13 @@
       ...(Array.isArray(t.auto_honors_list) ? t.auto_honors_list.map((h) => ({ ...h, auto: true })) : []),
       ...(Array.isArray(t.honors_list) ? t.honors_list.map((h) => ({ ...h, auto: false })) : []),
     ];
+    const goldHonors = allHonors.filter((h) => classifyTeamHonorTier(h) === 'gold');
+    const silverHonors = allHonors.filter((h) => classifyTeamHonorTier(h) === 'silver');
+    const bronzeHonors = allHonors.filter((h) => classifyTeamHonorTier(h) === 'bronze');
+    const otherHonors = allHonors.filter((h) => classifyTeamHonorTier(h) === 'other');
 
     mainEl.innerHTML = `
-      <div class="container detail-container" style="max-width:980px;">
+      <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="#/teams" class="btn btn-outline btn-sm">← 返回球队列表</a>
         </div>
@@ -643,19 +716,19 @@
           </div>
           <div class="football-stat-box">
             <div class="football-stat-val">${st.played || 0}</div>
-            <div class="football-stat-label">已完赛场次</div>
+            <div class="football-stat-label">历史场次</div>
           </div>
           <div class="football-stat-box" style="border-top-color:#15803d;">
             <div class="football-stat-val" style="font-size:21px;">${st.wins || 0}胜 ${st.draws || 0}平 ${st.losses || 0}负</div>
-            <div class="football-stat-label">总战绩（胜率 ${st.win_rate || 0}%）</div>
+            <div class="football-stat-label">总战绩</div>
+          </div>
+          <div class="football-stat-box" style="border-top-color:#0284c7;">
+            <div class="football-stat-val" style="color:#0369a1;">${st.win_rate || 0}%</div>
+            <div class="football-stat-label">胜率</div>
           </div>
           <div class="football-stat-box">
             <div class="football-stat-val" style="font-size:21px;">${st.goals_for || 0} / ${st.goals_against || 0}</div>
             <div class="football-stat-label">进球 / 失球（净胜 ${(st.goal_diff || 0) >= 0 ? `+${st.goal_diff || 0}` : st.goal_diff}）</div>
-          </div>
-          <div class="football-stat-box" style="border-top-color:#eab308;">
-            <div class="football-stat-val" style="font-size:21px;">🟨 ${st.yellow_cards || 0} / 🟥 ${st.red_cards || 0}</div>
-            <div class="football-stat-label">累计黄牌 / 红牌</div>
           </div>
           <div class="football-stat-box">
             <div class="football-stat-val">${st.players_count || 0}</div>
@@ -667,14 +740,11 @@
           <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">🏆 荣誉记录（共 ${st.honors_count || 0} 项）</h2>
           ${
             allHonors.length
-              ? `<div style="display:flex;flex-wrap:wrap;gap:10px;">
-                  ${allHonors
-                    .map((h) =>
-                      h.archive_id
-                        ? `<a href="#/archives/${h.archive_id}" class="badge badge-gold" style="padding:7px 13px;font-size:13.5px;">🏆 ${h.year ? `${escapeHtml(h.year)} ` : ''}${escapeHtml(h.title)}</a>`
-                        : `<span class="badge badge-gold" style="padding:7px 13px;font-size:13.5px;">🏆 ${h.year ? `${escapeHtml(h.year)} ` : ''}${escapeHtml(h.title)}</span>`
-                    )
-                    .join('')}
+              ? `<div class="honor-tiers-stack">
+                  ${renderHonorTierGroup('gold', '冠军荣誉', '🥇', goldHonors)}
+                  ${renderHonorTierGroup('silver', '亚军荣誉', '🥈', silverHonors)}
+                  ${renderHonorTierGroup('bronze', '季军荣誉', '🥉', bronzeHonors)}
+                  ${renderHonorTierGroup('other', '其他荣誉', '🏅', otherHonors)}
                 </div>`
               : `<p style="margin:0;color:var(--text-muted);font-size:14px;">${st.honors_count > 0 ? `累计荣誉 ${st.honors_count} 项` : '暂无登记荣誉记录'}</p>`
           }
@@ -893,7 +963,7 @@
     const allHonors = [...autoHonors, ...manualHonors];
 
     mainEl.innerHTML = `
-      <div class="container detail-container" style="max-width:960px;">
+      <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="#/players" class="btn btn-outline btn-sm">← 返回球员列表</a>
         </div>
@@ -1025,6 +1095,7 @@
     renderMatchCard,
     renderArchiveCompetitionSection,
     bindArchiveCompetitionEvents,
+    renderArchiveTeamRosterPage,
     renderTeamsPage,
     renderTeamDetailPage,
     renderPlayerCard,

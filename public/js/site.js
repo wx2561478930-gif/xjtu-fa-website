@@ -1334,146 +1334,164 @@
     const gb = personalAwards.golden_boot || null;
     const fmvp = personalAwards.fmvp || null;
     const hasPodium = a.champion || a.runner_up || a.third_place || gb || fmvp || a.awards_summary;
+    const compHtml = window.SiteFootball.renderArchiveCompetitionSection(a.competition, a.id);
 
-    mainEl.innerHTML = `
-      <div class="container detail-container">
-        <div class="detail-breadcrumb">
-          <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事记录列表</a>
-          <button type="button" class="btn btn-ghost btn-sm" id="copyArchiveShareBtn">复制本页分享链接</button>
+    const overviewCardHtml = `
+      <article class="detail-card">
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+          <span class="badge badge-blue">${escapeHtml(a.academic_year)}</span>
+          <span class="badge badge-green">${escapeHtml(a.event_type)}</span>
+          ${a.campus ? `<span class="badge badge-gray">${escapeHtml(a.campus)}</span>` : ''}
+        </div>
+        <h1 class="detail-title">${escapeHtml(a.title)}</h1>
+        <div class="detail-meta-bar">
+          <span>起止日期：${escapeHtml(window.SiteFootball.formatDateRange(a.event_date, a.end_date))}</span>
+          <span>归档人：${escapeHtml(a.author_name || '西交大足协')}</span>
+          <span>更新时间：${formatDate(a.updated_at)}</span>
         </div>
 
-        <article class="detail-card">
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-blue">${escapeHtml(a.academic_year)}</span>
-            <span class="badge badge-green">${escapeHtml(a.event_type)}</span>
-            ${a.campus ? `<span class="badge badge-gray">${escapeHtml(a.campus)}</span>` : ''}
-          </div>
-          <h1 class="detail-title">${escapeHtml(a.title)}</h1>
-          <div class="detail-meta-bar">
-            <span>起止日期：${escapeHtml(window.SiteFootball.formatDateRange(a.event_date, a.end_date))}</span>
-            <span>归档人：${escapeHtml(a.author_name || '西交大足协')}</span>
-            <span>更新时间：${formatDate(a.updated_at)}</span>
-          </div>
+        ${
+          a.cover_image
+            ? `<div style="margin-bottom:20px;border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--border-color);">
+                <img src="${escapeHtml(a.cover_image)}" alt="${escapeHtml(a.title)}" style="width:100%;max-height:320px;object-fit:cover;">
+              </div>`
+            : ''
+        }
 
-          ${
-            a.cover_image
-              ? `<div style="margin-bottom:22px;border-radius:var(--radius-md);overflow:hidden;border:1px solid var(--border-color);">
-                  <img src="${escapeHtml(a.cover_image)}" alt="${escapeHtml(a.title)}" style="width:100%;max-height:380px;object-fit:cover;">
-                </div>`
-              : ''
-          }
-
-          ${
-            hasPodium
-              ? `<div class="honor-summary-box">
-                  <div style="font-size:14px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">荣誉与名次摘要</div>
-                  <div class="honor-grid">
-                    ${
-                      a.champion
-                        ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
-                            <div class="honor-medal-rank">冠军</div>
-                            <div class="honor-medal-team">${
-                              a.champion_team_id
-                                ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
-                                : escapeHtml(a.champion)
-                            }</div>
-                          </div>`
-                        : ''
-                    }
-                    ${
-                      a.runner_up
-                        ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
-                            <div class="honor-medal-rank">亚军</div>
-                            <div class="honor-medal-team">${
-                              a.runner_up_team_id
-                                ? `<a href="#/teams/${a.runner_up_team_id}">${escapeHtml(a.runner_up)}</a>`
-                                : escapeHtml(a.runner_up)
-                            }</div>
-                          </div>`
-                        : ''
-                    }
-                    ${
-                      a.third_place
-                        ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
-                            <div class="honor-medal-rank">季军</div>
-                            <div class="honor-medal-team">${
-                              a.third_place_team_id
-                                ? `<a href="#/teams/${a.third_place_team_id}">${escapeHtml(a.third_place)}</a>`
-                                : escapeHtml(a.third_place)
-                            }</div>
-                          </div>`
-                        : ''
-                    }
-                  </div>
+        ${
+          hasPodium
+            ? `<div class="honor-summary-box">
+                <div style="font-size:14px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">荣誉与名次摘要</div>
+                <div class="honor-grid">
                   ${
-                    gb || fmvp
-                      ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px;">
-                          ${
-                            gb
-                              ? `<div class="honor-medal-card" style="border-top:3px solid #004e97;">
-                                  <div class="honor-medal-rank">🥇 金靴奖</div>
-                                  <div class="honor-medal-team">
-                                    <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
-                                    ${gb.team_name ? `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:6px;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
-                                  </div>
-                                </div>`
-                              : ''
-                          }
-                          ${
-                            fmvp
-                              ? `<div class="honor-medal-card" style="border-top:3px solid #15803d;">
-                                  <div class="honor-medal-rank">🌟 FMVP</div>
-                                  <div class="honor-medal-team">
-                                    <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
-                                    ${fmvp.team_name ? `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:6px;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
-                                  </div>
-                                </div>`
-                              : ''
-                          }
+                    a.champion
+                      ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
+                          <div class="honor-medal-rank">冠军</div>
+                          <div class="honor-medal-team">${
+                            a.champion_team_id
+                              ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
+                              : escapeHtml(a.champion)
+                          }</div>
                         </div>`
-                      : a.awards_summary
-                      ? `<div style="font-size:13.5px;color:var(--text-secondary);padding-top:4px;"><strong>个人奖项：</strong>${escapeHtml(a.awards_summary)}</div>`
                       : ''
                   }
-                </div>`
-              : ''
-          }
+                  ${
+                    a.runner_up
+                      ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
+                          <div class="honor-medal-rank">亚军</div>
+                          <div class="honor-medal-team">${
+                            a.runner_up_team_id
+                              ? `<a href="#/teams/${a.runner_up_team_id}">${escapeHtml(a.runner_up)}</a>`
+                              : escapeHtml(a.runner_up)
+                          }</div>
+                        </div>`
+                      : ''
+                  }
+                  ${
+                    a.third_place
+                      ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
+                          <div class="honor-medal-rank">季军</div>
+                          <div class="honor-medal-team">${
+                            a.third_place_team_id
+                              ? `<a href="#/teams/${a.third_place_team_id}">${escapeHtml(a.third_place)}</a>`
+                              : escapeHtml(a.third_place)
+                          }</div>
+                        </div>`
+                      : ''
+                  }
+                </div>
+                ${
+                  gb || fmvp
+                    ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:8px;">
+                        ${
+                          gb
+                            ? `<div class="honor-medal-card" style="border-top:3px solid #004e97;">
+                                <div class="honor-medal-rank">🥇 金靴奖</div>
+                                <div class="honor-medal-team">
+                                  <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
+                                  ${gb.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
+                                </div>
+                              </div>`
+                            : ''
+                        }
+                        ${
+                          fmvp
+                            ? `<div class="honor-medal-card" style="border-top:3px solid #15803d;">
+                                <div class="honor-medal-rank">🌟 FMVP</div>
+                                <div class="honor-medal-team">
+                                  <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
+                                  ${fmvp.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
+                                </div>
+                              </div>`
+                            : ''
+                        }
+                      </div>`
+                    : a.awards_summary
+                    ? `<div style="font-size:13.5px;color:var(--text-secondary);padding-top:4px;"><strong>个人奖项：</strong>${escapeHtml(a.awards_summary)}</div>`
+                    : ''
+                }
+              </div>`
+            : ''
+        }
 
-          <div class="prose">${a.content_html || '<p>暂无详细图文回顾。</p>'}</div>
+        <div class="prose">${a.content_html || '<p>暂无详细图文回顾。</p>'}</div>
 
-          ${window.SiteFootball.renderArchiveCompetitionSection(a.competition)}
+        ${
+          a.external_media_url
+            ? `<div style="margin-top:20px;padding:14px 16px;background:var(--pitch-green-soft);border:1px solid #bbf7d0;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+                <div style="font-size:13.5px;font-weight:700;color:#14532d;">${escapeHtml(a.external_media_label || '查看全套高清原图 / 视频集锦（外部链接）')}</div>
+                <a href="${escapeHtml(a.external_media_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">前往查看 →</a>
+              </div>`
+            : ''
+        }
 
-          ${
-            a.external_media_url
-              ? `<div style="margin-top:22px;padding:14px 16px;background:var(--pitch-green-soft);border:1px solid #bbf7d0;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                  <div style="font-size:14px;font-weight:700;color:#14532d;">${escapeHtml(a.external_media_label || '查看全套高清原图 / 视频集锦（外部链接）')}</div>
-                  <a href="${escapeHtml(a.external_media_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">前往查看 →</a>
-                </div>`
-              : ''
-          }
+        ${
+          gallery.length
+            ? `<div class="gallery-section">
+                <h3>精选影像图集（点击查看大图，共 ${gallery.length} 张）</h3>
+                <div class="gallery-grid">
+                  ${gallery
+                    .map(
+                      (img, idx) => `
+                    <div class="gallery-item" data-lightbox-idx="${idx}">
+                      <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.caption || `精选照片 ${idx + 1}`)}" loading="lazy">
+                      <div class="gallery-caption">${escapeHtml(img.caption || `赛场瞬间 #${idx + 1}`)}</div>
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>
+              </div>`
+            : ''
+        }
+      </article>
+    `;
 
-          ${
-            gallery.length
-              ? `<div class="gallery-section">
-                  <h3>精选影像图集（点击查看大图，共 ${gallery.length} 张）</h3>
-                  <div class="gallery-grid">
-                    ${gallery
-                      .map(
-                        (img, idx) => `
-                      <div class="gallery-item" data-lightbox-idx="${idx}">
-                        <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.caption || `精选照片 ${idx + 1}`)}" loading="lazy">
-                        <div class="gallery-caption">${escapeHtml(img.caption || `赛场瞬间 #${idx + 1}`)}</div>
-                      </div>
-                    `
-                      )
-                      .join('')}
-                  </div>
-                </div>`
-              : ''
-          }
-        </article>
+    const breadcrumbHtml = `
+      <div class="detail-breadcrumb">
+        <a href="#/archives" class="btn btn-outline btn-sm">← 返回赛事记录列表</a>
+        <button type="button" class="btn btn-ghost btn-sm" id="copyArchiveShareBtn">复制本页分享链接</button>
       </div>
     `;
+
+    if (compHtml) {
+      mainEl.innerHTML = `
+        <div class="container archive-detail-shell">
+          ${breadcrumbHtml}
+          <div class="archive-detail-layout">
+            <div class="archive-overview-col">${overviewCardHtml}</div>
+            <div class="archive-comp-col">${compHtml}</div>
+          </div>
+        </div>
+      `;
+    } else {
+      mainEl.innerHTML = `
+        <div class="container detail-container">
+          ${breadcrumbHtml}
+          ${overviewCardHtml}
+        </div>
+      `;
+    }
 
     window.SiteFootball.bindArchiveCompetitionEvents(a.competition);
 
@@ -1484,6 +1502,12 @@
         showToast(ok ? '已复制该存档链接' : '复制失败，请手动复制地址栏', ok ? 'success' : 'warning');
       });
     }
+  }
+
+  async function renderArchiveTeamRoster(archiveId, teamId) {
+    updateActiveNav('archives');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderArchiveTeamRosterPage(mainEl, archiveId, teamId);
   }
 
   async function renderTeams() {
@@ -1809,6 +1833,9 @@
         await renderResources();
       } else if (pathname === '/archives') {
         await renderArchives();
+      } else if (/^\/archives\/(\d+)\/teams\/(\d+)$/.test(pathname)) {
+        const m = pathname.match(/^\/archives\/(\d+)\/teams\/(\d+)$/);
+        await renderArchiveTeamRoster(m[1], m[2]);
       } else if (/^\/archives\/(\d+)$/.test(pathname)) {
         const id = pathname.match(/^\/archives\/(\d+)$/)[1];
         await renderArchiveDetail(id);

@@ -262,14 +262,12 @@ function buildTeamPageXml(archive, team, images) {
     })
   );
 
-  const offWidths = [1000, 1200, 1500, 1900, 2100, 2566]; // sum = 10266
+  const offWidths = [1200, 1800, 2600, 4666]; // sum = 10266
   const offHeader = makeRow(
     makeCell(makePara(makeRun('照片', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[0], { fill: 'E6F0FA', pad: 'tight' }) +
       makeCell(makePara(makeRun('职务', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[1], { fill: 'E6F0FA', pad: 'tight' }) +
       makeCell(makePara(makeRun('姓名', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[2], { fill: 'E6F0FA', pad: 'tight' }) +
-      makeCell(makePara(makeRun('学号', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[3], { fill: 'E6F0FA', pad: 'tight' }) +
-      makeCell(makePara(makeRun('班级', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[4], { fill: 'E6F0FA', pad: 'tight' }) +
-      makeCell(makePara(makeRun('联系方式', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[5], { fill: 'E6F0FA', pad: 'tight' }),
+      makeCell(makePara(makeRun('联系方式', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[3], { fill: 'E6F0FA', pad: 'tight' }),
     { isHeader: true }
   );
 
@@ -281,9 +279,7 @@ function buildTeamPageXml(archive, team, images) {
           buildPhotoCell(images, o.photo_url, offWidths[0], 32, 40, '无照片', 'tight') +
             makeCell(makePara(makeRun(o.role || '领队', { size: 9, bold: true, color: '004E97' }), { align: 'center' }), offWidths[1], { pad: 'tight' }) +
             makeCell(makePara(makeRun(o.name || '', { size: 9.5, bold: true }), { align: 'center' }), offWidths[2], { pad: 'tight' }) +
-            makeCell(makePara(makeRun(o.student_id || '—', { size: 8.5, color: '334155' }), { align: 'center' }), offWidths[3], { pad: 'tight' }) +
-            makeCell(makePara(makeRun(o.class_name || '—', { size: 8.5, color: '334155' }), { align: 'center' }), offWidths[4], { pad: 'tight' }) +
-            makeCell(makePara(makeRun(o.contact || '—', { size: 9, color: '0F172A' }), { align: 'center' }), offWidths[5], { pad: 'tight' })
+            makeCell(makePara(makeRun(o.contact || '—', { size: 9, color: '0F172A' }), { align: 'center' }), offWidths[3], { pad: 'tight' })
         )
       )
       .join('');
@@ -292,7 +288,7 @@ function buildTeamPageXml(archive, team, images) {
       makeCell(
         makePara(makeRun('暂未登记球队官员信息', { size: 9, color: '94A3B8' }), { align: 'center', before: 40, after: 40 }),
         10266,
-        { span: 6, pad: 'tight' }
+        { span: 4, pad: 'tight' }
       )
     );
   }

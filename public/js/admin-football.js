@@ -998,11 +998,8 @@
                                           <span class="badge badge-blue" style="padding:1px 6px;font-size:11px;">${escapeHtml(o.role || '领队')}</span>
                                           <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">${escapeHtml(o.name)}</strong>
                                         </div>
-                                        <div style="font-size:11.5px;color:var(--text-muted);margin-top:2px;">
-                                          ${[o.student_id ? `学号 ${o.student_id}` : '', o.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '未填学号/班级'}
-                                        </div>
-                                        <div style="font-size:11.5px;color:var(--text-secondary);margin-top:1px;">
-                                          联系：${escapeHtml(o.contact || '未填写')}
+                                        <div style="font-size:12px;color:var(--text-secondary);margin-top:4px;">
+                                          联系方式：${escapeHtml(o.contact || '未填写')}
                                         </div>
                                       </div>
                                       <div style="display:flex;flex-direction:column;gap:4px;flex-shrink:0;">
@@ -1014,7 +1011,7 @@
                                     )
                                     .join('')}
                                 </div>`
-                              : '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加教练或领队，点击右上角「+ 添加教练/领队」录入照片、学号、班级及联系方式（导出秩序册时自动展示）。</div>'
+                              : '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加教练或领队，点击右上角「+ 添加教练/领队」录入照片、职务、姓名及联系方式（导出秩序册时自动展示）。</div>'
                           }
                         </div>
 
@@ -1706,17 +1703,6 @@
           </div>
         </div>
 
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label" for="offStudentId">学号</label>
-            <input type="text" class="form-input" id="offStudentId" value="${escapeHtml(existing ? existing.student_id : '')}" placeholder="如：2213410001">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="offClass">班级</label>
-            <input type="text" class="form-input" id="offClass" value="${escapeHtml(existing ? existing.class_name : '')}" placeholder="如：计试2201">
-          </div>
-        </div>
-
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="offContact">联系方式</label>
           <input type="text" class="form-input" id="offContact" value="${escapeHtml(existing ? existing.contact : '')}" placeholder="手机号 / 微信号（将写入导出秩序册）">
@@ -1756,8 +1742,6 @@
         team_id: teamObj.team_id,
         role: document.getElementById('offRole').value,
         name: document.getElementById('offName').value.trim(),
-        student_id: document.getElementById('offStudentId').value.trim(),
-        class_name: document.getElementById('offClass').value.trim(),
         contact: document.getElementById('offContact').value.trim(),
         photo_url: document.getElementById('offPhotoUrl').value.trim(),
       };
