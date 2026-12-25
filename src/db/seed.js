@@ -132,7 +132,7 @@ const DEFAULT_SETTINGS = {
   identity_config: JSON.stringify(DEFAULT_IDENTITY_CONFIG),
   social_bilibili_url: '',
   social_douyin_url: '',
-  social_github_url: 'https://github.com/wx2561478930-gif/xjtu-fa-website',
+  social_github_url: 'https://github.com/wxrinka1019/xjtu-fa-website',
   recruit_title: '加入我们',
   recruit_desc:
     '无论你是驰骋绿茵的球员、公正严谨的裁判、热爱记录的摄影师，还是细心高效的组织骨干，西安交通大学学生足球协会都期待与你并肩同行！欢迎扫描下方二维码关注官方动态并加入招新交流群。',
@@ -209,6 +209,23 @@ function ensureDefaultSettings() {
       );
       db.run(
         `INSERT INTO site_settings (key, value, updated_at) VALUES ('joinus_cleaned_v2', '1', ?)
+         ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
+        [now],
+        { persist: false }
+      );
+    }
+    // 仅执行一次：将旧默认 GitHub 仓库地址平滑迁移至新地址（不覆盖用户自定义的其他地址）
+    const ghMigrated = db.get("SELECT value FROM site_settings WHERE key = 'github_url_migrated_v1'");
+    if (!ghMigrated || ghMigrated.value !== '1') {
+      db.run(
+        `UPDATE site_settings SET value = ?, updated_at = ?
+         WHERE key = 'social_github_url'
+           AND TRIM(value) IN ('https://github.com/wx2561478930-gif/xjtu-fa-website', 'https://github.com/wx2561478930-gif/xjtu-fa-website.git')`,
+        [DEFAULT_SETTINGS.social_github_url, now],
+        { persist: false }
+      );
+      db.run(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES ('github_url_migrated_v1', '1', ?)
          ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`,
         [now],
         { persist: false }
