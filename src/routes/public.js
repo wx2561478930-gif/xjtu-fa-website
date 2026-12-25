@@ -18,6 +18,28 @@ const {
 
 const router = express.Router();
 
+// 基于数据库版本号的轻量级只读内存缓存（后台任意写入/恢复后 dataVersion 立即递增，零脏读）
+let readCacheVersion = -1;
+const readCache = new Map();
+
+function getCached(cacheKey, computeFn) {
+  const ver = db.getDataVersion();
+  if (ver !== readCacheVersion) {
+    readCache.clear();
+    readCacheVersion = ver;
+  }
+  if (readCache.has(cacheKey)) {
+    return readCache.get(cacheKey);
+  }
+  const value = computeFn();
+  if (readCache.size >= 120) {
+    const oldestKey = readCache.keys().next().value;
+    if (oldestKey !== undefined) readCache.delete(oldestKey);
+  }
+  readCache.set(cacheKey, value);
+  return value;
+}
+
 function safeJsonParse(raw, fallback) {
   try {
     const parsed = JSON.parse(raw);
@@ -157,77 +179,82 @@ function formatArchive(row, includeContent = false) {
 
 // 站点基础配置与统计
 router.get('/site', (_req, res) => {
-  res.json({
+  const payload = getCached('site', () => ({
     settings: getSiteSettingsObject(),
     stats: getPublicStats(),
-  });
+  }));
+  res.json(payload);
 });
 
 // 首页聚合数据
 router.get('/home', (_req, res) => {
-  const settings = getSiteSettingsObject();
-  const stats = getPublicStats();
+  const payload = getCached('home', () => {
+    const settings = getSiteSettingsObject();
+    const stats = getPublicStats();
 
-  const carouselNews = db
-    .all(
-      `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
-       FROM news
-       WHERE is_published = 1 AND is_carousel = 1
-       ORDER BY carousel_order DESC, published_at DESC, id DESC
-       LIMIT 8`
-    )
-    .map((r) => formatNews(r, false));
+    const carouselNews = db
+      .all(
+        `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+         FROM news
+         WHERE is_published = 1 AND is_carousel = 1
+         ORDER BY carousel_order DESC, published_at DESC, id DESC
+         LIMIT 8`
+      )
+      .map((r) => formatNews(r, false));
 
-  const latestNews = db
-    .all(
-      `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
-       FROM news
-       WHERE is_published = 1
-       ORDER BY published_at DESC, id DESC
-       LIMIT 6`
-    )
-    .map((r) => formatNews(r, false));
+    const latestNews = db
+      .all(
+        `SELECT id, title, category, summary, cover_image, is_carousel, carousel_order, is_published, views, author_name, published_at, updated_at
+         FROM news
+         WHERE is_published = 1
+         ORDER BY published_at DESC, id DESC
+         LIMIT 6`
+      )
+      .map((r) => formatNews(r, false));
 
-  const latestNotices = db
-    .all(
-      `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
-       FROM notices
-       WHERE is_published = 1
-       ORDER BY is_pinned DESC, published_at DESC, id DESC
-       LIMIT 6`
-    )
-    .map((r) => formatNotice(r, false));
+    const latestNotices = db
+      .all(
+        `SELECT id, title, category, summary, is_pinned, is_published, attachments_json, views, author_name, published_at, updated_at
+         FROM notices
+         WHERE is_published = 1
+         ORDER BY is_pinned DESC, published_at DESC, id DESC
+         LIMIT 6`
+      )
+      .map((r) => formatNotice(r, false));
 
-  const featuredArchives = db
-    .all(
-      `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
-       FROM archives
-       ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, is_featured DESC, academic_year DESC, event_date DESC, id DESC
-       LIMIT 4`
-    )
-    .map((r) => formatArchive(r, false));
+    const featuredArchives = db
+      .all(
+        `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+         FROM archives
+         ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, is_featured DESC, academic_year DESC, event_date DESC, id DESC
+         LIMIT 4`
+      )
+      .map((r) => formatArchive(r, false));
 
-  const featuredResources = db
-    .all(
-      `SELECT *
-       FROM resources
-       ORDER BY is_featured DESC, created_at DESC, id DESC
-       LIMIT 6`
-    )
-    .map(formatResource);
+    const featuredResources = db
+      .all(
+        `SELECT *
+         FROM resources
+         ORDER BY is_featured DESC, created_at DESC, id DESC
+         LIMIT 6`
+      )
+      .map(formatResource);
 
-  const matchTicker = getHomeMatchTickerData();
+    const matchTicker = getHomeMatchTickerData();
 
-  res.json({
-    settings,
-    stats,
-    matchTicker,
-    carouselNews,
-    latestNews,
-    latestNotices,
-    featuredArchives,
-    featuredResources,
+    return {
+      settings,
+      stats,
+      matchTicker,
+      carouselNews,
+      latestNews,
+      latestNotices,
+      featuredArchives,
+      featuredResources,
+    };
   });
+
+  res.json(payload);
 });
 
 // 新闻动态列表
@@ -287,7 +314,7 @@ router.get('/news/:id', (req, res) => {
   if (!row) {
     return res.status(404).json({ error: '新闻动态不存在或已下线' });
   }
-  db.run('UPDATE news SET views = views + 1 WHERE id = ?', [id]);
+  db.run('UPDATE news SET views = views + 1 WHERE id = ?', [id], { deferredPersist: true, bumpVersion: false });
   row.views = Number(row.views || 0) + 1;
   return res.json({ item: formatNews(row, true) });
 });
@@ -349,7 +376,7 @@ router.get('/notices/:id', (req, res) => {
   if (!row) {
     return res.status(404).json({ error: '公告不存在或已下线' });
   }
-  db.run('UPDATE notices SET views = views + 1 WHERE id = ?', [id]);
+  db.run('UPDATE notices SET views = views + 1 WHERE id = ?', [id], { deferredPersist: true, bumpVersion: false });
   row.views = Number(row.views || 0) + 1;
   return res.json({ item: formatNotice(row, true) });
 });
@@ -406,7 +433,7 @@ router.get('/resources/:id/download', (req, res) => {
     return res.status(404).json({ error: '资料不存在' });
   }
 
-  db.run('UPDATE resources SET download_count = download_count + 1 WHERE id = ?', [id]);
+  db.run('UPDATE resources SET download_count = download_count + 1 WHERE id = ?', [id], { deferredPersist: true, bumpVersion: false });
 
   if (row.storage_type === 'external') {
     const safeExternal = sanitizeUrl(row.file_url);
@@ -498,12 +525,16 @@ router.get('/archives/:id', (req, res) => {
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ error: '无效的存档 ID' });
   }
-  const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
-  if (!row) {
+  const item = getCached(`archive:${id}`, () => {
+    const row = db.get('SELECT * FROM archives WHERE id = ?', [id]);
+    if (!row) return null;
+    const formatted = formatArchive(row, true);
+    formatted.competition = getArchiveCompetitionData(id);
+    return formatted;
+  });
+  if (!item) {
     return res.status(404).json({ error: '记录存档不存在' });
   }
-  const item = formatArchive(row, true);
-  item.competition = getArchiveCompetitionData(id);
   return res.json({ item });
 });
 
@@ -513,7 +544,7 @@ router.get('/matches/:id', (req, res) => {
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ error: '无效的比赛 ID' });
   }
-  const detail = getMatchDetail(id);
+  const detail = getCached(`match:${id}`, () => getMatchDetail(id));
   if (!detail) return res.status(404).json({ error: '比赛不存在' });
   return res.json({ item: detail });
 });
@@ -522,47 +553,52 @@ router.get('/matches/:id', (req, res) => {
 router.get('/teams', (req, res) => {
   const category = String(req.query.category || '').trim();
   const q = String(req.query.q || '').trim();
-  const where = [];
-  const params = [];
 
-  if (category && category !== '全部') {
-    where.push('category = ?');
-    params.push(category);
-  }
-  if (q) {
-    where.push('(name LIKE ? OR captain_name LIKE ?)');
-    params.push(`%${q}%`, `%${q}%`);
-  }
+  const buildResult = () => {
+    const where = [];
+    const params = [];
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.all(
-    `SELECT id, name, category, logo_url, founded_year, sort_order
-     FROM teams ${whereSql}
-     ORDER BY sort_order ASC, id ASC`,
-    params
-  );
+    if (category && category !== '全部') {
+      where.push('category = ?');
+      params.push(category);
+    }
+    if (q) {
+      where.push('(name LIKE ? OR captain_name LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`);
+    }
 
-  const statsMap = getAllTeamStatsMap();
-  const rankings = getTeamRankingsList('书院足球队');
-  res.json({
-    items: rows.map((r) => {
-      const id = Number(r.id);
-      const st = statsMap.get(id);
-      return {
-        id,
-        name: r.name,
-        category: r.category,
-        logo_url: r.logo_url || '',
-        founded_year: r.founded_year || '',
-        honors_count: st ? st.honors_count : 0,
-        players_count: st ? st.players_count : 0,
-        ranking_points: st ? st.ranking_points : 0,
-        overall_rank: st ? st.overall_rank : 0,
-        category_rank: st ? st.category_rank : 0,
-      };
-    }),
-    rankings,
-  });
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = db.all(
+      `SELECT id, name, category, logo_url, founded_year, sort_order
+       FROM teams ${whereSql}
+       ORDER BY sort_order ASC, id ASC`,
+      params
+    );
+
+    const statsMap = getAllTeamStatsMap();
+    const rankings = getTeamRankingsList('书院足球队');
+    return {
+      items: rows.map((r) => {
+        const id = Number(r.id);
+        const st = statsMap.get(id);
+        return {
+          id,
+          name: r.name,
+          category: r.category,
+          logo_url: r.logo_url || '',
+          founded_year: r.founded_year || '',
+          honors_count: st ? st.honors_count : 0,
+          players_count: st ? st.players_count : 0,
+          ranking_points: st ? st.ranking_points : 0,
+          overall_rank: st ? st.overall_rank : 0,
+          category_rank: st ? st.category_rank : 0,
+        };
+      }),
+      rankings,
+    };
+  };
+
+  return res.json(q ? buildResult() : getCached(`teams:${category || 'all'}`, buildResult));
 });
 
 // 单支球队详情（荣誉数量、近期比赛、球队数据与球员）
@@ -571,7 +607,7 @@ router.get('/teams/:id', (req, res) => {
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ error: '无效的球队 ID' });
   }
-  const detail = getTeamDetail(id);
+  const detail = getCached(`team:${id}`, () => getTeamDetail(id));
   if (!detail) return res.status(404).json({ error: '球队不存在' });
   return res.json({ item: detail });
 });
@@ -581,96 +617,101 @@ router.get('/players', (req, res) => {
   const category = String(req.query.category || '').trim();
   const teamId = parseInt(req.query.team_id || '0', 10) || 0;
   const q = String(req.query.q || '').trim();
-  const where = [];
-  const params = [];
 
-  if (q) {
-    where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
-    const like = `%${q}%`;
-    params.push(like, like, like);
-  }
+  const buildResult = () => {
+    const where = [];
+    const params = [];
 
-  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  let rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+    if (q) {
+      where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like, like);
+    }
 
-  if (teamId > 0) {
-    rows = rows.filter(
-      (r) => Number(r.college_team_id) === teamId || parseHometownTeamIds(r).includes(teamId)
-    );
-  } else if (category === '书院足球队') {
-    rows = rows.filter((r) => Boolean(r.college_team_id));
-  } else if (category === '老乡杯足球队') {
-    rows = rows.filter((r) => parseHometownTeamIds(r).length > 0);
-  }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    let rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
 
-  const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
-  const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
-  const statsMap = getAllPlayerStatsMap();
+    if (teamId > 0) {
+      rows = rows.filter(
+        (r) => Number(r.college_team_id) === teamId || parseHometownTeamIds(r).includes(teamId)
+      );
+    } else if (category === '书院足球队') {
+      rows = rows.filter((r) => Boolean(r.college_team_id));
+    } else if (category === '老乡杯足球队') {
+      rows = rows.filter((r) => parseHometownTeamIds(r).length > 0);
+    }
 
-  const formatPlayerRow = (r) => {
-    const id = Number(r.id);
-    const st = statsMap.get(id) || {
-      goals: Number(r.base_goals || 0),
-      assists: Number(r.base_assists || 0),
-      honors_count: Number(r.base_honors || 0),
-      yellow_cards: 0,
-      red_cards: 0,
-      penalty_goals: 0,
-      penalty_misses: 0,
+    const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
+    const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
+    const statsMap = getAllPlayerStatsMap();
+
+    const formatPlayerRow = (r) => {
+      const id = Number(r.id);
+      const st = statsMap.get(id) || {
+        goals: Number(r.base_goals || 0),
+        assists: Number(r.base_assists || 0),
+        honors_count: Number(r.base_honors || 0),
+        yellow_cards: 0,
+        red_cards: 0,
+        penalty_goals: 0,
+        penalty_misses: 0,
+      };
+      const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
+      const htIds = parseHometownTeamIds(r);
+      const hometownTeams = htIds
+        .map((tid) => teamMap.get(tid))
+        .filter(Boolean)
+        .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '' }));
+      return {
+        id,
+        name: r.name,
+        student_id: r.student_id || '',
+        class_name: r.class_name || '',
+        photo_url: r.photo_url || '',
+        jersey_number: r.jersey_number || '',
+        career_status: r.career_status || '现役',
+        is_special_athlete: Number(r.is_special_athlete) === 1,
+        college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
+        hometown_team: hometownTeams[0] || null,
+        hometown_teams: hometownTeams,
+        goals: st.goals,
+        assists: st.assists,
+        honors_count: st.honors_count,
+        yellow_cards: st.yellow_cards,
+        red_cards: st.red_cards,
+      };
     };
-    const ct = r.college_team_id ? teamMap.get(Number(r.college_team_id)) : null;
-    const htIds = parseHometownTeamIds(r);
-    const hometownTeams = htIds
-      .map((tid) => teamMap.get(tid))
-      .filter(Boolean)
-      .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '' }));
+
+    const items = rows.map(formatPlayerRow);
+
+    // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序，附带现役/退役状态）
+    const allPlayersRows = db.all('SELECT * FROM players');
+    const careerTopScorers = allPlayersRows
+      .map(formatPlayerRow)
+      .filter((p) => p.goals > 0)
+      .sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.id - b.id)
+      .slice(0, 20)
+      .map((p) => ({
+        id: p.id,
+        name: p.name,
+        photo_url: p.photo_url,
+        career_status: p.career_status || '现役',
+        is_special_athlete: Boolean(p.is_special_athlete),
+        goals: p.goals,
+        assists: p.assists,
+        team_name:
+          (p.college_team && p.college_team.name) ||
+          (p.hometown_teams && p.hometown_teams.length ? p.hometown_teams.map((t) => t.name).join(' / ') : ''),
+      }));
+
     return {
-      id,
-      name: r.name,
-      student_id: r.student_id || '',
-      class_name: r.class_name || '',
-      photo_url: r.photo_url || '',
-      jersey_number: r.jersey_number || '',
-      career_status: r.career_status || '现役',
-      is_special_athlete: Number(r.is_special_athlete) === 1,
-      college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
-      hometown_team: hometownTeams[0] || null,
-      hometown_teams: hometownTeams,
-      goals: st.goals,
-      assists: st.assists,
-      honors_count: st.honors_count,
-      yellow_cards: st.yellow_cards,
-      red_cards: st.red_cards,
+      items,
+      teams: teamRows.map((t) => ({ id: Number(t.id), name: t.name, category: t.category })),
+      career_top_scorers: careerTopScorers,
     };
   };
 
-  const items = rows.map(formatPlayerRow);
-
-  // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序，附带现役/退役状态）
-  const allPlayersRows = db.all('SELECT * FROM players');
-  const careerTopScorers = allPlayersRows
-    .map(formatPlayerRow)
-    .filter((p) => p.goals > 0)
-    .sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.id - b.id)
-    .slice(0, 20)
-    .map((p) => ({
-      id: p.id,
-      name: p.name,
-      photo_url: p.photo_url,
-      career_status: p.career_status || '现役',
-      is_special_athlete: Boolean(p.is_special_athlete),
-      goals: p.goals,
-      assists: p.assists,
-      team_name:
-        (p.college_team && p.college_team.name) ||
-        (p.hometown_teams && p.hometown_teams.length ? p.hometown_teams.map((t) => t.name).join(' / ') : ''),
-    }));
-
-  res.json({
-    items,
-    teams: teamRows.map((t) => ({ id: Number(t.id), name: t.name, category: t.category })),
-    career_top_scorers: careerTopScorers,
-  });
+  return res.json(q ? buildResult() : getCached(`players:${category || 'all'}:${teamId}`, buildResult));
 });
 
 // 单个球员详情
@@ -679,7 +720,7 @@ router.get('/players/:id', (req, res) => {
   if (!Number.isInteger(id) || id <= 0) {
     return res.status(400).json({ error: '无效的球员 ID' });
   }
-  const detail = getPlayerDetail(id);
+  const detail = getCached(`player:${id}`, () => getPlayerDetail(id));
   if (!detail) return res.status(404).json({ error: '球员不存在' });
   return res.json({ item: detail });
 });

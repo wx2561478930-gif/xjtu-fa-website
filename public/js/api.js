@@ -121,17 +121,47 @@
     return ok;
   }
 
+  let _webpSupported = null;
+  function supportsWebpEncode() {
+    if (_webpSupported !== null) return _webpSupported;
+    try {
+      const c = document.createElement('canvas');
+      c.width = 2;
+      c.height = 2;
+      _webpSupported = c.toDataURL('image/webp').indexOf('data:image/webp') === 0;
+    } catch (_) {
+      _webpSupported = false;
+    }
+    return _webpSupported;
+  }
+
+  function canvasHasTransparency(ctx, width, height) {
+    try {
+      const data = ctx.getImageData(0, 0, width, height).data;
+      const totalPixels = width * height;
+      const step = Math.max(1, Math.floor(totalPixels / 4096));
+      for (let p = 0; p < totalPixels; p += step) {
+        if (data[p * 4 + 3] < 250) return true;
+      }
+      return false;
+    } catch (_) {
+      return true;
+    }
+  }
+
   /**
-   * 浏览器端轻量图片自动缩放压缩：
-   * 避免手机/相机动辄 6~10MB 的原图直接塞爆免费服务器磁盘与带宽。
-   * GIF 动图和小于 280KB 的图跳过压缩保留原貌。
+   * 浏览器端高质量智能压缩：
+   * - 保留基本清晰画质（WebP/JPEG 质量 0.88~0.92），彻底解决大尺寸 PNG 海报动辄 2~4MB 拖慢首页的问题；
+   * - maxEdge <= 800 的队徽/头像类图片保持 PNG/JPEG 格式以兼容 Word 秩序册导出；
+   * - maxEdge > 800 的封面/图集/横幅图片优先转为高质量 WebP（兼容透明通道，体积可缩小 5~15 倍）；
+   * - GIF 动图和本身小于 200KB 且未超尺寸的图片原样保留。
    */
-  function compressImageFile(file, maxEdge = 1920, quality = 0.84) {
+  function compressImageFile(file, maxEdge = 1600, quality = 0.88) {
     return new Promise((resolve) => {
       if (!file || !file.type || !file.type.startsWith('image/')) {
         return resolve(file);
       }
-      if (file.type === 'image/gif' || file.size < 280 * 1024) {
+      if (file.type === 'image/gif') {
         return resolve(file);
       }
 
@@ -140,13 +170,14 @@
       img.onload = () => {
         URL.revokeObjectURL(objectUrl);
         let { width, height } = img;
-        if (width <= maxEdge && height <= maxEdge && file.size < 650 * 1024) {
+        const withinBounds = width <= maxEdge && height <= maxEdge;
+        if (withinBounds && file.size < 200 * 1024) {
           return resolve(file);
         }
         if (width > maxEdge || height > maxEdge) {
           const ratio = Math.min(maxEdge / width, maxEdge / height);
-          width = Math.round(width * ratio);
-          height = Math.round(height * ratio);
+          width = Math.max(1, Math.round(width * ratio));
+          height = Math.max(1, Math.round(height * ratio));
         }
 
         const canvas = document.createElement('canvas');
@@ -154,27 +185,45 @@
         canvas.height = height;
         const ctx = canvas.getContext('2d');
         if (!ctx) return resolve(file);
+        ctx.imageSmoothingEnabled = true;
+        ctx.imageSmoothingQuality = 'high';
 
-        const isPng = file.type === 'image/png';
-        const outType = isPng ? 'image/png' : 'image/jpeg';
-        if (!isPng) {
+        const isPngOrWebp = file.type === 'image/png' || file.type === 'image/webp';
+        ctx.drawImage(img, 0, 0, width, height);
+        const hasAlpha = isPngOrWebp ? canvasHasTransparency(ctx, width, height) : false;
+
+        // maxEdge <= 800（队徽、球员/官员头像、二维码）保留 Word (.docx) 兼容格式 PNG/JPEG
+        const keepWordCompat = maxEdge <= 800;
+        let outType = 'image/jpeg';
+        let outExt = '.jpg';
+        let outQuality = quality;
+
+        if (!keepWordCompat && supportsWebpEncode()) {
+          outType = 'image/webp';
+          outExt = '.webp';
+          outQuality = hasAlpha ? Math.max(quality, 0.92) : quality;
+        } else if (hasAlpha) {
+          outType = 'image/png';
+          outExt = '.png';
+        } else {
+          outType = 'image/jpeg';
+          outExt = '.jpg';
+          ctx.globalCompositeOperation = 'destination-over';
           ctx.fillStyle = '#ffffff';
           ctx.fillRect(0, 0, width, height);
         }
-        ctx.drawImage(img, 0, 0, width, height);
 
         canvas.toBlob(
           (blob) => {
             if (!blob || blob.size >= file.size) {
               return resolve(file);
             }
-            const ext = isPng ? '.png' : '.jpg';
             const base = (file.name || 'image').replace(/\.[^.]+$/, '');
-            const compressed = new File([blob], `${base}${ext}`, { type: outType });
+            const compressed = new File([blob], `${base}${outExt}`, { type: outType });
             resolve(compressed);
           },
           outType,
-          quality
+          outQuality
         );
       };
       img.onerror = () => {
@@ -185,8 +234,8 @@
     });
   }
 
-  async function uploadImageWithCompress(file, maxEdge = 1920) {
-    const processed = await compressImageFile(file, maxEdge, 0.84);
+  async function uploadImageWithCompress(file, maxEdge = 1600) {
+    const processed = await compressImageFile(file, maxEdge, 0.88);
     const fd = new FormData();
     fd.append('file', processed);
     return apiFetch('/api/admin/upload/image', {

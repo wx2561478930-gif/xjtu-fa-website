@@ -68,13 +68,17 @@ async function bootstrap() {
   app.use('/api/admin', adminFootballRoutes);
   app.use('/api/admin', adminContentRoutes);
 
-  // 静态托管上传目录（图片与附件），防止浏览器 MIME 嗅探
+  // 静态托管上传目录（图片文件名含随机哈希可永久强缓存，附件 7 天缓存），防止浏览器 MIME 嗅探
   app.use(
     '/uploads',
     (req, res, next) => {
       res.setHeader('X-Content-Type-Options', 'nosniff');
       if (req.path.startsWith('/files/')) {
         res.setHeader('Content-Disposition', 'attachment');
+      } else if (req.path.startsWith('/images/')) {
+        res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('CDN-Cache-Control', 'public, max-age=31536000, immutable');
+        res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=31536000, immutable');
       }
       next();
     },
@@ -85,8 +89,20 @@ async function bootstrap() {
     })
   );
 
-  // 静态托管前端文件（对 html/css/js 禁止 Cloudflare CDN 缓存旧版本；对 HTML 实时注入数据库最新品牌 Logo 与名称图，彻底消灭弱网闪现默认占位图！）
+  // 静态托管前端文件：
+  // 1) HTML 页面始终 no-store 并走内存模板 + dataVersion 缓存实时注入最新品牌与首屏预加载；
+  // 2) 带 ?v= 版本参数的 CSS/JS 永久强缓存（浏览器与 Cloudflare 边缘均直接命中），更新版本号即秒级失效！
   const publicDir = path.join(config.ROOT_DIR, 'public');
+  const rawHtmlTemplates = new Map();
+  let brandedCacheVersion = -1;
+  const brandedHtmlCache = new Map();
+
+  function getRawHtmlTemplate(fileName) {
+    if (!rawHtmlTemplates.has(fileName)) {
+      rawHtmlTemplates.set(fileName, fs.readFileSync(path.join(publicDir, fileName), 'utf8'));
+    }
+    return rawHtmlTemplates.get(fileName);
+  }
 
   function escapeAttr(str) {
     return String(str || '')
@@ -107,92 +123,116 @@ async function bootstrap() {
   }
 
   function sendBrandedHtml(res, fileName) {
-    const filePath = path.join(publicDir, fileName);
-    let html = fs.readFileSync(filePath, 'utf8');
-    const rows = db.all(
-      `SELECT key, value FROM site_settings
-       WHERE key IN (
-         'logo_url', 'name_image_url', 'site_subtitle', 'footer_copyright',
-         'header_bg_color', 'header_bg_image', 'header_extra_logos', 'contact_extra'
-       )`
-    );
-    const map = {};
-    for (const r of rows) map[r.key] = r.value;
+    const ver = db.getDataVersion();
+    if (ver !== brandedCacheVersion) {
+      brandedHtmlCache.clear();
+      brandedCacheVersion = ver;
+    }
 
-    const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
-    const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
-    const slogan = map.site_subtitle !== undefined ? String(map.site_subtitle) : '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友';
-    const copyright = map.footer_copyright !== undefined ? String(map.footer_copyright) : '© 西安交通大学学生足球协会（XJTUFA）';
+    let html = brandedHtmlCache.get(fileName);
+    if (!html) {
+      html = getRawHtmlTemplate(fileName);
+      const rows = db.all(
+        `SELECT key, value FROM site_settings
+         WHERE key IN (
+           'logo_url', 'name_image_url', 'hero_image_url', 'site_subtitle', 'footer_copyright',
+           'header_bg_color', 'header_bg_image', 'header_extra_logos', 'contact_extra'
+         )`
+      );
+      const map = {};
+      for (const r of rows) map[r.key] = r.value;
 
-    html = html
-      .replace(/\/assets\/logo-default\.svg/g, logoUrl)
-      .replace(/\/assets\/name-default\.svg/g, nameImgUrl);
+      const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
+      const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
+      const slogan = map.site_subtitle !== undefined ? String(map.site_subtitle) : '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友';
+      const copyright = map.footer_copyright !== undefined ? String(map.footer_copyright) : '© 西安交通大学学生足球协会（XJTUFA）';
 
-    // 服务端首字节实时注入页首标语、页脚标语与版权，彻底消除弱网闪现默认文案
-    const safeSlogan = escapeAttr(slogan);
-    const safeCopyright = escapeAttr(copyright);
-    html = html.replace(
-      /(<div class="top-accent-slogan" id="topSlogan">)[\s\S]*?(<\/div>)/,
-      (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
-    );
-    html = html.replace(
-      /(<p[^>]*id="footerSubtitle"[^>]*>)[\s\S]*?(<\/p>)/,
-      (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
-    );
-    html = html.replace(
-      /(<span id="footerCopyright">)[\s\S]*?(<\/span>)/,
-      (_m, p1, p2) => `${p1}${safeCopyright}${p2}`
-    );
+      html = html
+        .replace(/\/assets\/logo-default\.svg/g, logoUrl)
+        .replace(/\/assets\/name-default\.svg/g, nameImgUrl);
 
-    const contactExtra = String(map.contact_extra || '').trim();
-    html = html.replace(
-      /<li[^>]*id="footerExtra"[^>]*>[\s\S]*?<\/li>/,
-      () =>
-        contactExtra
-          ? `<li id="footerExtra">${escapeAttr(contactExtra)}</li>`
-          : '<li id="footerExtra" class="hidden"></li>'
-    );
-
-    // 注入页首品牌横栏背景设置（根据背景颜色明暗自动判断是否反白名称图）与右侧其他标识
-    if (fileName === 'index.html') {
-      const bgColorRaw = String(map.header_bg_color || '').trim();
-      const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
-      const bgImgRaw = String(map.header_bg_image || '').trim();
-      const safeBgImg = (/^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(bgImgRaw) && !/["'()<>]/.test(bgImgRaw)) ? bgImgRaw : '';
-      const isHeaderDark = isHexColorDark(safeBgColor);
-
-      const styleParts = [`background-color:${safeBgColor}`];
-      if (safeBgImg) {
-        styleParts.push(`background-image:url('${safeBgImg}')`, 'background-size:cover', 'background-position:center');
-      }
+      // 服务端首字节实时注入页首标语、页脚标语与版权，彻底消除弱网闪现默认文案
+      const safeSlogan = escapeAttr(slogan);
+      const safeCopyright = escapeAttr(copyright);
       html = html.replace(
-        '<header class="site-header" id="siteHeader">',
-        `<header class="site-header${isHeaderDark ? ' header-is-dark' : ''}" id="siteHeader" style="${styleParts.join(';')}">`
+        /(<div class="top-accent-slogan" id="topSlogan">)[\s\S]*?(<\/div>)/,
+        (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
+      );
+      html = html.replace(
+        /(<p[^>]*id="footerSubtitle"[^>]*>)[\s\S]*?(<\/p>)/,
+        (_m, p1, p2) => `${p1}${safeSlogan}${p2}`
+      );
+      html = html.replace(
+        /(<span id="footerCopyright">)[\s\S]*?(<\/span>)/,
+        (_m, p1, p2) => `${p1}${safeCopyright}${p2}`
       );
 
-      let extraLogos = [];
-      try {
-        const parsed = JSON.parse(map.header_extra_logos || '[]');
-        if (Array.isArray(parsed)) extraLogos = parsed;
-      } catch (_) {
-        extraLogos = [];
-      }
-      if (extraLogos.length > 0) {
-        const badgesHtml = extraLogos
-          .filter((it) => it && it.image_url)
-          .map((it) => {
-            const imgTag = `<img src="${escapeAttr(it.image_url)}" alt="${escapeAttr(it.title || '标识')}" title="${escapeAttr(it.title || '')}" class="header-extra-logo-img">`;
-            if (it.link_url) {
-              return `<a href="${escapeAttr(it.link_url)}" target="_blank" rel="noopener noreferrer" class="header-extra-logo-link">${imgTag}</a>`;
-            }
-            return `<span class="header-extra-logo-item">${imgTag}</span>`;
-          })
-          .join('');
+      const contactExtra = String(map.contact_extra || '').trim();
+      html = html.replace(
+        /<li[^>]*id="footerExtra"[^>]*>[\s\S]*?<\/li>/,
+        () =>
+          contactExtra
+            ? `<li id="footerExtra">${escapeAttr(contactExtra)}</li>`
+            : '<li id="footerExtra" class="hidden"></li>'
+      );
+
+      // 注入页首品牌横栏背景设置（根据背景颜色明暗自动判断是否反白名称图）、右侧其他标识与首屏并行预加载提示
+      if (fileName === 'index.html') {
+        const bgColorRaw = String(map.header_bg_color || '').trim();
+        const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
+        const bgImgRaw = String(map.header_bg_image || '').trim();
+        const safeBgImg = (/^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(bgImgRaw) && !/["'()<>]/.test(bgImgRaw)) ? bgImgRaw : '';
+        const isHeaderDark = isHexColorDark(safeBgColor);
+
+        const styleParts = [`background-color:${safeBgColor}`];
+        if (safeBgImg) {
+          styleParts.push(`background-image:url('${safeBgImg}')`, 'background-size:cover', 'background-position:center');
+        }
         html = html.replace(
-          '<div class="header-extra-logos" id="headerExtraLogos"></div>',
-          `<div class="header-extra-logos" id="headerExtraLogos">${badgesHtml}</div>`
+          '<header class="site-header" id="siteHeader">',
+          `<header class="site-header${isHeaderDark ? ' header-is-dark' : ''}" id="siteHeader" style="${styleParts.join(';')}">`
         );
+
+        let extraLogos = [];
+        try {
+          const parsed = JSON.parse(map.header_extra_logos || '[]');
+          if (Array.isArray(parsed)) extraLogos = parsed;
+        } catch (_) {
+          extraLogos = [];
+        }
+        if (extraLogos.length > 0) {
+          const badgesHtml = extraLogos
+            .filter((it) => it && it.image_url)
+            .map((it) => {
+              const imgTag = `<img src="${escapeAttr(it.image_url)}" alt="${escapeAttr(it.title || '标识')}" title="${escapeAttr(it.title || '')}" class="header-extra-logo-img">`;
+              if (it.link_url) {
+                return `<a href="${escapeAttr(it.link_url)}" target="_blank" rel="noopener noreferrer" class="header-extra-logo-link">${imgTag}</a>`;
+              }
+              return `<span class="header-extra-logo-item">${imgTag}</span>`;
+            })
+            .join('');
+          html = html.replace(
+            '<div class="header-extra-logos" id="headerExtraLogos"></div>',
+            `<div class="header-extra-logos" id="headerExtraLogos">${badgesHtml}</div>`
+          );
+        }
+
+        // 注入首屏 /api/public/home 与首张焦点轮播图预加载，消除 JS 加载后再请求数据的串行等待
+        const firstSlide = db.get(
+          `SELECT cover_image FROM news
+           WHERE is_published = 1 AND is_carousel = 1
+           ORDER BY carousel_order DESC, published_at DESC, id DESC
+           LIMIT 1`
+        );
+        const preloadHeroRaw = (firstSlide && firstSlide.cover_image) || map.hero_image_url || '';
+        const preloadTags = ['<link rel="preload" as="fetch" href="/api/public/home" crossorigin="anonymous">'];
+        if (preloadHeroRaw && /^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(preloadHeroRaw)) {
+          preloadTags.push(`<link rel="preload" as="image" href="${escapeAttr(preloadHeroRaw)}" fetchpriority="high">`);
+        }
+        html = html.replace('</head>', `  ${preloadTags.join('\n  ')}\n</head>`);
       }
+
+      brandedHtmlCache.set(fileName, html);
     }
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -215,16 +255,29 @@ async function bootstrap() {
   app.get(['/', '/index.html'], (_req, res) => sendBrandedHtml(res, 'index.html'));
   app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => sendBrandedHtml(res, 'admin.html'));
 
+  // 带 ?v= 版本参数的 CSS / JS 放开强缓存（浏览器本地 0ms 命中 + Cloudflare 边缘 HIT），更新版本号即自动刷新
+  app.use((req, res, next) => {
+    if (/\.(js|css)$/i.test(req.path) && req.query && req.query.v) {
+      res.setHeader('Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('CDN-Cache-Control', 'public, max-age=31536000, immutable');
+      res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=31536000, immutable');
+    }
+    next();
+  });
+
   app.use(
     express.static(publicDir, {
       index: false,
       setHeaders: (res, filePath) => {
+        if (res.getHeader('Cache-Control')) return;
         if (/\.(html|js|css)$/i.test(filePath)) {
           res.setHeader('Cache-Control', 'no-cache, no-store, must-revalidate');
           res.setHeader('CDN-Cache-Control', 'no-store');
           res.setHeader('Cloudflare-CDN-Cache-Control', 'no-store');
         } else {
           res.setHeader('Cache-Control', 'public, max-age=604800');
+          res.setHeader('CDN-Cache-Control', 'public, max-age=604800');
+          res.setHeader('Cloudflare-CDN-Cache-Control', 'public, max-age=604800');
         }
       },
     })

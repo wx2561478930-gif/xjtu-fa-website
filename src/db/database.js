@@ -5,6 +5,44 @@ const { SCHEMA_SQL, REQUIRED_TABLES, runSchemaMigrations } = require('./schema')
 
 let SQL = null;
 let db = null;
+let dataVersion = 1;
+let deferredSaveTimer = null;
+
+function getDataVersion() {
+  return dataVersion;
+}
+
+function flushPendingSave() {
+  if (deferredSaveTimer) {
+    clearTimeout(deferredSaveTimer);
+    deferredSaveTimer = null;
+    if (db) saveToDisk();
+  }
+}
+
+function scheduleDeferredSave() {
+  if (deferredSaveTimer) return;
+  deferredSaveTimer = setTimeout(() => {
+    deferredSaveTimer = null;
+    try {
+      if (db) saveToDisk();
+    } catch (err) {
+      console.error('[DB] 延迟落盘失败:', err.message);
+    }
+  }, 3000);
+  if (typeof deferredSaveTimer.unref === 'function') {
+    deferredSaveTimer.unref();
+  }
+}
+
+process.once('SIGINT', () => {
+  try { flushPendingSave(); } catch (_) {}
+  process.exit(0);
+});
+process.once('SIGTERM', () => {
+  try { flushPendingSave(); } catch (_) {}
+  process.exit(0);
+});
 
 function normalizeParams(params) {
   if (!Array.isArray(params)) return [];
@@ -40,6 +78,10 @@ function getInstance() {
 }
 
 function saveToDisk() {
+  if (deferredSaveTimer) {
+    clearTimeout(deferredSaveTimer);
+    deferredSaveTimer = null;
+  }
   const instance = getInstance();
   config.ensureDirectories();
   const data = Buffer.from(instance.export());
@@ -96,7 +138,12 @@ function run(sql, params = [], options = { persist: true }) {
   }
   const changes = instance.getRowsModified();
   const lastRow = get('SELECT last_insert_rowid() AS id');
-  if (options.persist !== false) {
+  if (options.bumpVersion !== false) {
+    dataVersion += 1;
+  }
+  if (options.deferredPersist === true) {
+    scheduleDeferredSave();
+  } else if (options.persist !== false) {
     saveToDisk();
   }
   return {
@@ -111,6 +158,7 @@ function transaction(fn) {
   try {
     const result = fn();
     instance.run('COMMIT');
+    dataVersion += 1;
     saveToDisk();
     return result;
   } catch (err) {
@@ -173,6 +221,7 @@ function reloadFromBuffer(buffer) {
     }
   }
   db = newDb;
+  dataVersion += 1;
   saveToDisk();
   return stats;
 }
@@ -203,6 +252,8 @@ function recordAudit(user, action, target = '') {
 module.exports = {
   initDatabase,
   getInstance,
+  getDataVersion,
+  flushPendingSave,
   saveToDisk,
   all,
   get,

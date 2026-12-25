@@ -161,10 +161,16 @@
   }
 
   // 根据页首背景色及（如有）背景图左侧品牌区平均亮度，自动判断黑色名称图是否需要反白
+  const headerContrastCache = new Map();
   function applyAdaptiveHeaderContrast(siteHeader, bgColor, bgImage) {
     const colorDark = isHexColorDark(bgColor);
     siteHeader.classList.toggle('header-is-dark', colorDark);
     if (!bgImage) return;
+    const cacheKey = `${bgColor}|${bgImage}`;
+    if (headerContrastCache.has(cacheKey)) {
+      siteHeader.classList.toggle('header-is-dark', headerContrastCache.get(cacheKey));
+      return;
+    }
     try {
       const probe = new Image();
       if (/^https?:\/\//i.test(bgImage) && !bgImage.startsWith(window.location.origin)) {
@@ -192,7 +198,9 @@
             sum += 0.299 * pixels[i] + 0.587 * pixels[i + 1] + 0.114 * pixels[i + 2];
           }
           if (count > 0) {
-            siteHeader.classList.toggle('header-is-dark', sum / count < 150);
+            const isDark = sum / count < 150;
+            headerContrastCache.set(cacheKey, isDark);
+            siteHeader.classList.toggle('header-is-dark', isDark);
           }
         } catch (_) {
           // 跨域图片无法采样时保持背景色亮度判定结果
@@ -362,7 +370,7 @@
     return `
       <a class="news-card" href="#/news/${item.id}">
         <div class="news-card-cover">
-          <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" loading="lazy">
+          <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" loading="lazy" decoding="async">
           <span class="news-card-cat-badge ${getNewsCatClass(item.category)}">${escapeHtml(item.category)}</span>
         </div>
         <div class="news-card-body">
@@ -493,11 +501,28 @@
     const slides = viewport.querySelectorAll('.news-carousel-slide');
     const dots = viewport.querySelectorAll('.carousel-dot');
 
+    function hydrateSlide(idx) {
+      const slide = slides[idx];
+      if (!slide) return;
+      slide.querySelectorAll('img[data-slide-src]').forEach((img) => {
+        const realSrc = img.getAttribute('data-slide-src');
+        if (realSrc) {
+          img.setAttribute('src', realSrc);
+          img.removeAttribute('data-slide-src');
+        }
+      });
+    }
+
     function goTo(idx) {
       current = (idx + slidesCount) % slidesCount;
+      hydrateSlide(current);
+      hydrateSlide((current + 1) % slidesCount);
       slides.forEach((el, i) => el.classList.toggle('active', i === current));
       dots.forEach((el, i) => el.classList.toggle('active', i === current));
     }
+
+    // 首屏渲染稳定后再后台静默预热第 2 张轮播图，不抢占首屏带宽
+    setTimeout(() => hydrateSlide(1), 1200);
 
     const prevBtn = document.getElementById('carouselPrevBtn');
     const nextBtn = document.getElementById('carouselNextBtn');
@@ -548,6 +573,7 @@
     const carouselList = Array.isArray(data.carouselNews) ? data.carouselNews : [];
     const latestNews = Array.isArray(data.latestNews) ? data.latestNews : [];
 
+    const EMPTY_PIXEL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7';
     let carouselHtml = '';
     if (carouselList.length > 0) {
       carouselHtml = `
@@ -556,13 +582,20 @@
             ${carouselList
               .map((item, idx) => {
                 const cover = item.cover_image || heroImg;
+                const isFirst = idx === 0;
+                const ambientAttr = isFirst
+                  ? `src="${escapeHtml(cover)}" decoding="async"`
+                  : `src="${EMPTY_PIXEL}" data-slide-src="${escapeHtml(cover)}" decoding="async"`;
+                const mainAttr = isFirst
+                  ? `src="${escapeHtml(cover)}" fetchpriority="high" decoding="async"`
+                  : `src="${EMPTY_PIXEL}" data-slide-src="${escapeHtml(cover)}" decoding="async"`;
                 return `
-              <div class="news-carousel-slide ${idx === 0 ? 'active' : ''}">
-                <img src="${escapeHtml(cover)}" alt="" aria-hidden="true" class="news-carousel-ambient">
+              <div class="news-carousel-slide ${isFirst ? 'active' : ''}">
+                <img ${ambientAttr} alt="" aria-hidden="true" class="news-carousel-ambient">
                 <div class="news-carousel-scrim"></div>
                 <div class="container news-carousel-stage">
                   <a href="#/news/${item.id}" class="news-carousel-media-frame">
-                    <img src="${escapeHtml(cover)}" alt="${escapeHtml(item.title)}" class="news-carousel-media-img">
+                    <img ${mainAttr} alt="${escapeHtml(item.title)}" class="news-carousel-media-img">
                   </a>
                   <div class="news-carousel-info">
                     <div class="news-carousel-meta">
