@@ -555,3 +555,232 @@ textarea {
   color: var(--text-muted);
   margin: 0 8px;
 }
+
+/* 列表筛选平滑过渡（消除子分类切换白屏闪烁） */
+.soft-loading {
+  opacity: 0.58;
+  pointer-events: none;
+  transition: opacity 0.14s ease;
+}
+
+/* 前后台统一的左右分列赛中事件时间轴（主队在左，时间居中，客队在右） */
+.match-timeline {
+  position: relative;
+  padding: 12px 8px 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.match-timeline::before {
+  content: "";
+  position: absolute;
+  top: 12px;
+  bottom: 12px;
+  left: 50%;
+  width: 2px;
+  transform: translateX(-50%);
+  background: linear-gradient(180deg, #cbdcf5 0%, var(--xjtu-blue) 50%, #cbdcf5 100%);
+  opacity: 0.55;
+  pointer-events: none;
+}
+
+.timeline-team-legend {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  padding: 0 8px 8px;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  border-bottom: 1px solid var(--border-color);
+  margin-bottom: 4px;
+}
+
+.timeline-legend-home {
+  text-align: right;
+  padding-right: 4px;
+}
+
+.timeline-legend-away {
+  text-align: left;
+  padding-left: 4px;
+}
+
+.timeline-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 56px minmax(0, 1fr);
+  align-items: center;
+  gap: 8px;
+  position: relative;
+  z-index: 1;
+}
+
+.timeline-side {
+  min-width: 0;
+  display: flex;
+}
+
+.timeline-side-home {
+  justify-content: flex-end;
+}
+
+.timeline-side-away {
+  justify-content: flex-start;
+}
+
+.timeline-axis {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.timeline-min-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 44px;
+  height: 26px;
+  padding: 0 7px;
+  border-radius: 999px;
+  background: var(--xjtu-blue);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 800;
+  box-shadow: 0 2px 6px rgba(0, 78, 151, 0.22);
+  white-space: nowrap;
+}
+
+.timeline-bubble {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 7px 11px;
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  box-shadow: var(--shadow-xs);
+  font-size: 13.5px;
+  line-height: 1.45;
+  max-width: 100%;
+  flex-wrap: wrap;
+}
+
+.timeline-side-home .timeline-bubble {
+  border-right: 3px solid var(--xjtu-blue);
+  text-align: right;
+  justify-content: flex-end;
+}
+
+.timeline-side-away .timeline-bubble {
+  border-left: 3px solid #15803d;
+  text-align: left;
+  justify-content: flex-start;
+}
+
+.timeline-del-btn {
+  border: none;
+  background: #fee2e2;
+  color: #b91c1c;
+  width: 22px;
+  height: 22px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.timeline-del-btn:hover {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+@media (max-width: 560px) {
+  .timeline-team-legend,
+  .timeline-row {
+    grid-template-columns: minmax(0, 1fr) 44px minmax(0, 1fr);
+    gap: 5px;
+  }
+  .timeline-min-pill {
+    min-width: 38px;
+    height: 24px;
+    font-size: 11px;
+    padding: 0 5px;
+  }
+  .timeline-bubble {
+    padding: 6px 8px;
+    font-size: 12.5px;
+    gap: 5px;
+  }
+}
+
+/* 小组赛积分榜表格 */
+.standings-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(360px, 1fr));
+  gap: 16px;
+}
+
+@media (max-width: 480px) {
+  .standings-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.standings-card {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  overflow: hidden;
+}
+
+.standings-card-title {
+  padding: 10px 14px;
+  background: #f2f7fc;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 14.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
+.standings-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+
+.standings-table th,
+.standings-table td {
+  padding: 8px 8px;
+  text-align: center;
+  border-bottom: 1px solid var(--border-color);
+  white-space: nowrap;
+}
+
+.standings-table th {
+  background: #fafcff;
+  color: var(--text-muted);
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.standings-table td.st-team-col,
+.standings-table th.st-team-col {
+  text-align: left;
+  padding-left: 12px;
+}
+
+.standings-table tr:last-child td {
+  border-bottom: none;
+}
+
+.standings-pts {
+  font-weight: 900;
+  color: var(--xjtu-blue-dark);
+}

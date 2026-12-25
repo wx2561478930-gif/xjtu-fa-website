@@ -134,7 +134,10 @@
   }
 
   /* ==================== 弹窗辅助 ==================== */
-  function openModal({ title, bodyHtml, footerHtml, size = 'normal' }) {
+  let currentModalOnClose = null;
+
+  function openModal({ title, bodyHtml, footerHtml, size = 'normal', onClose = null }) {
+    currentModalOnClose = typeof onClose === 'function' ? onClose : null;
     modalTitle.textContent = title;
     modalBody.innerHTML = bodyHtml;
     modalFooter.innerHTML = footerHtml || '';
@@ -143,15 +146,16 @@
   }
 
   function closeModal() {
+    const cb = currentModalOnClose;
+    currentModalOnClose = null;
     modalBackdrop.classList.add('hidden');
     modalBody.innerHTML = '';
     modalFooter.innerHTML = '';
+    if (cb) cb();
   }
 
   document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
-  modalBackdrop.addEventListener('click', (e) => {
-    if (e.target === modalBackdrop) closeModal();
-  });
+  // 点击弹窗外部空白区域不关闭弹窗，防止误触丢失未保存内容；仅通过 ×、取消或保存按钮关闭
 
   function closeMobileSidebar() {
     sidebarEl.classList.remove('open');
@@ -1460,7 +1464,7 @@
     const data = await apiFetch(`/api/admin/archives${query}`);
     state.archives = data.items || [];
 
-    const defaultTypes = ['校内杯赛', '校外交流赛', '协会活动', '荣誉记录'];
+    const defaultTypes = ['新生杯', '春季联赛', '秋季联赛', '老乡杯', '女足赛事', '其他赛事'];
     const allTypes = ['全部', ...Array.from(new Set([...defaultTypes, ...(data.eventTypes || [])]))];
     const allYears = ['全部', ...(data.years || [])];
 
@@ -1587,13 +1591,57 @@
   async function openArchiveModal(existing) {
     const isEdit = Boolean(existing);
     let gallery = existing && Array.isArray(existing.gallery) ? existing.gallery.map((g) => ({ ...g })) : [];
+    const ARCHIVE_TYPES = ['新生杯', '春季联赛', '秋季联赛', '老乡杯', '女足赛事', '其他赛事'];
+
     let allTeams = [];
+    let allPlayers = [];
+    let rosterByTeam = new Map();
     try {
-      const tRes = await apiFetch('/api/admin/teams');
+      const reqs = [apiFetch('/api/admin/teams'), apiFetch('/api/admin/players')];
+      if (isEdit && existing.id) reqs.push(apiFetch(`/api/admin/archives/${existing.id}/competition`));
+      const [tRes, pRes, cRes] = await Promise.all(reqs);
       allTeams = Array.isArray(tRes.items) ? tRes.items : [];
+      allPlayers = Array.isArray(pRes.items) ? pRes.items : [];
+      if (cRes && Array.isArray(cRes.teams)) {
+        cRes.teams.forEach((t) => rosterByTeam.set(Number(t.team_id), t.players || []));
+      }
     } catch (_) {
-      allTeams = [];
+      // 忽略静默拉取异常
     }
+
+    // 解析学年 XXXX-XXXX学年
+    const curYear = new Date().getFullYear();
+    let initYearStart = curYear;
+    let initYearEnd = curYear + 1;
+    if (existing && existing.academic_year) {
+      const ym = String(existing.academic_year).match(/(\d{4})\s*[-—–]\s*(\d{4})/);
+      if (ym) {
+        initYearStart = parseInt(ym[1], 10);
+        initYearEnd = parseInt(ym[2], 10);
+      }
+    }
+    const yearOpts = [];
+    for (let y = 2012; y <= 2036; y++) yearOpts.push(y);
+
+    const toDateInputVal = (val) => {
+      const m = String(val || '').trim().match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+      if (!m) return '';
+      return `${m[1]}-${m[2].padStart(2, '0')}-${m[3].padStart(2, '0')}`;
+    };
+    const initStartDate = existing ? toDateInputVal(existing.event_date) : new Date().toISOString().slice(0, 10);
+    const initEndDate = existing ? toDateInputVal(existing.end_date) : '';
+
+    const buildTeamOptions = (selectedId, emptyText = '未选择') =>
+      `<option value="">${escapeHtml(emptyText)}</option>` +
+      allTeams
+        .map(
+          (t) =>
+            `<option value="${t.id}" ${Number(selectedId) === t.id ? 'selected' : ''}>${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`
+        )
+        .join('');
+
+    const initType = existing && existing.event_type ? existing.event_type : '新生杯';
+    const typeOptions = ARCHIVE_TYPES.includes(initType) ? ARCHIVE_TYPES : [initType, ...ARCHIVE_TYPES];
 
     openModal({
       title: isEdit ? '编辑赛事记录' : '录入新赛事记录',
@@ -1604,67 +1652,81 @@
             <input type="text" class="form-input" id="arTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年西安交通大学「交大杯」足球联赛" required>
           </div>
           <div class="form-group">
-            <label class="form-label" for="arYear">学年 *</label>
-            <input type="text" class="form-input" id="arYear" value="${escapeHtml(existing ? existing.academic_year : '2025-2026学年')}" placeholder="例如：2025-2026学年" required>
+            <label class="form-label">学年 *</label>
+            <div style="display:flex;align-items:center;gap:6px;">
+              <select class="form-select" id="arYearStart" style="flex:1;">
+                ${yearOpts.map((y) => `<option value="${y}" ${y === initYearStart ? 'selected' : ''}>${y}</option>`).join('')}
+              </select>
+              <span style="font-weight:700;color:var(--text-muted);">-</span>
+              <select class="form-select" id="arYearEnd" style="flex:1;">
+                ${yearOpts.map((y) => `<option value="${y}" ${y === initYearEnd ? 'selected' : ''}>${y}</option>`).join('')}
+              </select>
+              <span style="font-size:13.5px;font-weight:600;color:var(--text-secondary);white-space:nowrap;">学年</span>
+            </div>
           </div>
         </div>
 
         <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="arDate">开始日期 *</label>
-            <input type="text" class="form-input" id="arDate" value="${escapeHtml(existing ? existing.event_date : new Date().toISOString().slice(0, 10))}" placeholder="例如：2026-03-15">
+            <input type="date" class="form-input" id="arDate" value="${escapeHtml(initStartDate)}">
           </div>
           <div class="form-group">
             <label class="form-label" for="arEndDate">结束日期</label>
-            <input type="text" class="form-input" id="arEndDate" value="${escapeHtml(existing ? existing.end_date || '' : '')}" placeholder="如：2026-05-20（单日可留空）">
+            <input type="date" class="form-input" id="arEndDate" value="${escapeHtml(initEndDate)}">
           </div>
           <div class="form-group">
             <label class="form-label" for="arType">赛事类别</label>
             <select class="form-select" id="arType">
-              ${['校内杯赛', '校外交流赛', '协会活动', '荣誉记录']
-                .map((t) => `<option value="${t}" ${existing && existing.event_type === t ? 'selected' : ''}>${t}</option>`)
+              ${typeOptions
+                .map((t) => `<option value="${escapeHtml(t)}" ${initType === t ? 'selected' : ''}>${escapeHtml(t)}</option>`)
                 .join('')}
             </select>
-          </div>
-        </div>
-
-        <div class="form-row-2">
-          <div class="form-group">
-            <label class="form-label" for="arCampus">校区 / 场地</label>
-            <input type="text" class="form-input" id="arCampus" value="${escapeHtml(existing ? existing.campus : '兴庆校区 / 创新港校区')}">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="arChampTeamId">关联冠军球队 <span style="font-weight:400;color:var(--text-muted);">（自动计入球队与名单荣誉）</span></label>
-            <select class="form-select" id="arChampTeamId">
-              <option value="">不绑定注册球队</option>
-              ${allTeams
-                .map(
-                  (t) =>
-                    `<option value="${t.id}" ${existing && existing.champion_team_id === t.id ? 'selected' : ''}>${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`
-                )
-                .join('')}
-            </select>
-          </div>
-        </div>
-
-        <div class="form-row-3">
-          <div class="form-group">
-            <label class="form-label" for="arChamp">冠军</label>
-            <input type="text" class="form-input" id="arChamp" value="${escapeHtml(existing ? existing.champion : '')}" placeholder="例如：仲英书院足球队">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="arRunner">亚军</label>
-            <input type="text" class="form-input" id="arRunner" value="${escapeHtml(existing ? existing.runner_up : '')}">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="arThird">季军</label>
-            <input type="text" class="form-input" id="arThird" value="${escapeHtml(existing ? existing.third_place : '')}">
           </div>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="arAwards">个人奖项与荣誉</label>
-          <input type="text" class="form-input" id="arAwards" value="${escapeHtml(existing ? existing.awards_summary : '')}" placeholder="如：最佳射手：张三（8球）| 最佳门将：李四">
+          <label class="form-label" for="arCampus">校区 / 场地</label>
+          <input type="text" class="form-input" id="arCampus" value="${escapeHtml(existing ? existing.campus : '兴庆校区 / 创新港校区')}">
+        </div>
+
+        <div class="form-row-3">
+          <div class="form-group">
+            <label class="form-label" for="arChampTeamId">冠军球队</label>
+            <select class="form-select" id="arChampTeamId">${buildTeamOptions(existing ? existing.champion_team_id : 0, '暂未决出')}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arRunnerTeamId">亚军球队</label>
+            <select class="form-select" id="arRunnerTeamId">${buildTeamOptions(existing ? existing.runner_up_team_id : 0, '暂未决出')}</select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arThirdTeamId">季军球队</label>
+            <select class="form-select" id="arThirdTeamId">${buildTeamOptions(existing ? existing.third_place_team_id : 0, '暂未决出')}</select>
+          </div>
+        </div>
+
+        <div style="padding:12px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);margin-bottom:16px;">
+          <div style="font-size:13.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:10px;">个人奖项（自动计入获奖选手荣誉）</div>
+          <div class="form-row-2" style="margin-bottom:10px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="arGbTeamId">🥇 金靴奖 · 所属球队</label>
+              <select class="form-select" id="arGbTeamId">${buildTeamOptions(existing ? existing.golden_boot_team_id : 0, '请选择球队...')}</select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="arGbPlayerId">🥇 金靴奖 · 获奖球员</label>
+              <select class="form-select" id="arGbPlayerId"><option value="">请先选择球队</option></select>
+            </div>
+          </div>
+          <div class="form-row-2">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="arFmvpTeamId">🌟 FMVP · 所属球队</label>
+              <select class="form-select" id="arFmvpTeamId">${buildTeamOptions(existing ? existing.fmvp_team_id : 0, '请选择球队...')}</select>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="arFmvpPlayerId">🌟 FMVP · 获奖球员</label>
+              <select class="form-select" id="arFmvpPlayerId"><option value="">请先选择球队</option></select>
+            </div>
+          </div>
         </div>
 
         <div class="form-group">
@@ -1722,15 +1784,55 @@
       existing ? existing.content_html : '<p></p>'
     );
 
-    const champTeamSel = document.getElementById('arChampTeamId');
-    champTeamSel.addEventListener('change', () => {
-      const tid = Number(champTeamSel.value || 0);
-      const found = allTeams.find((t) => t.id === tid);
-      const champInp = document.getElementById('arChamp');
-      if (found && champInp && !champInp.value.trim()) {
-        champInp.value = found.name;
+    const yearStartSel = document.getElementById('arYearStart');
+    const yearEndSel = document.getElementById('arYearEnd');
+    yearStartSel.addEventListener('change', () => {
+      const nextEnd = String(parseInt(yearStartSel.value, 10) + 1);
+      if (Array.from(yearEndSel.options).some((o) => o.value === nextEnd)) {
+        yearEndSel.value = nextEnd;
       }
     });
+
+    function populateTeamPlayersSelect(teamSelId, playerSelId, initialPlayerId) {
+      const tSel = document.getElementById(teamSelId);
+      const pSel = document.getElementById(playerSelId);
+      const tid = Number(tSel.value || 0);
+      if (!tid) {
+        pSel.innerHTML = '<option value="">请先选择球队</option>';
+        return;
+      }
+      const list = [];
+      const seen = new Set();
+      (rosterByTeam.get(tid) || []).forEach((rp) => {
+        if (!seen.has(rp.player_id)) {
+          seen.add(rp.player_id);
+          list.push({ id: rp.player_id, name: rp.player_name, num: rp.jersey_number });
+        }
+      });
+      allPlayers.forEach((p) => {
+        if ((p.college_team_id === tid || p.hometown_team_id === tid) && !seen.has(p.id)) {
+          seen.add(p.id);
+          list.push({ id: p.id, name: p.name, num: p.jersey_number });
+        }
+      });
+      if (!list.length) {
+        pSel.innerHTML = '<option value="">该球队暂无注册球员</option>';
+        return;
+      }
+      pSel.innerHTML =
+        '<option value="">请选择球员...</option>' +
+        list
+          .map(
+            (p) =>
+              `<option value="${p.id}" ${Number(initialPlayerId) === p.id ? 'selected' : ''}>${p.num ? `#${escapeHtml(p.num)} ` : ''}${escapeHtml(p.name)}</option>`
+          )
+          .join('');
+    }
+
+    populateTeamPlayersSelect('arGbTeamId', 'arGbPlayerId', existing ? existing.golden_boot_player_id : 0);
+    populateTeamPlayersSelect('arFmvpTeamId', 'arFmvpPlayerId', existing ? existing.fmvp_player_id : 0);
+    document.getElementById('arGbTeamId').addEventListener('change', () => populateTeamPlayersSelect('arGbTeamId', 'arGbPlayerId', 0));
+    document.getElementById('arFmvpTeamId').addEventListener('change', () => populateTeamPlayersSelect('arFmvpTeamId', 'arFmvpPlayerId', 0));
 
     const coverInput = document.getElementById('arCoverInput');
     document.getElementById('arCoverUploadBtn').addEventListener('click', () => {
@@ -1816,17 +1918,19 @@
     document.getElementById('arSaveBtn').addEventListener('click', async () => {
       const btn = document.getElementById('arSaveBtn');
       const payload = {
-        academic_year: document.getElementById('arYear').value.trim(),
+        academic_year: `${document.getElementById('arYearStart').value}-${document.getElementById('arYearEnd').value}学年`,
         event_type: document.getElementById('arType').value,
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
         end_date: document.getElementById('arEndDate').value.trim(),
         campus: document.getElementById('arCampus').value.trim(),
-        champion: document.getElementById('arChamp').value.trim(),
         champion_team_id: document.getElementById('arChampTeamId').value || null,
-        runner_up: document.getElementById('arRunner').value.trim(),
-        third_place: document.getElementById('arThird').value.trim(),
-        awards_summary: document.getElementById('arAwards').value.trim(),
+        runner_up_team_id: document.getElementById('arRunnerTeamId').value || null,
+        third_place_team_id: document.getElementById('arThirdTeamId').value || null,
+        golden_boot_team_id: document.getElementById('arGbTeamId').value || null,
+        golden_boot_player_id: document.getElementById('arGbPlayerId').value || null,
+        fmvp_team_id: document.getElementById('arFmvpTeamId').value || null,
+        fmvp_player_id: document.getElementById('arFmvpPlayerId').value || null,
         cover_image: document.getElementById('arCoverUrl').value.trim(),
         content_html: editor.getHtml(),
         gallery,
@@ -2524,7 +2628,17 @@
                       </div>
                       <div class="form-group">
                         <label class="form-label">任期学年</label>
-                        <input type="text" class="form-input" data-term-field="year_range" data-tidx="${tIdx}" value="${escapeHtml(t.year_range)}" placeholder="如：2025-2026学年">
+                        <select class="form-select" data-term-field="year_range" data-tidx="${tIdx}">
+                          <option value="">不填写</option>
+                          ${(() => {
+                            const opts = [];
+                            for (let y = 2035; y >= 2000; y--) opts.push(`${y}-${y + 1}学年`);
+                            if (t.year_range && !opts.includes(t.year_range)) opts.unshift(t.year_range);
+                            return opts
+                              .map((v) => `<option value="${escapeHtml(v)}" ${v === t.year_range ? 'selected' : ''}>${escapeHtml(v)}</option>`)
+                              .join('');
+                          })()}
+                        </select>
                       </div>
                       <div class="form-group">
                         <label class="form-label">备注</label>
@@ -2660,7 +2774,8 @@
       });
 
       adminContent.querySelectorAll('[data-term-field]').forEach((inp) => {
-        inp.addEventListener('input', () => {
+        const evName = inp.tagName === 'SELECT' ? 'change' : 'input';
+        inp.addEventListener(evName, () => {
           const i = Number(inp.getAttribute('data-tidx'));
           const field = inp.getAttribute('data-term-field');
           terms[i][field] = inp.value;

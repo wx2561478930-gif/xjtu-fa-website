@@ -64,7 +64,7 @@ CREATE TABLE IF NOT EXISTS resources (
 CREATE TABLE IF NOT EXISTS archives (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   academic_year TEXT NOT NULL,
-  event_type TEXT NOT NULL DEFAULT '校内杯赛',
+  event_type TEXT NOT NULL DEFAULT '新生杯',
   title TEXT NOT NULL,
   event_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -72,7 +72,13 @@ CREATE TABLE IF NOT EXISTS archives (
   champion TEXT NOT NULL DEFAULT '',
   champion_team_id INTEGER,
   runner_up TEXT NOT NULL DEFAULT '',
+  runner_up_team_id INTEGER,
   third_place TEXT NOT NULL DEFAULT '',
+  third_place_team_id INTEGER,
+  golden_boot_team_id INTEGER,
+  golden_boot_player_id INTEGER,
+  fmvp_team_id INTEGER,
+  fmvp_player_id INTEGER,
   awards_summary TEXT NOT NULL DEFAULT '',
   cover_image TEXT NOT NULL DEFAULT '',
   gallery_json TEXT NOT NULL DEFAULT '[]',
@@ -127,6 +133,7 @@ CREATE TABLE IF NOT EXISTS players (
   photo_url TEXT NOT NULL DEFAULT '',
   position TEXT NOT NULL DEFAULT '',
   jersey_number TEXT NOT NULL DEFAULT '',
+  career_status TEXT NOT NULL DEFAULT '现役',
   college_team_id INTEGER,
   hometown_team_id INTEGER,
   base_goals INTEGER NOT NULL DEFAULT 0,
@@ -161,6 +168,7 @@ CREATE TABLE IF NOT EXISTS archive_rosters (
 CREATE TABLE IF NOT EXISTS matches (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   archive_id INTEGER NOT NULL,
+  stage TEXT NOT NULL DEFAULT '',
   round_name TEXT NOT NULL DEFAULT '',
   match_time TEXT NOT NULL DEFAULT '',
   venue TEXT NOT NULL DEFAULT '',
@@ -249,6 +257,34 @@ function runSchemaMigrations(instance) {
   }
   if (!archCols.has('champion_team_id')) {
     instance.run('ALTER TABLE archives ADD COLUMN champion_team_id INTEGER');
+  }
+  if (!archCols.has('runner_up_team_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN runner_up_team_id INTEGER');
+  }
+  if (!archCols.has('third_place_team_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN third_place_team_id INTEGER');
+  }
+  if (!archCols.has('golden_boot_team_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN golden_boot_team_id INTEGER');
+  }
+  if (!archCols.has('golden_boot_player_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN golden_boot_player_id INTEGER');
+  }
+  if (!archCols.has('fmvp_team_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN fmvp_team_id INTEGER');
+  }
+  if (!archCols.has('fmvp_player_id')) {
+    instance.run('ALTER TABLE archives ADD COLUMN fmvp_player_id INTEGER');
+  }
+
+  const playerCols = getTableColumns(instance, 'players');
+  if (!playerCols.has('career_status')) {
+    instance.run("ALTER TABLE players ADD COLUMN career_status TEXT NOT NULL DEFAULT '现役'");
+  }
+
+  const matchCols = getTableColumns(instance, 'matches');
+  if (!matchCols.has('stage')) {
+    instance.run("ALTER TABLE matches ADD COLUMN stage TEXT NOT NULL DEFAULT ''");
   }
 }
 

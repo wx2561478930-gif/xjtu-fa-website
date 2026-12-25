@@ -696,6 +696,12 @@ router.get('/archives', (req, res) => {
       id: Number(row.id),
       end_date: row.end_date || '',
       champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
+      runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
+      third_place_team_id: row.third_place_team_id ? Number(row.third_place_team_id) : null,
+      golden_boot_team_id: row.golden_boot_team_id ? Number(row.golden_boot_team_id) : null,
+      golden_boot_player_id: row.golden_boot_player_id ? Number(row.golden_boot_player_id) : null,
+      fmvp_team_id: row.fmvp_team_id ? Number(row.fmvp_team_id) : null,
+      fmvp_player_id: row.fmvp_player_id ? Number(row.fmvp_player_id) : null,
       teams_count: Number(row.teams_count || 0),
       matches_count: Number(row.matches_count || 0),
       is_featured: Number(row.is_featured) === 1,
@@ -716,29 +722,82 @@ router.get('/archives/:id', (req, res) => {
       id: Number(row.id),
       end_date: row.end_date || '',
       champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
+      runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
+      third_place_team_id: row.third_place_team_id ? Number(row.third_place_team_id) : null,
+      golden_boot_team_id: row.golden_boot_team_id ? Number(row.golden_boot_team_id) : null,
+      golden_boot_player_id: row.golden_boot_player_id ? Number(row.golden_boot_player_id) : null,
+      fmvp_team_id: row.fmvp_team_id ? Number(row.fmvp_team_id) : null,
+      fmvp_player_id: row.fmvp_player_id ? Number(row.fmvp_player_id) : null,
       is_featured: Number(row.is_featured) === 1,
       gallery: safeJsonParse(row.gallery_json || '[]', []),
     },
   });
 });
 
+function resolveArchiveTeamAwards(body) {
+  const toId = (v) => {
+    const n = parseInt(v, 10);
+    return Number.isInteger(n) && n > 0 ? n : null;
+  };
+  const getTeamName = (tid) => {
+    if (!tid) return '';
+    const r = db.get('SELECT name FROM teams WHERE id = ?', [tid]);
+    return r ? r.name : '';
+  };
+  const getPlayerName = (pid) => {
+    if (!pid) return '';
+    const r = db.get('SELECT name FROM players WHERE id = ?', [pid]);
+    return r ? r.name : '';
+  };
+
+  const championTeamId = toId(body.champion_team_id);
+  const runnerUpTeamId = toId(body.runner_up_team_id);
+  const thirdPlaceTeamId = toId(body.third_place_team_id);
+  const champion = championTeamId ? getTeamName(championTeamId) : '';
+  const runnerUp = runnerUpTeamId ? getTeamName(runnerUpTeamId) : '';
+  const thirdPlace = thirdPlaceTeamId ? getTeamName(thirdPlaceTeamId) : '';
+
+  const goldenBootTeamId = toId(body.golden_boot_team_id);
+  const goldenBootPlayerId = toId(body.golden_boot_player_id);
+  const fmvpTeamId = toId(body.fmvp_team_id);
+  const fmvpPlayerId = toId(body.fmvp_player_id);
+
+  const awardParts = [];
+  if (goldenBootPlayerId) {
+    const pn = getPlayerName(goldenBootPlayerId);
+    const tn = getTeamName(goldenBootTeamId);
+    if (pn) awardParts.push(`金靴奖：${pn}${tn ? `（${tn}）` : ''}`);
+  }
+  if (fmvpPlayerId) {
+    const pn = getPlayerName(fmvpPlayerId);
+    const tn = getTeamName(fmvpTeamId);
+    if (pn) awardParts.push(`FMVP：${pn}${tn ? `（${tn}）` : ''}`);
+  }
+
+  return {
+    championTeamId,
+    runnerUpTeamId,
+    thirdPlaceTeamId,
+    champion,
+    runnerUp,
+    thirdPlace,
+    goldenBootTeamId,
+    goldenBootPlayerId,
+    fmvpTeamId,
+    fmvpPlayerId,
+    awardsSummary: awardParts.join(' | '),
+  };
+}
+
 router.post('/archives', (req, res) => {
   const body = req.body || {};
   const academicYear = String(body.academic_year || '').trim();
-  const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
+  const eventType = String(body.event_type || '新生杯').trim() || '新生杯';
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
-  const championTeamId = body.champion_team_id ? parseInt(body.champion_team_id, 10) || null : null;
-  let champion = String(body.champion || '').trim();
-  if (!champion && championTeamId) {
-    const ct = db.get('SELECT name FROM teams WHERE id = ?', [championTeamId]);
-    if (ct) champion = ct.name;
-  }
-  const runnerUp = String(body.runner_up || '').trim();
-  const thirdPlace = String(body.third_place || '').trim();
-  const awardsSummary = String(body.awards_summary || '').trim();
+  const resolved = resolveArchiveTeamAwards(body);
   const coverImage = sanitizeUrl(body.cover_image || '');
   const gallery = sanitizeGalleryList(body.gallery);
   const contentHtml = sanitizeRichHtml(body.content_html || '');
@@ -747,17 +806,18 @@ router.post('/archives', (req, res) => {
   const isFeatured = body.is_featured ? 1 : 0;
   const now = db.nowIso();
 
-  if (!academicYear) return res.status(400).json({ error: '请填写学年（如 2025-2026学年）' });
-  if (!title) return res.status(400).json({ error: '赛事/活动名称不能为空' });
+  if (!academicYear) return res.status(400).json({ error: '请选择学年（如 2025-2026学年）' });
+  if (!title) return res.status(400).json({ error: '赛事名称不能为空' });
 
   const result = db.run(
     `INSERT INTO archives (
       academic_year, event_type, title, event_date, end_date, campus,
-      champion, champion_team_id, runner_up, third_place, awards_summary,
+      champion, champion_team_id, runner_up, runner_up_team_id, third_place, third_place_team_id,
+      golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id, awards_summary,
       cover_image, gallery_json, content_html,
       external_media_label, external_media_url,
       is_featured, author_id, author_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
@@ -765,11 +825,17 @@ router.post('/archives', (req, res) => {
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
       campus.slice(0, 80),
-      champion.slice(0, 120),
-      championTeamId,
-      runnerUp.slice(0, 120),
-      thirdPlace.slice(0, 120),
-      awardsSummary.slice(0, 400),
+      resolved.champion.slice(0, 120),
+      resolved.championTeamId,
+      resolved.runnerUp.slice(0, 120),
+      resolved.runnerUpTeamId,
+      resolved.thirdPlace.slice(0, 120),
+      resolved.thirdPlaceTeamId,
+      resolved.goldenBootTeamId,
+      resolved.goldenBootPlayerId,
+      resolved.fmvpTeamId,
+      resolved.fmvpPlayerId,
+      resolved.awardsSummary.slice(0, 400),
       coverImage,
       JSON.stringify(gallery),
       contentHtml,
@@ -794,20 +860,12 @@ router.put('/archives/:id', (req, res) => {
 
   const body = req.body || {};
   const academicYear = String(body.academic_year || '').trim();
-  const eventType = String(body.event_type || '校内杯赛').trim() || '校内杯赛';
+  const eventType = String(body.event_type || '新生杯').trim() || '新生杯';
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
-  const championTeamId = body.champion_team_id ? parseInt(body.champion_team_id, 10) || null : null;
-  let champion = String(body.champion || '').trim();
-  if (!champion && championTeamId) {
-    const ct = db.get('SELECT name FROM teams WHERE id = ?', [championTeamId]);
-    if (ct) champion = ct.name;
-  }
-  const runnerUp = String(body.runner_up || '').trim();
-  const thirdPlace = String(body.third_place || '').trim();
-  const awardsSummary = String(body.awards_summary || '').trim();
+  const resolved = resolveArchiveTeamAwards(body);
   const coverImage = sanitizeUrl(body.cover_image || '');
   const gallery = sanitizeGalleryList(body.gallery);
   const contentHtml = sanitizeRichHtml(body.content_html || '');
@@ -816,13 +874,14 @@ router.put('/archives/:id', (req, res) => {
   const isFeatured = body.is_featured ? 1 : 0;
   const now = db.nowIso();
 
-  if (!academicYear) return res.status(400).json({ error: '请填写学年（如 2025-2026学年）' });
-  if (!title) return res.status(400).json({ error: '赛事/活动名称不能为空' });
+  if (!academicYear) return res.status(400).json({ error: '请选择学年（如 2025-2026学年）' });
+  if (!title) return res.status(400).json({ error: '赛事名称不能为空' });
 
   db.run(
     `UPDATE archives
      SET academic_year = ?, event_type = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
-         champion = ?, champion_team_id = ?, runner_up = ?, third_place = ?, awards_summary = ?,
+         champion = ?, champion_team_id = ?, runner_up = ?, runner_up_team_id = ?, third_place = ?, third_place_team_id = ?,
+         golden_boot_team_id = ?, golden_boot_player_id = ?, fmvp_team_id = ?, fmvp_player_id = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
          external_media_label = ?, external_media_url = ?,
          is_featured = ?, updated_at = ?
@@ -834,11 +893,17 @@ router.put('/archives/:id', (req, res) => {
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
       campus.slice(0, 80),
-      champion.slice(0, 120),
-      championTeamId,
-      runnerUp.slice(0, 120),
-      thirdPlace.slice(0, 120),
-      awardsSummary.slice(0, 400),
+      resolved.champion.slice(0, 120),
+      resolved.championTeamId,
+      resolved.runnerUp.slice(0, 120),
+      resolved.runnerUpTeamId,
+      resolved.thirdPlace.slice(0, 120),
+      resolved.thirdPlaceTeamId,
+      resolved.goldenBootTeamId,
+      resolved.goldenBootPlayerId,
+      resolved.fmvpTeamId,
+      resolved.fmvpPlayerId,
+      resolved.awardsSummary.slice(0, 400),
       coverImage,
       JSON.stringify(gallery),
       contentHtml,

@@ -568,7 +568,7 @@ function seedInitialDataIfNeeded() {
     const demoArchives = [
       {
         academic_year: '2025-2026学年',
-        event_type: '校内杯赛',
+        event_type: '新生杯',
         title: '【示范】2025年西安交通大学「新生杯」校园足球赛',
         event_date: '2025-11-16',
         campus: '兴庆校区 / 创新港校区',
@@ -589,7 +589,7 @@ function seedInitialDataIfNeeded() {
       },
       {
         academic_year: '2024-2025学年',
-        event_type: '校内杯赛',
+        event_type: '春季联赛',
         title: '【示范】2025年西安交通大学「交大杯」校园足球联赛',
         event_date: '2025-05-24',
         campus: '兴庆校区东南田径场 / 创新港足球场',
@@ -607,7 +607,7 @@ function seedInitialDataIfNeeded() {
       },
       {
         academic_year: '2024-2025学年',
-        event_type: '协会活动',
+        event_type: '其他赛事',
         title: '【示范】西交大足协春季校园足球裁判员培训与考核结业存档',
         event_date: '2025-03-30',
         campus: '兴庆校区',

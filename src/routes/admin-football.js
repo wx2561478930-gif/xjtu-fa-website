@@ -14,12 +14,12 @@ const router = express.Router();
 router.use(requireAuth);
 
 const VALID_TEAM_CATEGORIES = new Set(['书院足球队', '老乡杯足球队']);
+const VALID_CAREER_STATUS = new Set(['现役', '退役']);
 const VALID_EVENT_TYPES = new Set([
   'goal',
   'penalty_goal',
   'own_goal',
   'penalty_miss',
-  'assist',
   'yellow_card',
   'red_card',
   'substitution',
@@ -289,6 +289,10 @@ router.delete('/teams/:id', (req, res) => {
     db.run('UPDATE players SET college_team_id = NULL WHERE college_team_id = ?', [id], { persist: false });
     db.run('UPDATE players SET hometown_team_id = NULL WHERE hometown_team_id = ?', [id], { persist: false });
     db.run('UPDATE archives SET champion_team_id = NULL WHERE champion_team_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET runner_up_team_id = NULL WHERE runner_up_team_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET third_place_team_id = NULL WHERE third_place_team_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET golden_boot_team_id = NULL WHERE golden_boot_team_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET fmvp_team_id = NULL WHERE fmvp_team_id = ?', [id], { persist: false });
     db.run('DELETE FROM teams WHERE id = ?', [id], { persist: false });
   });
 
@@ -299,6 +303,7 @@ router.delete('/teams/:id', (req, res) => {
 /* ==================== 3. 注册球员管理 ==================== */
 router.get('/players', (req, res) => {
   const teamId = parsePositiveId(req.query.team_id);
+  const careerStatus = String(req.query.career_status || '').trim();
   const q = String(req.query.q || '').trim();
   const where = [];
   const params = [];
@@ -307,6 +312,10 @@ router.get('/players', (req, res) => {
     where.push('(college_team_id = ? OR hometown_team_id = ?)');
     params.push(teamId, teamId);
   }
+  if (careerStatus && careerStatus !== '全部' && VALID_CAREER_STATUS.has(careerStatus)) {
+    where.push('career_status = ?');
+    params.push(careerStatus);
+  }
   if (q) {
     where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
     const like = `%${q}%`;
@@ -314,7 +323,7 @@ router.get('/players', (req, res) => {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY id DESC`, params);
+  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
 
   const teamRows = db.all('SELECT id, name, category, logo_url FROM teams');
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
@@ -347,6 +356,7 @@ router.get('/players', (req, res) => {
         photo_url: r.photo_url || '',
         position: r.position || '',
         jersey_number: r.jersey_number || '',
+        career_status: r.career_status || '现役',
         college_team_id: r.college_team_id ? Number(r.college_team_id) : null,
         college_team_name: ct ? ct.name : '',
         hometown_team_id: r.hometown_team_id ? Number(r.hometown_team_id) : null,
@@ -392,6 +402,7 @@ router.post('/players', (req, res) => {
   const photoUrl = sanitizeUrl(body.photo_url || '');
   const position = String(body.position || '').trim().slice(0, 30);
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
+  const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
   const collegeTeamId = parsePositiveId(body.college_team_id);
   const hometownTeamId = parsePositiveId(body.hometown_team_id);
   const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
@@ -405,11 +416,11 @@ router.post('/players', (req, res) => {
 
   const result = db.run(
     `INSERT INTO players (
-      name, student_id, class_name, photo_url, position, jersey_number,
+      name, student_id, class_name, photo_url, position, jersey_number, career_status,
       college_team_id, hometown_team_id,
       base_goals, base_assists, base_honors, honors_json, bio,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
       studentId,
@@ -417,6 +428,7 @@ router.post('/players', (req, res) => {
       photoUrl,
       position,
       jerseyNumber,
+      careerStatus,
       collegeTeamId,
       hometownTeamId,
       baseGoals,
@@ -446,6 +458,7 @@ router.put('/players/:id', (req, res) => {
   const photoUrl = sanitizeUrl(body.photo_url || '');
   const position = String(body.position || '').trim().slice(0, 30);
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
+  const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
   const collegeTeamId = parsePositiveId(body.college_team_id);
   const hometownTeamId = parsePositiveId(body.hometown_team_id);
   const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
@@ -459,7 +472,7 @@ router.put('/players/:id', (req, res) => {
 
   db.run(
     `UPDATE players
-     SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = ?, jersey_number = ?,
+     SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = ?, jersey_number = ?, career_status = ?,
          college_team_id = ?, hometown_team_id = ?,
          base_goals = ?, base_assists = ?, base_honors = ?, honors_json = ?, bio = ?,
          updated_at = ?
@@ -471,6 +484,7 @@ router.put('/players/:id', (req, res) => {
       photoUrl,
       position,
       jerseyNumber,
+      careerStatus,
       collegeTeamId,
       hometownTeamId,
       baseGoals,
@@ -483,7 +497,7 @@ router.put('/players/:id', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'UPDATE_PLAYER', `更新球员「${name}」`);
+  db.recordAudit(req.user, 'UPDATE_PLAYER', `更新球员「${name}」（${careerStatus}）`);
   return res.json({ ok: true, message: '球员信息已更新' });
 });
 
@@ -497,6 +511,8 @@ router.delete('/players/:id', (req, res) => {
     db.run('DELETE FROM archive_rosters WHERE player_id = ?', [id], { persist: false });
     db.run('UPDATE match_events SET player_id = NULL WHERE player_id = ?', [id], { persist: false });
     db.run('UPDATE match_events SET related_player_id = NULL WHERE related_player_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET golden_boot_player_id = NULL WHERE golden_boot_player_id = ?', [id], { persist: false });
+    db.run('UPDATE archives SET fmvp_player_id = NULL WHERE fmvp_player_id = ?', [id], { persist: false });
     db.run('DELETE FROM players WHERE id = ?', [id], { persist: false });
   });
 
@@ -591,18 +607,52 @@ router.post('/archives/:id/rosters', (req, res) => {
   return res.status(201).json({ ok: true, message: '已添加到本届注册名单' });
 });
 
-// 一键导入某支球队的全部已注册球员到本届赛事名单
+// 批量勾选添加球员到本届赛事球队名单
+router.post('/archives/:id/rosters/batch', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.body && req.body.team_id);
+  const rawIds = req.body && Array.isArray(req.body.player_ids) ? req.body.player_ids : [];
+  const playerIds = Array.from(new Set(rawIds.map(parsePositiveId).filter(Boolean)));
+
+  if (!archiveId || !teamId) return res.status(400).json({ error: '参数无效' });
+  if (!playerIds.length) return res.status(400).json({ error: '请至少勾选一名球员' });
+
+  const now = db.nowIso();
+  let added = 0;
+  db.transaction(() => {
+    db.run(
+      `INSERT OR IGNORE INTO archive_teams (archive_id, team_id, group_name, created_at) VALUES (?, ?, '', ?)`,
+      [archiveId, teamId, now],
+      { persist: false }
+    );
+    for (const pid of playerIds) {
+      const p = db.get('SELECT id, jersey_number, position FROM players WHERE id = ?', [pid]);
+      if (!p) continue;
+      const r = db.run(
+        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
+         VALUES (?, ?, ?, ?, ?, ?)`,
+        [archiveId, teamId, Number(p.id), p.jersey_number || '', p.position || '', now],
+        { persist: false }
+      );
+      if (r.changes > 0) added += 1;
+    }
+  });
+
+  return res.json({ ok: true, added, message: `已批量添加 ${added} 名球员至本届名单` });
+});
+
+// 一键导入某支球队的全部现役注册球员到本届赛事名单
 router.post('/archives/:id/rosters/import-team', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   const teamId = parsePositiveId(req.body && req.body.team_id);
   if (!archiveId || !teamId) return res.status(400).json({ error: '参数无效' });
 
   const teamPlayers = db.all(
-    'SELECT id, jersey_number, position FROM players WHERE college_team_id = ? OR hometown_team_id = ?',
+    "SELECT id, jersey_number, position FROM players WHERE (college_team_id = ? OR hometown_team_id = ?) AND career_status = '现役'",
     [teamId, teamId]
   );
   if (!teamPlayers.length) {
-    return res.status(400).json({ error: '该球队暂未绑定任何已注册球员，请先在「球员管理」中设置所属球队' });
+    return res.status(400).json({ error: '该球队暂无现役注册球员' });
   }
 
   const now = db.nowIso();
@@ -624,7 +674,7 @@ router.post('/archives/:id/rosters/import-team', (req, res) => {
     }
   });
 
-  return res.json({ ok: true, added, total: teamPlayers.length, message: `已导入 ${added} 名新注册球员（共 ${teamPlayers.length} 名队员）` });
+  return res.json({ ok: true, added, total: teamPlayers.length, message: `已导入 ${added} 名现役球员` });
 });
 
 router.delete('/archives/:id/rosters/:rosterId', (req, res) => {
@@ -654,6 +704,7 @@ router.post('/archives/:id/matches', (req, res) => {
   const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
   const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
   const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const stage = String(body.stage || '').trim().slice(0, 20);
   const roundName = String(body.round_name || '').trim().slice(0, 40);
   const matchTime = String(body.match_time || '').trim().slice(0, 40);
   const venue = String(body.venue || '').trim().slice(0, 80);
@@ -675,13 +726,14 @@ router.post('/archives/:id/matches', (req, res) => {
     );
     const resIns = db.run(
       `INSERT INTO matches (
-        archive_id, round_name, match_time, venue,
+        archive_id, stage, round_name, match_time, venue,
         home_team_id, away_team_id,
         home_score, away_score, home_penalty_score, away_penalty_score,
         status, notes, sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         archiveId,
+        stage,
         roundName,
         matchTime,
         venue,
@@ -723,6 +775,7 @@ router.put('/matches/:id', (req, res) => {
   const awayScore = status === 'completed' ? Math.max(0, parseNullableInt(body.away_score) ?? 0) : null;
   const homePen = status === 'completed' ? parseNullableInt(body.home_penalty_score) : null;
   const awayPen = status === 'completed' ? parseNullableInt(body.away_penalty_score) : null;
+  const stage = String(body.stage !== undefined ? body.stage : existing.stage || '').trim().slice(0, 20);
   const roundName = String(body.round_name !== undefined ? body.round_name : existing.round_name).trim().slice(0, 40);
   const matchTime = String(body.match_time !== undefined ? body.match_time : existing.match_time).trim().slice(0, 40);
   const venue = String(body.venue !== undefined ? body.venue : existing.venue).trim().slice(0, 80);
@@ -732,12 +785,13 @@ router.put('/matches/:id', (req, res) => {
 
   db.run(
     `UPDATE matches
-     SET round_name = ?, match_time = ?, venue = ?,
+     SET stage = ?, round_name = ?, match_time = ?, venue = ?,
          home_team_id = ?, away_team_id = ?,
          home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
          status = ?, notes = ?, sort_order = ?, updated_at = ?
      WHERE id = ?`,
     [
+      stage,
       roundName,
       matchTime,
       venue,

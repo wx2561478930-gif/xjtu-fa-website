@@ -126,7 +126,13 @@ function formatArchive(row, includeContent = false) {
     champion: row.champion,
     champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
     runner_up: row.runner_up,
+    runner_up_team_id: row.runner_up_team_id ? Number(row.runner_up_team_id) : null,
     third_place: row.third_place,
+    third_place_team_id: row.third_place_team_id ? Number(row.third_place_team_id) : null,
+    golden_boot_team_id: row.golden_boot_team_id ? Number(row.golden_boot_team_id) : null,
+    golden_boot_player_id: row.golden_boot_player_id ? Number(row.golden_boot_player_id) : null,
+    fmvp_team_id: row.fmvp_team_id ? Number(row.fmvp_team_id) : null,
+    fmvp_player_id: row.fmvp_player_id ? Number(row.fmvp_player_id) : null,
     awards_summary: row.awards_summary,
     cover_image: row.cover_image,
     gallery_count: Array.isArray(gallery) ? gallery.length : 0,
@@ -565,7 +571,7 @@ router.get('/players', (req, res) => {
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY id DESC`, params);
+  const rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
 
   const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
@@ -592,6 +598,7 @@ router.get('/players', (req, res) => {
       photo_url: r.photo_url || '',
       position: r.position || '',
       jersey_number: r.jersey_number || '',
+      career_status: r.career_status || '现役',
       college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
       hometown_team: ht ? { id: Number(ht.id), name: ht.name, logo_url: ht.logo_url || '' } : null,
       goals: st.goals,

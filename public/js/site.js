@@ -13,6 +13,7 @@
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     teamFilter: { category: '书院足球队', q: '' },
     playerFilter: { teamId: 0, sort: 'default', q: '' },
+    lastRouteSection: '',
     lightboxImages: [],
     lightboxIndex: 0,
     carouselTimer: null,
@@ -624,7 +625,9 @@
 
   async function renderAbout(subTab = 'intro', identitySubTab = 'emblem') {
     updateActiveNav('about');
-    mainEl.innerHTML = '<div class="loading-box">正在加载协会概况...</div>';
+    if (!state.settings) {
+      mainEl.innerHTML = '<div class="loading-box">正在加载协会概况...</div>';
+    }
     const s = await ensureSiteSettings();
     const depts = Array.isArray(s.about_departments_list) ? s.about_departments_list : [];
 
@@ -816,6 +819,37 @@
       `;
     }
 
+    const sidebarNavHtml = tabs
+      .map(
+        (t) => `
+      <a href="${t.hash}" class="about-nav-item ${t.key === activeKey ? 'active' : ''}">
+        <span>${escapeHtml(t.label)}</span>
+        <span class="about-nav-arrow">›</span>
+      </a>
+      ${
+        t.key === 'identity' && activeKey === 'identity'
+          ? `<div class="about-subnav">
+              ${identityTabs
+                .map(
+                  (it) =>
+                    `<a href="${it.hash}" class="about-subnav-item ${it.key === activeIdTab ? 'active' : ''}">${escapeHtml(it.label)}</a>`
+                )
+                .join('')}
+            </div>`
+          : ''
+      }
+    `
+      )
+      .join('');
+
+    const existingSideNav = document.getElementById('aboutSidebarNav');
+    const existingPanel = document.getElementById('aboutMainPanel');
+    if (existingSideNav && existingPanel) {
+      existingSideNav.innerHTML = sidebarNavHtml;
+      existingPanel.innerHTML = panelHtml;
+      return;
+    }
+
     mainEl.innerHTML = `
       <div class="page-banner">
         <div class="container">
@@ -827,33 +861,12 @@
         <div class="about-layout">
           <aside class="about-sidebar" aria-label="协会概况子栏目">
             <div class="about-sidebar-header">协会概况</div>
-            <nav class="about-sidebar-nav">
-              ${tabs
-                .map(
-                  (t) => `
-                <a href="${t.hash}" class="about-nav-item ${t.key === activeKey ? 'active' : ''}">
-                  <span>${escapeHtml(t.label)}</span>
-                  <span class="about-nav-arrow">›</span>
-                </a>
-                ${
-                  t.key === 'identity' && activeKey === 'identity'
-                    ? `<div class="about-subnav">
-                        ${identityTabs
-                          .map(
-                            (it) =>
-                              `<a href="${it.hash}" class="about-subnav-item ${it.key === activeIdTab ? 'active' : ''}">${escapeHtml(it.label)}</a>`
-                          )
-                          .join('')}
-                      </div>`
-                    : ''
-                }
-              `
-                )
-                .join('')}
+            <nav class="about-sidebar-nav" id="aboutSidebarNav">
+              ${sidebarNavHtml}
             </nav>
           </aside>
 
-          <div class="about-main-panel">
+          <div class="about-main-panel" id="aboutMainPanel">
             ${panelHtml}
           </div>
         </div>
@@ -864,59 +877,78 @@
   async function renderNews() {
     updateActiveNav('news');
     await ensureSiteSettings();
-    mainEl.innerHTML = '<div class="loading-box">正在加载新闻动态...</div>';
-
     const { category, q, page } = state.newsFilter;
+    const defaultCats = ['协会要闻', '赛事战报', '绿茵人物', '校园交流'];
+    const existingMount = document.getElementById('newsListMount');
+
+    if (existingMount) {
+      existingMount.classList.add('soft-loading');
+      mainEl.querySelectorAll('[data-news-cat]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-news-cat') === category);
+      });
+    } else {
+      mainEl.innerHTML = `
+        <div class="page-banner">
+          <div class="container">
+            <h1>新闻动态</h1>
+          </div>
+        </div>
+
+        <div class="container">
+          <div class="filter-toolbar">
+            <div class="filter-pills" id="newsCatPills">
+              ${['全部', ...defaultCats]
+                .map(
+                  (cat) =>
+                    `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-news-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+                )
+                .join('')}
+            </div>
+            <form class="filter-search" id="newsSearchForm">
+              <input type="search" class="form-input" id="newsSearchInput" value="${escapeHtml(q)}" placeholder="搜索新闻标题或正文...">
+              <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+            </form>
+          </div>
+          <div id="newsListMount"><div class="loading-box">正在加载新闻动态...</div></div>
+        </div>
+      `;
+      const form = document.getElementById('newsSearchForm');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.newsFilter.q = document.getElementById('newsSearchInput').value.trim();
+          state.newsFilter.page = 1;
+          renderNews();
+        });
+      }
+    }
+
     const params = new URLSearchParams({ page: String(page), pageSize: '9' });
     if (category && category !== '全部') params.set('category', category);
     if (q) params.set('q', q);
 
     const data = await apiFetch(`/api/public/news?${params.toString()}`);
-    const defaultCats = ['协会要闻', '赛事战报', '绿茵人物', '校园交流'];
     const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
-
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container">
-          <h1>新闻动态</h1>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="filter-toolbar">
-          <div class="filter-pills">
-            ${allCats
-              .map(
-                (cat) =>
-                  `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-news-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
-              )
-              .join('')}
-          </div>
-          <form class="filter-search" id="newsSearchForm">
-            <input type="search" class="form-input" id="newsSearchInput" value="${escapeHtml(q)}" placeholder="搜索新闻标题或正文...">
-            <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-          </form>
-        </div>
-
-        ${
-          data.items.length
-            ? `<div class="news-grid">${data.items.map(renderNewsCard).join('')}</div>`
-            : `<div class="card empty-state"><div class="empty-state-title">没有找到符合条件的新闻动态</div><p style="margin:0;font-size:13px;">请尝试切换分类或清空搜索词</p></div>`
-        }
-
-        ${renderPagination(data.page, data.pageSize, data.total, 'news')}
-      </div>
-    `;
-
-    const form = document.getElementById('newsSearchForm');
-    if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        state.newsFilter.q = document.getElementById('newsSearchInput').value.trim();
-        state.newsFilter.page = 1;
-        renderNews();
-      });
+    const pillsEl = document.getElementById('newsCatPills');
+    if (pillsEl) {
+      pillsEl.innerHTML = allCats
+        .map(
+          (cat) =>
+            `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-news-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+        )
+        .join('');
     }
+    const mount = document.getElementById('newsListMount');
+    if (!mount) return;
+    mount.classList.remove('soft-loading');
+    mount.innerHTML = `
+      ${
+        data.items.length
+          ? `<div class="news-grid">${data.items.map(renderNewsCard).join('')}</div>`
+          : `<div class="card empty-state"><div class="empty-state-title">没有找到符合条件的新闻动态</div><p style="margin:0;font-size:13px;">请尝试切换分类或清空搜索词</p></div>`
+      }
+      ${renderPagination(data.page, data.pageSize, data.total, 'news')}
+    `;
   }
 
   async function renderNewsDetail(id) {
@@ -970,59 +1002,78 @@
   async function renderNotices() {
     updateActiveNav('notices');
     await ensureSiteSettings();
-    mainEl.innerHTML = '<div class="loading-box">正在加载通知公告...</div>';
-
     const { category, q, page } = state.noticeFilter;
+    const defaultCats = ['赛事通知', '招新公告', '训练安排', '常规通知'];
+    const existingMount = document.getElementById('noticeListMount');
+
+    if (existingMount) {
+      existingMount.classList.add('soft-loading');
+      mainEl.querySelectorAll('[data-notice-cat]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-notice-cat') === category);
+      });
+    } else {
+      mainEl.innerHTML = `
+        <div class="page-banner">
+          <div class="container">
+            <h1>通知公告</h1>
+          </div>
+        </div>
+
+        <div class="container">
+          <div class="filter-toolbar">
+            <div class="filter-pills" id="noticeCatPills">
+              ${['全部', ...defaultCats]
+                .map(
+                  (cat) =>
+                    `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-notice-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+                )
+                .join('')}
+            </div>
+            <form class="filter-search" id="noticeSearchForm">
+              <input type="search" class="form-input" id="noticeSearchInput" value="${escapeHtml(q)}" placeholder="搜索公告标题或正文...">
+              <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+            </form>
+          </div>
+          <div id="noticeListMount"><div class="loading-box">正在加载通知公告...</div></div>
+        </div>
+      `;
+      const form = document.getElementById('noticeSearchForm');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.noticeFilter.q = document.getElementById('noticeSearchInput').value.trim();
+          state.noticeFilter.page = 1;
+          renderNotices();
+        });
+      }
+    }
+
     const params = new URLSearchParams({ page: String(page), pageSize: '10' });
     if (category && category !== '全部') params.set('category', category);
     if (q) params.set('q', q);
 
     const data = await apiFetch(`/api/public/notices?${params.toString()}`);
-    const defaultCats = ['赛事通知', '招新公告', '训练安排', '常规通知'];
     const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
-
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container">
-          <h1>通知公告</h1>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="filter-toolbar">
-          <div class="filter-pills">
-            ${allCats
-              .map(
-                (cat) =>
-                  `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-notice-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
-              )
-              .join('')}
-          </div>
-          <form class="filter-search" id="noticeSearchForm">
-            <input type="search" class="form-input" id="noticeSearchInput" value="${escapeHtml(q)}" placeholder="搜索公告标题或正文...">
-            <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-          </form>
-        </div>
-
-        ${
-          data.items.length
-            ? `<div class="notice-list">${data.items.map(renderNoticeCard).join('')}</div>`
-            : `<div class="card empty-state"><div class="empty-state-title">没有找到符合条件的通知公告</div><p style="margin:0;font-size:13px;">请尝试切换分类或清空搜索词</p></div>`
-        }
-
-        ${renderPagination(data.page, data.pageSize, data.total, 'notices')}
-      </div>
-    `;
-
-    const form = document.getElementById('noticeSearchForm');
-    if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        state.noticeFilter.q = document.getElementById('noticeSearchInput').value.trim();
-        state.noticeFilter.page = 1;
-        renderNotices();
-      });
+    const pillsEl = document.getElementById('noticeCatPills');
+    if (pillsEl) {
+      pillsEl.innerHTML = allCats
+        .map(
+          (cat) =>
+            `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-notice-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+        )
+        .join('');
     }
+    const mount = document.getElementById('noticeListMount');
+    if (!mount) return;
+    mount.classList.remove('soft-loading');
+    mount.innerHTML = `
+      ${
+        data.items.length
+          ? `<div class="notice-list">${data.items.map(renderNoticeCard).join('')}</div>`
+          : `<div class="card empty-state"><div class="empty-state-title">没有找到符合条件的通知公告</div><p style="margin:0;font-size:13px;">请尝试切换分类或清空搜索词</p></div>`
+      }
+      ${renderPagination(data.page, data.pageSize, data.total, 'notices')}
+    `;
   }
 
   async function renderNoticeDetail(id) {
@@ -1091,67 +1142,139 @@
   async function renderResources() {
     updateActiveNav('resources');
     await ensureSiteSettings();
-    mainEl.innerHTML = '<div class="loading-box">正在加载资料下载库...</div>';
-
     const { category, q, page } = state.resourceFilter;
+    const defaultCats = ['章程制度', '竞赛规程', '报名表格', '裁判资料', '宣传与其他'];
+    const existingMount = document.getElementById('resourceListMount');
+
+    if (existingMount) {
+      existingMount.classList.add('soft-loading');
+      mainEl.querySelectorAll('[data-resource-cat]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-resource-cat') === category);
+      });
+    } else {
+      mainEl.innerHTML = `
+        <div class="page-banner">
+          <div class="container">
+            <h1>资料下载</h1>
+          </div>
+        </div>
+
+        <div class="container">
+          <div class="filter-toolbar">
+            <div class="filter-pills" id="resourceCatPills">
+              ${['全部', ...defaultCats]
+                .map(
+                  (cat) =>
+                    `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-resource-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+                )
+                .join('')}
+            </div>
+            <form class="filter-search" id="resourceSearchForm">
+              <input type="search" class="form-input" id="resourceSearchInput" value="${escapeHtml(q)}" placeholder="搜索资料名称或说明...">
+              <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+            </form>
+          </div>
+          <div id="resourceListMount"><div class="loading-box">正在加载资料下载库...</div></div>
+        </div>
+      `;
+      const form = document.getElementById('resourceSearchForm');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.resourceFilter.q = document.getElementById('resourceSearchInput').value.trim();
+          state.resourceFilter.page = 1;
+          renderResources();
+        });
+      }
+    }
+
     const params = new URLSearchParams({ page: String(page), pageSize: '12' });
     if (category && category !== '全部') params.set('category', category);
     if (q) params.set('q', q);
 
     const data = await apiFetch(`/api/public/resources?${params.toString()}`);
-    const defaultCats = ['章程制度', '竞赛规程', '报名表格', '裁判资料', '宣传与其他'];
     const allCats = ['全部', ...Array.from(new Set([...defaultCats, ...(data.categories || [])]))];
-
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container">
-          <h1>资料下载</h1>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="filter-toolbar">
-          <div class="filter-pills">
-            ${allCats
-              .map(
-                (cat) =>
-                  `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-resource-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
-              )
-              .join('')}
-          </div>
-          <form class="filter-search" id="resourceSearchForm">
-            <input type="search" class="form-input" id="resourceSearchInput" value="${escapeHtml(q)}" placeholder="搜索资料名称或说明...">
-            <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-          </form>
-        </div>
-
-        ${
-          data.items.length
-            ? `<div class="resource-grid">${data.items.map(renderResourceCard).join('')}</div>`
-            : `<div class="card empty-state"><div class="empty-state-title">暂无匹配的资料文件</div><p style="margin:0;font-size:13px;">请切换分类或调整搜索词</p></div>`
-        }
-
-        ${renderPagination(data.page, data.pageSize, data.total, 'resources')}
-      </div>
-    `;
-
-    const form = document.getElementById('resourceSearchForm');
-    if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        state.resourceFilter.q = document.getElementById('resourceSearchInput').value.trim();
-        state.resourceFilter.page = 1;
-        renderResources();
-      });
+    const pillsEl = document.getElementById('resourceCatPills');
+    if (pillsEl) {
+      pillsEl.innerHTML = allCats
+        .map(
+          (cat) =>
+            `<button type="button" class="filter-pill ${cat === category ? 'active' : ''}" data-resource-cat="${escapeHtml(cat)}">${escapeHtml(cat)}</button>`
+        )
+        .join('');
     }
+    const mount = document.getElementById('resourceListMount');
+    if (!mount) return;
+    mount.classList.remove('soft-loading');
+    mount.innerHTML = `
+      ${
+        data.items.length
+          ? `<div class="resource-grid">${data.items.map(renderResourceCard).join('')}</div>`
+          : `<div class="card empty-state"><div class="empty-state-title">暂无匹配的资料文件</div><p style="margin:0;font-size:13px;">请切换分类或调整搜索词</p></div>`
+      }
+      ${renderPagination(data.page, data.pageSize, data.total, 'resources')}
+    `;
   }
 
   async function renderArchives() {
     updateActiveNav('archives');
     await ensureSiteSettings();
-    mainEl.innerHTML = '<div class="loading-box">正在加载历届赛事记录...</div>';
-
     const { year, eventType, q, page } = state.archiveFilter;
+    const defaultTypes = ['新生杯', '春季联赛', '秋季联赛', '老乡杯', '女足赛事', '其他赛事'];
+    const existingMount = document.getElementById('archiveListMount');
+
+    if (existingMount) {
+      existingMount.classList.add('soft-loading');
+      mainEl.querySelectorAll('[data-archive-year]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-archive-year') === year);
+      });
+      mainEl.querySelectorAll('[data-archive-type]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-archive-type') === eventType);
+      });
+    } else {
+      mainEl.innerHTML = `
+        <div class="page-banner">
+          <div class="container">
+            <h1>赛事记录</h1>
+          </div>
+        </div>
+
+        <div class="container">
+          <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div class="filter-pills" id="archiveYearPills">
+                <span style="font-size:13px;font-weight:700;color:var(--text-muted);">学年：</span>
+                <button type="button" class="filter-pill ${year === '全部' ? 'active' : ''}" data-archive-year="全部">全部</button>
+              </div>
+              <form class="filter-search" id="archiveSearchForm">
+                <input type="search" class="form-input" id="archiveSearchInput" value="${escapeHtml(q)}" placeholder="搜索赛事名称、冠军或奖项...">
+                <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+              </form>
+            </div>
+            <div class="filter-pills" id="archiveTypePills">
+              <span style="font-size:13px;font-weight:700;color:var(--text-muted);">类别：</span>
+              ${['全部', ...defaultTypes]
+                .map(
+                  (t) =>
+                    `<button type="button" class="filter-pill ${t === eventType ? 'active' : ''}" data-archive-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+          <div id="archiveListMount"><div class="loading-box">正在加载历届赛事记录...</div></div>
+        </div>
+      `;
+      const form = document.getElementById('archiveSearchForm');
+      if (form) {
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          state.archiveFilter.q = document.getElementById('archiveSearchInput').value.trim();
+          state.archiveFilter.page = 1;
+          renderArchives();
+        });
+      }
+    }
+
     const params = new URLSearchParams({ page: String(page), pageSize: '10' });
     if (year && year !== '全部') params.set('year', year);
     if (eventType && eventType !== '全部') params.set('event_type', eventType);
@@ -1159,63 +1282,42 @@
 
     const data = await apiFetch(`/api/public/archives?${params.toString()}`);
     const years = ['全部', ...(data.years || [])];
-    const defaultTypes = ['校内杯赛', '校外交流赛', '协会活动', '荣誉记录'];
     const types = ['全部', ...Array.from(new Set([...defaultTypes, ...(data.eventTypes || [])]))];
 
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container">
-          <h1>赛事记录</h1>
-        </div>
-      </div>
-
-      <div class="container">
-        <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-            <div class="filter-pills">
-              <span style="font-size:13px;font-weight:700;color:var(--text-muted);">学年：</span>
-              ${years
-                .map(
-                  (y) =>
-                    `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-archive-year="${escapeHtml(y)}">${escapeHtml(y)}</button>`
-                )
-                .join('')}
-            </div>
-            <form class="filter-search" id="archiveSearchForm">
-              <input type="search" class="form-input" id="archiveSearchInput" value="${escapeHtml(q)}" placeholder="搜索赛事名称、冠军或奖项...">
-              <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-            </form>
-          </div>
-          <div class="filter-pills">
-            <span style="font-size:13px;font-weight:700;color:var(--text-muted);">类别：</span>
-            ${types
-              .map(
-                (t) =>
-                  `<button type="button" class="filter-pill ${t === eventType ? 'active' : ''}" data-archive-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
-              )
-              .join('')}
-          </div>
-        </div>
-
-        ${
-          data.items.length
-            ? `<div class="archive-vertical-list">${data.items.map(renderArchiveCard).join('')}</div>`
-            : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事记录</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
-        }
-
-        ${renderPagination(data.page, data.pageSize, data.total, 'archives')}
-      </div>
-    `;
-
-    const form = document.getElementById('archiveSearchForm');
-    if (form) {
-      form.addEventListener('submit', (e) => {
-        e.preventDefault();
-        state.archiveFilter.q = document.getElementById('archiveSearchInput').value.trim();
-        state.archiveFilter.page = 1;
-        renderArchives();
-      });
+    const yPills = document.getElementById('archiveYearPills');
+    if (yPills) {
+      yPills.innerHTML =
+        '<span style="font-size:13px;font-weight:700;color:var(--text-muted);">学年：</span>' +
+        years
+          .map(
+            (y) =>
+              `<button type="button" class="filter-pill ${y === year ? 'active' : ''}" data-archive-year="${escapeHtml(y)}">${escapeHtml(y)}</button>`
+          )
+          .join('');
     }
+    const tPills = document.getElementById('archiveTypePills');
+    if (tPills) {
+      tPills.innerHTML =
+        '<span style="font-size:13px;font-weight:700;color:var(--text-muted);">类别：</span>' +
+        types
+          .map(
+            (t) =>
+              `<button type="button" class="filter-pill ${t === eventType ? 'active' : ''}" data-archive-type="${escapeHtml(t)}">${escapeHtml(t)}</button>`
+          )
+          .join('');
+    }
+
+    const mount = document.getElementById('archiveListMount');
+    if (!mount) return;
+    mount.classList.remove('soft-loading');
+    mount.innerHTML = `
+      ${
+        data.items.length
+          ? `<div class="archive-vertical-list">${data.items.map(renderArchiveCard).join('')}</div>`
+          : `<div class="card empty-state"><div class="empty-state-title">暂无符合条件的赛事记录</div><p style="margin:0;font-size:13px;">请切换学年/类别或搜索其他关键词</p></div>`
+      }
+      ${renderPagination(data.page, data.pageSize, data.total, 'archives')}
+    `;
   }
 
   async function renderArchiveDetail(id) {
@@ -1228,7 +1330,10 @@
     const gallery = Array.isArray(a.gallery) ? a.gallery : [];
     state.lightboxImages = gallery;
 
-    const hasPodium = a.champion || a.runner_up || a.third_place || a.awards_summary;
+    const personalAwards = (a.competition && a.competition.personal_awards) || {};
+    const gb = personalAwards.golden_boot || null;
+    const fmvp = personalAwards.fmvp || null;
+    const hasPodium = a.champion || a.runner_up || a.third_place || gb || fmvp || a.awards_summary;
 
     mainEl.innerHTML = `
       <div class="container detail-container">
@@ -1266,7 +1371,7 @@
                     ${
                       a.champion
                         ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
-                            <div class="honor-medal-rank">冠军 / 核心荣誉</div>
+                            <div class="honor-medal-rank">冠军</div>
                             <div class="honor-medal-team">${
                               a.champion_team_id
                                 ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
@@ -1279,7 +1384,11 @@
                       a.runner_up
                         ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
                             <div class="honor-medal-rank">亚军</div>
-                            <div class="honor-medal-team">${escapeHtml(a.runner_up)}</div>
+                            <div class="honor-medal-team">${
+                              a.runner_up_team_id
+                                ? `<a href="#/teams/${a.runner_up_team_id}">${escapeHtml(a.runner_up)}</a>`
+                                : escapeHtml(a.runner_up)
+                            }</div>
                           </div>`
                         : ''
                     }
@@ -1287,14 +1396,43 @@
                       a.third_place
                         ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
                             <div class="honor-medal-rank">季军</div>
-                            <div class="honor-medal-team">${escapeHtml(a.third_place)}</div>
+                            <div class="honor-medal-team">${
+                              a.third_place_team_id
+                                ? `<a href="#/teams/${a.third_place_team_id}">${escapeHtml(a.third_place)}</a>`
+                                : escapeHtml(a.third_place)
+                            }</div>
                           </div>`
                         : ''
                     }
                   </div>
                   ${
-                    a.awards_summary
-                      ? `<div style="font-size:13.5px;color:var(--text-secondary);padding-top:4px;"><strong>个人及单项荣誉：</strong>${escapeHtml(a.awards_summary)}</div>`
+                    gb || fmvp
+                      ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px;margin-top:8px;">
+                          ${
+                            gb
+                              ? `<div class="honor-medal-card" style="border-top:3px solid #004e97;">
+                                  <div class="honor-medal-rank">🥇 金靴奖</div>
+                                  <div class="honor-medal-team">
+                                    <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
+                                    ${gb.team_name ? `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:6px;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
+                                  </div>
+                                </div>`
+                              : ''
+                          }
+                          ${
+                            fmvp
+                              ? `<div class="honor-medal-card" style="border-top:3px solid #15803d;">
+                                  <div class="honor-medal-rank">🌟 FMVP</div>
+                                  <div class="honor-medal-team">
+                                    <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
+                                    ${fmvp.team_name ? `<span style="font-size:12.5px;color:var(--text-muted);font-weight:600;margin-left:6px;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
+                                  </div>
+                                </div>`
+                              : ''
+                          }
+                        </div>`
+                      : a.awards_summary
+                      ? `<div style="font-size:13.5px;color:var(--text-secondary);padding-top:4px;"><strong>个人奖项：</strong>${escapeHtml(a.awards_summary)}</div>`
                       : ''
                   }
                 </div>`
@@ -1636,7 +1774,13 @@
     const pathname = pathPart || '/';
     const query = new URLSearchParams(queryPart || '');
 
-    window.scrollTo({ top: 0 });
+    const nextSection = pathname.startsWith('/about') ? 'about' : pathname;
+    const stayingInAbout = nextSection === 'about' && state.lastRouteSection === 'about';
+    state.lastRouteSection = nextSection;
+
+    if (!stayingInAbout) {
+      window.scrollTo({ top: 0 });
+    }
 
     try {
       if (pathname === '/' || pathname === '') {
