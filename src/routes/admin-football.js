@@ -384,7 +384,7 @@ router.get('/players', (req, res) => {
       const hometownTeams = htIds
         .map((tid) => teamMap.get(tid))
         .filter(Boolean)
-        .map((t) => ({ id: Number(t.id), name: t.name }));
+        .map((t) => ({ id: Number(t.id), name: t.name, logo_url: t.logo_url || '' }));
       const firstHt = hometownTeams[0] || null;
       return {
         id,
@@ -392,11 +392,12 @@ router.get('/players', (req, res) => {
         student_id: r.student_id || '',
         class_name: r.class_name || '',
         photo_url: r.photo_url || '',
-        position: r.position || '',
         jersey_number: r.jersey_number || '',
         career_status: r.career_status || '现役',
+        is_special_athlete: Number(r.is_special_athlete) === 1,
         college_team_id: r.college_team_id ? Number(r.college_team_id) : null,
         college_team_name: ct ? ct.name : '',
+        college_team_logo: ct ? ct.logo_url || '' : '',
         hometown_team_id: firstHt ? firstHt.id : null,
         hometown_team_name: hometownTeams.map((t) => t.name).join('、'),
         hometown_team_ids: hometownTeams.map((t) => t.id),
@@ -440,16 +441,12 @@ router.post('/players', (req, res) => {
   const studentId = String(body.student_id || '').trim().slice(0, 40);
   const className = String(body.class_name || '').trim().slice(0, 60);
   const photoUrl = sanitizeUrl(body.photo_url || '');
-  const position = String(body.position || '').trim().slice(0, 30);
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
   const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
+  const isSpecialAthlete = body.is_special_athlete ? 1 : 0;
   const collegeTeamId = parsePositiveId(body.college_team_id);
   const hometownTeamIds = sanitizeHometownTeamIds(body);
   const hometownTeamId = hometownTeamIds[0] || null;
-  const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
-  const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
-  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
-  const honorsList = sanitizeHonorsList(body.honors_list);
   const bio = String(body.bio || '').trim().slice(0, 1000);
   const now = db.nowIso();
 
@@ -457,26 +454,22 @@ router.post('/players', (req, res) => {
 
   const result = db.run(
     `INSERT INTO players (
-      name, student_id, class_name, photo_url, position, jersey_number, career_status,
+      name, student_id, class_name, photo_url, position, jersey_number, career_status, is_special_athlete,
       college_team_id, hometown_team_id, hometown_team_ids_json,
       base_goals, base_assists, base_honors, honors_json, bio,
       created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 0, 0, 0, '[]', ?, ?, ?)`,
     [
       name,
       studentId,
       className,
       photoUrl,
-      position,
       jerseyNumber,
       careerStatus,
+      isSpecialAthlete,
       collegeTeamId,
       hometownTeamId,
       JSON.stringify(hometownTeamIds),
-      baseGoals,
-      baseAssists,
-      baseHonors,
-      JSON.stringify(honorsList),
       bio,
       now,
       now,
@@ -490,7 +483,7 @@ router.post('/players', (req, res) => {
 router.put('/players/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的球员 ID' });
-  const existing = db.get('SELECT id FROM players WHERE id = ?', [id]);
+  const existing = db.get('SELECT id, jersey_number FROM players WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: '球员不存在' });
 
   const body = req.body || {};
@@ -498,51 +491,52 @@ router.put('/players/:id', (req, res) => {
   const studentId = String(body.student_id || '').trim().slice(0, 40);
   const className = String(body.class_name || '').trim().slice(0, 60);
   const photoUrl = sanitizeUrl(body.photo_url || '');
-  const position = String(body.position || '').trim().slice(0, 30);
   const jerseyNumber = String(body.jersey_number || '').trim().slice(0, 12);
   const careerStatus = VALID_CAREER_STATUS.has(body.career_status) ? body.career_status : '现役';
+  const isSpecialAthlete = body.is_special_athlete ? 1 : 0;
   const collegeTeamId = parsePositiveId(body.college_team_id);
   const hometownTeamIds = sanitizeHometownTeamIds(body);
   const hometownTeamId = hometownTeamIds[0] || null;
-  const baseGoals = Math.max(0, parseInt(body.base_goals || '0', 10) || 0);
-  const baseAssists = Math.max(0, parseInt(body.base_assists || '0', 10) || 0);
-  const baseHonors = Math.max(0, parseInt(body.base_honors || '0', 10) || 0);
-  const honorsList = sanitizeHonorsList(body.honors_list);
   const bio = String(body.bio || '').trim().slice(0, 1000);
   const now = db.nowIso();
 
   if (!name) return res.status(400).json({ error: '球员姓名不能为空' });
 
-  db.run(
-    `UPDATE players
-     SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = ?, jersey_number = ?, career_status = ?,
-         college_team_id = ?, hometown_team_id = ?, hometown_team_ids_json = ?,
-         base_goals = ?, base_assists = ?, base_honors = ?, honors_json = ?, bio = ?,
-         updated_at = ?
-     WHERE id = ?`,
-    [
-      name,
-      studentId,
-      className,
-      photoUrl,
-      position,
-      jerseyNumber,
-      careerStatus,
-      collegeTeamId,
-      hometownTeamId,
-      JSON.stringify(hometownTeamIds),
-      baseGoals,
-      baseAssists,
-      baseHonors,
-      JSON.stringify(honorsList),
-      bio,
-      now,
-      id,
-    ]
-  );
+  db.transaction(() => {
+    db.run(
+      `UPDATE players
+       SET name = ?, student_id = ?, class_name = ?, photo_url = ?, position = '', jersey_number = ?, career_status = ?, is_special_athlete = ?,
+           college_team_id = ?, hometown_team_id = ?, hometown_team_ids_json = ?,
+           base_goals = 0, base_assists = 0, base_honors = 0, honors_json = '[]', bio = ?,
+           updated_at = ?
+       WHERE id = ?`,
+      [
+        name,
+        studentId,
+        className,
+        photoUrl,
+        jerseyNumber,
+        careerStatus,
+        isSpecialAthlete,
+        collegeTeamId,
+        hometownTeamId,
+        JSON.stringify(hometownTeamIds),
+        bio,
+        now,
+        id,
+      ],
+      { persist: false }
+    );
+    // 同步更新该球员在历届参赛球员名单中的号码，确保注册资料更新后参赛名单立即联动
+    db.run(
+      `UPDATE archive_rosters SET jersey_number = ?, position = '' WHERE player_id = ?`,
+      [jerseyNumber, id],
+      { persist: false }
+    );
+  });
 
   db.recordAudit(req.user, 'UPDATE_PLAYER', `更新球员「${name}」（${careerStatus}）`);
-  return res.json({ ok: true, message: '球员信息已更新' });
+  return res.json({ ok: true, message: '球员信息已更新，历届参赛名单已同步' });
 });
 
 router.delete('/players/:id', (req, res) => {
@@ -569,7 +563,7 @@ router.get('/archives/:id/competition', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
   const archive = db.get(
-    'SELECT id, title, academic_year, event_date, end_date, event_status, group_advance_count, champion_team_id FROM archives WHERE id = ?',
+    'SELECT id, title, academic_year, event_date, end_date, event_status, group_advance_count, half_time_minutes, champion_team_id FROM archives WHERE id = ?',
     [archiveId]
   );
   if (!archive) return res.status(404).json({ error: '赛事不存在' });
@@ -580,6 +574,7 @@ router.get('/archives/:id/competition', (req, res) => {
       ...archive,
       id: Number(archive.id),
       group_advance_count: Number(archive.group_advance_count ?? 2),
+      half_time_minutes: Number(archive.half_time_minutes ?? 45),
       champion_team_id: archive.champion_team_id ? Number(archive.champion_team_id) : null,
     },
     ...comp,
@@ -935,7 +930,8 @@ router.post('/archives/:id/rosters', (req, res) => {
   const teamId = parsePositiveId(req.body && req.body.team_id);
   const playerId = parsePositiveId(req.body && req.body.player_id);
   const jerseyNumber = String((req.body && req.body.jersey_number) || '').trim().slice(0, 12);
-  const position = String((req.body && req.body.position) || '').trim().slice(0, 30);
+  const isCaptain = req.body && req.body.is_captain ? 1 : 0;
+  const isGoalkeeper = req.body && req.body.is_goalkeeper ? 1 : 0;
 
   if (!archiveId || !teamId || !playerId) {
     return res.status(400).json({ error: '请选择有效的球队和球员' });
@@ -949,16 +945,44 @@ router.post('/archives/:id/rosters', (req, res) => {
       { persist: false }
     );
     db.run(
-      `INSERT INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)
+      `INSERT INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, is_captain, is_goalkeeper, created_at)
+       VALUES (?, ?, ?, ?, '', ?, ?, ?)
        ON CONFLICT(archive_id, team_id, player_id)
-       DO UPDATE SET jersey_number = excluded.jersey_number, position = excluded.position`,
-      [archiveId, teamId, playerId, jerseyNumber, position, now],
+       DO UPDATE SET jersey_number = excluded.jersey_number, position = '', is_captain = excluded.is_captain, is_goalkeeper = excluded.is_goalkeeper`,
+      [archiveId, teamId, playerId, jerseyNumber, isCaptain, isGoalkeeper, now],
       { persist: false }
     );
   });
 
-  return res.status(201).json({ ok: true, message: '已添加到本届注册名单' });
+  return res.status(201).json({ ok: true, message: '已添加到本届参赛名单' });
+});
+
+// 设置本届赛事参赛球员的队长（C）或守门员（GK）身份
+router.put('/archives/:id/rosters/:rosterId', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const rosterId = parsePositiveId(req.params.rosterId);
+  if (!archiveId || !rosterId) return res.status(400).json({ error: '参数无效' });
+
+  const existing = db.get('SELECT * FROM archive_rosters WHERE id = ? AND archive_id = ?', [rosterId, archiveId]);
+  if (!existing) return res.status(404).json({ error: '参赛名单记录不存在' });
+
+  const body = req.body || {};
+  const isCaptain = body.is_captain !== undefined ? (body.is_captain ? 1 : 0) : Number(existing.is_captain || 0);
+  const isGoalkeeper = body.is_goalkeeper !== undefined ? (body.is_goalkeeper ? 1 : 0) : Number(existing.is_goalkeeper || 0);
+  const jerseyNumber =
+    body.jersey_number !== undefined ? String(body.jersey_number || '').trim().slice(0, 12) : String(existing.jersey_number || '');
+
+  db.run(
+    'UPDATE archive_rosters SET is_captain = ?, is_goalkeeper = ?, jersey_number = ? WHERE id = ? AND archive_id = ?',
+    [isCaptain, isGoalkeeper, jerseyNumber, rosterId, archiveId]
+  );
+
+  return res.json({
+    ok: true,
+    is_captain: isCaptain === 1,
+    is_goalkeeper: isGoalkeeper === 1,
+    message: '已更新参赛球员身份标记',
+  });
 });
 
 // 批量勾选添加球员到本届赛事球队名单
@@ -980,12 +1004,12 @@ router.post('/archives/:id/rosters/batch', (req, res) => {
       { persist: false }
     );
     for (const pid of playerIds) {
-      const p = db.get('SELECT id, jersey_number, position FROM players WHERE id = ?', [pid]);
+      const p = db.get('SELECT id FROM players WHERE id = ?', [pid]);
       if (!p) continue;
       const r = db.run(
-        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [archiveId, teamId, Number(p.id), p.jersey_number || '', p.position || '', now],
+        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, is_captain, is_goalkeeper, created_at)
+         VALUES (?, ?, ?, '', '', 0, 0, ?)`,
+        [archiveId, teamId, Number(p.id), now],
         { persist: false }
       );
       if (r.changes > 0) added += 1;
@@ -1002,7 +1026,7 @@ router.post('/archives/:id/rosters/import-team', (req, res) => {
   if (!archiveId || !teamId) return res.status(400).json({ error: '参数无效' });
 
   const teamPlayers = db
-    .all("SELECT id, jersey_number, position, college_team_id, hometown_team_id, hometown_team_ids_json FROM players WHERE career_status = '现役'")
+    .all("SELECT id, college_team_id, hometown_team_id, hometown_team_ids_json FROM players WHERE career_status = '现役'")
     .filter((p) => Number(p.college_team_id) === teamId || parseHometownTeamIds(p).includes(teamId));
   if (!teamPlayers.length) {
     return res.status(400).json({ error: '该球队暂无现役球员' });
@@ -1018,9 +1042,9 @@ router.post('/archives/:id/rosters/import-team', (req, res) => {
     );
     for (const p of teamPlayers) {
       const r = db.run(
-        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, created_at)
-         VALUES (?, ?, ?, ?, ?, ?)`,
-        [archiveId, teamId, Number(p.id), p.jersey_number || '', p.position || '', now],
+        `INSERT OR IGNORE INTO archive_rosters (archive_id, team_id, player_id, jersey_number, position, is_captain, is_goalkeeper, created_at)
+         VALUES (?, ?, ?, '', '', 0, 0, ?)`,
+        [archiveId, teamId, Number(p.id), now],
         { persist: false }
       );
       if (r.changes > 0) added += 1;
@@ -1209,8 +1233,11 @@ router.post('/matches/:id/events', (req, res) => {
     return res.status(400).json({ error: '无效的赛中事件类型' });
   }
 
-  const minute = Math.min(180, Math.max(0, parseInt(body.minute || '0', 10) || 0));
-  const extraMinute = Math.min(30, Math.max(0, parseInt(body.extra_minute || '0', 10) || 0));
+  const isHalftime = body.is_halftime ? 1 : 0;
+  const archRow = db.get('SELECT half_time_minutes FROM archives WHERE id = ?', [match.archive_id]);
+  const halfMin = Math.min(90, Math.max(5, Number((archRow && archRow.half_time_minutes) || 45)));
+  const minute = isHalftime ? halfMin : Math.min(180, Math.max(0, parseInt(body.minute || '0', 10) || 0));
+  const extraMinute = isHalftime ? 0 : Math.min(30, Math.max(0, parseInt(body.extra_minute || '0', 10) || 0));
   const playerId = parsePositiveId(body.player_id);
   const relatedPlayerId = parsePositiveId(body.related_player_id);
   const note = String(body.note || '').trim().slice(0, 120);
@@ -1220,12 +1247,12 @@ router.post('/matches/:id/events', (req, res) => {
   }
 
   const resIns = db.run(
-    `INSERT INTO match_events (match_id, team_id, minute, extra_minute, event_type, player_id, related_player_id, note, created_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    [matchId, teamId, minute, extraMinute, eventType, playerId, relatedPlayerId, note, db.nowIso()]
+    `INSERT INTO match_events (match_id, team_id, minute, extra_minute, is_halftime, event_type, player_id, related_player_id, note, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [matchId, teamId, minute, extraMinute, isHalftime, eventType, playerId, relatedPlayerId, note, db.nowIso()]
   );
 
-  db.recordAudit(req.user, 'ADD_MATCH_EVENT', `比赛 #${matchId} 新增赛中事件（${eventType} · ${minute}'）`);
+  db.recordAudit(req.user, 'ADD_MATCH_EVENT', `比赛 #${matchId} 新增赛中事件（${eventType} · ${isHalftime ? '半场' : `${minute}'`}）`);
   return res.status(201).json({ id: resIns.lastInsertRowid, message: '赛中事件已记录，球员与球队数据已自动更新' });
 });
 

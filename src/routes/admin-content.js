@@ -720,6 +720,7 @@ router.get('/archives', (req, res) => {
         id: Number(row.id),
         event_status: row.event_status || '已结束',
         group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
+        half_time_minutes: row.half_time_minutes !== null && row.half_time_minutes !== undefined ? Number(row.half_time_minutes) : 45,
         knockout_config: safeJsonParse(row.knockout_config_json || '{}', {}),
         end_date: row.end_date || '',
         champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
@@ -751,6 +752,7 @@ router.get('/archives/:id', (req, res) => {
       id: Number(row.id),
       event_status: row.event_status || '已结束',
       group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
+      half_time_minutes: row.half_time_minutes !== null && row.half_time_minutes !== undefined ? Number(row.half_time_minutes) : 45,
       knockout_config: safeJsonParse(row.knockout_config_json || '{}', {}),
       end_date: row.end_date || '',
       champion_team_id: row.champion_team_id ? Number(row.champion_team_id) : null,
@@ -827,6 +829,7 @@ router.post('/archives', (req, res) => {
   const eventType = String(body.event_type || '新生杯').trim() || '新生杯';
   const eventStatus = VALID_ARCHIVE_STATUS.has(body.event_status) ? body.event_status : '进行中';
   const groupAdvanceCount = Math.min(16, Math.max(0, parseInt(body.group_advance_count !== undefined ? body.group_advance_count : '2', 10) || 0));
+  const halfTimeMinutes = Math.min(90, Math.max(5, parseInt(body.half_time_minutes !== undefined ? body.half_time_minutes : '45', 10) || 45));
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
@@ -845,18 +848,19 @@ router.post('/archives', (req, res) => {
 
   const result = db.run(
     `INSERT INTO archives (
-      academic_year, event_type, event_status, group_advance_count, title, event_date, end_date, campus,
+      academic_year, event_type, event_status, group_advance_count, half_time_minutes, title, event_date, end_date, campus,
       champion, champion_team_id, runner_up, runner_up_team_id, third_place, third_place_team_id,
       golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id, awards_summary,
       cover_image, gallery_json, content_html,
       external_media_label, external_media_url,
       is_featured, author_id, author_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
       eventStatus,
       groupAdvanceCount,
+      halfTimeMinutes,
       title.slice(0, 160),
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
@@ -891,7 +895,7 @@ router.post('/archives', (req, res) => {
 
 router.put('/archives/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
-  const existing = db.get('SELECT id, event_status, group_advance_count FROM archives WHERE id = ?', [id]);
+  const existing = db.get('SELECT id, event_status, group_advance_count, half_time_minutes FROM archives WHERE id = ?', [id]);
   if (!existing) return res.status(404).json({ error: '赛事不存在' });
 
   const body = req.body || {};
@@ -902,6 +906,10 @@ router.put('/archives/:id', (req, res) => {
     body.group_advance_count !== undefined
       ? Math.min(16, Math.max(0, parseInt(body.group_advance_count, 10) || 0))
       : Number(existing.group_advance_count ?? 2);
+  const halfTimeMinutes =
+    body.half_time_minutes !== undefined
+      ? Math.min(90, Math.max(5, parseInt(body.half_time_minutes, 10) || 45))
+      : Number(existing.half_time_minutes ?? 45);
   const title = String(body.title || '').trim();
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
@@ -920,7 +928,7 @@ router.put('/archives/:id', (req, res) => {
 
   db.run(
     `UPDATE archives
-     SET academic_year = ?, event_type = ?, event_status = ?, group_advance_count = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
+     SET academic_year = ?, event_type = ?, event_status = ?, group_advance_count = ?, half_time_minutes = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
          champion = ?, champion_team_id = ?, runner_up = ?, runner_up_team_id = ?, third_place = ?, third_place_team_id = ?,
          golden_boot_team_id = ?, golden_boot_player_id = ?, fmvp_team_id = ?, fmvp_player_id = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
@@ -932,6 +940,7 @@ router.put('/archives/:id', (req, res) => {
       eventType.slice(0, 30),
       eventStatus,
       groupAdvanceCount,
+      halfTimeMinutes,
       title.slice(0, 160),
       eventDate.slice(0, 40),
       endDate.slice(0, 40),

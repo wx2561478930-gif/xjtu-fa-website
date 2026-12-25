@@ -2617,28 +2617,46 @@ a.match-card-link:hover .match-card-foot {
 }
 
 .match-event-legend-grid {
-  display: flex;
-  align-items: center;
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   gap: 10px;
-  flex-wrap: wrap;
 }
 
 .match-legend-chip {
   display: inline-flex;
   align-items: center;
-  gap: 6px;
-  padding: 5px 11px;
+  gap: 7px;
+  padding: 6px 11px;
   border-radius: 999px;
   border: 1px solid var(--border-color);
   background: #fafcff;
   font-size: 13px;
   font-weight: 700;
   color: var(--text-primary);
+  white-space: nowrap;
 }
 
 .match-legend-icon {
-  font-size: 14.5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #111827;
   line-height: 1;
+  flex-shrink: 0;
+}
+
+@media (max-width: 760px) {
+  .match-event-legend-grid {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 8px;
+  }
+}
+
+@media (max-width: 480px) {
+  .match-event-legend-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 6px;
+  }
 }
 
 @media (max-width: 640px) {
@@ -4853,6 +4871,10 @@ a.ko-team-name:hover {
 [data-theme="dark"] a.match-card-link:hover .match-card-foot {
   background: #203352;
   border-color: #4da3ff;
+}
+
+[data-theme="dark"] .match-legend-icon {
+  color: #f8fafc;
 }
 
 [data-theme="dark"] .match-detail-logo,

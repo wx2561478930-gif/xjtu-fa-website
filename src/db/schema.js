@@ -67,6 +67,7 @@ CREATE TABLE IF NOT EXISTS archives (
   event_type TEXT NOT NULL DEFAULT '新生杯',
   event_status TEXT NOT NULL DEFAULT '已结束',
   group_advance_count INTEGER NOT NULL DEFAULT 2,
+  half_time_minutes INTEGER NOT NULL DEFAULT 45,
   knockout_config_json TEXT NOT NULL DEFAULT '{}',
   title TEXT NOT NULL,
   event_date TEXT NOT NULL,
@@ -137,6 +138,7 @@ CREATE TABLE IF NOT EXISTS players (
   position TEXT NOT NULL DEFAULT '',
   jersey_number TEXT NOT NULL DEFAULT '',
   career_status TEXT NOT NULL DEFAULT '现役',
+  is_special_athlete INTEGER NOT NULL DEFAULT 0,
   college_team_id INTEGER,
   hometown_team_id INTEGER,
   hometown_team_ids_json TEXT NOT NULL DEFAULT '[]',
@@ -165,6 +167,8 @@ CREATE TABLE IF NOT EXISTS archive_rosters (
   player_id INTEGER NOT NULL,
   jersey_number TEXT NOT NULL DEFAULT '',
   position TEXT NOT NULL DEFAULT '',
+  is_captain INTEGER NOT NULL DEFAULT 0,
+  is_goalkeeper INTEGER NOT NULL DEFAULT 0,
   created_at TEXT NOT NULL,
   UNIQUE(archive_id, team_id, player_id)
 );
@@ -211,6 +215,7 @@ CREATE TABLE IF NOT EXISTS match_events (
   team_id INTEGER NOT NULL,
   minute INTEGER NOT NULL DEFAULT 0,
   extra_minute INTEGER NOT NULL DEFAULT 0,
+  is_halftime INTEGER NOT NULL DEFAULT 0,
   event_type TEXT NOT NULL CHECK(event_type IN (
     'goal', 'penalty_goal', 'own_goal', 'penalty_miss',
     'assist', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution'
@@ -282,6 +287,9 @@ function runSchemaMigrations(instance) {
   if (!archCols.has('group_advance_count')) {
     instance.run('ALTER TABLE archives ADD COLUMN group_advance_count INTEGER NOT NULL DEFAULT 2');
   }
+  if (!archCols.has('half_time_minutes')) {
+    instance.run('ALTER TABLE archives ADD COLUMN half_time_minutes INTEGER NOT NULL DEFAULT 45');
+  }
   if (!archCols.has('knockout_config_json')) {
     instance.run("ALTER TABLE archives ADD COLUMN knockout_config_json TEXT NOT NULL DEFAULT '{}'");
   }
@@ -317,6 +325,17 @@ function runSchemaMigrations(instance) {
       "UPDATE players SET hometown_team_ids_json = '[' || CAST(hometown_team_id AS TEXT) || ']' WHERE hometown_team_id IS NOT NULL AND (hometown_team_ids_json = '' OR hometown_team_ids_json = '[]')"
     );
   }
+  if (!playerCols.has('is_special_athlete')) {
+    instance.run('ALTER TABLE players ADD COLUMN is_special_athlete INTEGER NOT NULL DEFAULT 0');
+  }
+
+  const rosterCols = getTableColumns(instance, 'archive_rosters');
+  if (!rosterCols.has('is_captain')) {
+    instance.run('ALTER TABLE archive_rosters ADD COLUMN is_captain INTEGER NOT NULL DEFAULT 0');
+  }
+  if (!rosterCols.has('is_goalkeeper')) {
+    instance.run('ALTER TABLE archive_rosters ADD COLUMN is_goalkeeper INTEGER NOT NULL DEFAULT 0');
+  }
 
   const matchCols = getTableColumns(instance, 'matches');
   if (!matchCols.has('stage')) {
@@ -326,7 +345,7 @@ function runSchemaMigrations(instance) {
     instance.run("ALTER TABLE matches ADD COLUMN match_no TEXT NOT NULL DEFAULT ''");
   }
 
-  // 迁移 match_events 表的 CHECK 约束以支持「两黄变一红」(second_yellow_red)
+  // 迁移 match_events 表的 CHECK 约束以支持「双黄变一红」(second_yellow_red)
   const evSqlStmt = instance.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'match_events'");
   let evCreateSql = '';
   try {
@@ -347,6 +366,7 @@ function runSchemaMigrations(instance) {
           team_id INTEGER NOT NULL,
           minute INTEGER NOT NULL DEFAULT 0,
           extra_minute INTEGER NOT NULL DEFAULT 0,
+          is_halftime INTEGER NOT NULL DEFAULT 0,
           event_type TEXT NOT NULL CHECK(event_type IN (
             'goal', 'penalty_goal', 'own_goal', 'penalty_miss',
             'assist', 'yellow_card', 'second_yellow_red', 'red_card', 'substitution'
@@ -359,11 +379,11 @@ function runSchemaMigrations(instance) {
       `);
       instance.run(`
         INSERT INTO match_events_migrated_v260 (
-          id, match_id, team_id, minute, extra_minute, event_type,
+          id, match_id, team_id, minute, extra_minute, is_halftime, event_type,
           player_id, related_player_id, note, created_at
         )
         SELECT
-          id, match_id, team_id, minute, extra_minute, event_type,
+          id, match_id, team_id, minute, extra_minute, 0, event_type,
           player_id, related_player_id, note, created_at
         FROM match_events
       `);
@@ -381,6 +401,11 @@ function runSchemaMigrations(instance) {
       }
       throw err;
     }
+  }
+
+  const evCols = getTableColumns(instance, 'match_events');
+  if (!evCols.has('is_halftime')) {
+    instance.run('ALTER TABLE match_events ADD COLUMN is_halftime INTEGER NOT NULL DEFAULT 0');
   }
 
   // 迁移 users 表的角色 CHECK 约束以支持新增的「赛事管理」(match_admin) 角色

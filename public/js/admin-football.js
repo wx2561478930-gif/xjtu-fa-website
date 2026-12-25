@@ -34,16 +34,48 @@
     );
   }
 
-  function getEventIcon(type) {
-    if (type === 'goal') return '⚽';
-    if (type === 'penalty_goal') return '🎯';
-    if (type === 'own_goal') return '🥅';
-    if (type === 'penalty_miss') return '❌';
-    if (type === 'yellow_card') return '🟨';
-    if (type === 'second_yellow_red') return '🟨🟥';
-    if (type === 'red_card') return '🟥';
-    if (type === 'substitution') return '🔄';
-    return '•';
+  function renderEventSvgIcon(type, size = 18) {
+    const s = Number(size) || 18;
+    const cls = 'ev-svg-icon';
+    if (type === 'goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#46d35a"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+    }
+    if (type === 'assist') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 17.5c-.9-.4-1.3-1.4-.9-2.3l3.9-9.1c.3-.7 1.1-1 1.8-.6l2.4 1.4 1.2-2.6c.4-.8 1.4-1.1 2.1-.6l4.6 3.2c.9.6 1 1.9.3 2.7l-7.2 7.8c-.7.8-1.9 1-2.9.6l-5.3-.5z" fill="#f5a623"/><path d="M12.2 7.8l2.5 1.7M10.7 10.3l2.5 1.7" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/><path d="M14.2 17.6h3.6M13.2 20.6h6.8" stroke="#f5a623" stroke-width="2" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'sub_in') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,4 21,19 3,19" fill="#4ade80"/></svg>`;
+    }
+    if (type === 'sub_out') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,20 21,5 3,5" fill="#ef4444"/></svg>`;
+    }
+    if (type === 'penalty_goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6.2" fill="#46d35a"/><polygon points="12,11.6 14.6,13.5 13.6,16.5 10.4,16.5 9.4,13.5" fill="#ffffff"/><path d="M12 8.8v2.8M17.5 12.8l-2.9.7M15.8 19l-2.2-2.5M8.2 19l2.2-2.5M6.5 12.8l2.9.7" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'penalty_miss') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6" fill="#46d35a" opacity="0.88"/><polygon points="12,11.9 14.4,13.6 13.5,16.4 10.5,16.4 9.6,13.6" fill="#ffffff"/><path d="M6.8 9.2l10.4 10.6M17.2 9.2L6.8 19.8" stroke="#ef4444" stroke-width="2.7" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'own_goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#9ca3af"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+    }
+    if (type === 'yellow_card') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.2" fill="#f5a623"/></svg>`;
+    }
+    if (type === 'red_card') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.2" fill="#ef4444"/></svg>`;
+    }
+    if (type === 'second_yellow_red') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="5.8" width="10.2" height="15.2" rx="1.8" fill="#f5a623" transform="rotate(-14 8.5 13.4)"/><rect x="8.6" y="3.2" width="11" height="16.8" rx="2" fill="#ef4444"/></svg>`;
+    }
+    return '';
+  }
+
+  function renderPlayerRoleBadges({ isSpecial, isCaptain, isGoalkeeper } = {}) {
+    let html = '';
+    if (isSpecial) html += '<span class="player-role-badge is-special" title="足球特长生">T</span>';
+    if (isCaptain) html += '<span class="player-role-badge is-captain" title="队长">C</span>';
+    if (isGoalkeeper) html += '<span class="player-role-badge is-gk" title="守门员">GK</span>';
+    return html;
   }
 
   function playerBelongsToTeam(p, tid) {
@@ -60,35 +92,32 @@
     return `<span class="jersey-num-badge${small ? ' is-sm' : ''}">${escapeHtml(val)}</span>`;
   }
 
-  function formatAdminEventText(ev) {
-    const pNum = ev.player_jersey ? `${renderJerseyBadge(ev.player_jersey, true)} ` : '';
-    const rNum = ev.related_player_jersey ? `${renderJerseyBadge(ev.related_player_jersey, true)} ` : '';
-    const p = `${pNum}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
-    const r = ev.related_player_name ? `${rNum}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>` : '';
-    let detail = '';
-    if (ev.event_type === 'goal') {
-      detail = `${p} 进球${r ? ` <span style="color:var(--text-muted);font-size:12px;">（助攻：${r}）</span>` : ''}`;
-    } else if (ev.event_type === 'penalty_goal') {
-      detail = `${p} 点球破门${r ? ` <span style="color:var(--text-muted);font-size:12px;">（造点：${r}）</span>` : ''}`;
-    } else if (ev.event_type === 'penalty_miss') {
-      detail = `${p} 失点球`;
-    } else if (ev.event_type === 'own_goal') {
-      detail = `${p} 乌龙球`;
-    } else if (ev.event_type === 'yellow_card') {
-      detail = `${p} 黄牌`;
-    } else if (ev.event_type === 'second_yellow_red') {
-      detail = `${p} 两黄变一红`;
-    } else if (ev.event_type === 'red_card') {
-      detail = `${p} 红牌`;
-    } else if (ev.event_type === 'substitution') {
-      detail = `上 ${p}${r ? ` <span style="color:var(--text-muted);font-size:12px;">/ 下 ${r}</span>` : ''}`;
+  function renderAdminEventRowsHtml(ev) {
+    const pBadge = renderJerseyBadge(ev.player_jersey, true);
+    const pWho = `<span class="timeline-ev-who">${pBadge}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
+    const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
+    const rWho = ev.related_player_name
+      ? `<span class="timeline-ev-who">${rBadge}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
+      : '';
+
+    const rows = [];
+    if (ev.event_type === 'substitution') {
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
+      if (rWho) {
+        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+      }
+    } else if (ev.event_type === 'goal' || ev.event_type === 'penalty_goal') {
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
+      if (rWho) {
+        rows.push(`<div class="timeline-ev-line is-sub">${rWho}<span class="timeline-ev-ic" title="助攻">${renderEventSvgIcon('assist', 17)}</span></div>`);
+      }
     } else {
-      detail = `${p} ${escapeHtml(ev.event_label || ev.event_type)}`;
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
     }
     if (ev.note) {
-      detail += ` <span style="font-size:12px;color:var(--text-muted);">· ${escapeHtml(ev.note)}</span>`;
+      rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
     }
-    return detail;
+    return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
 
   /* ==================== 1. 独立发布人管理（新闻/公告解绑后台账号） ==================== */
@@ -145,7 +174,7 @@
     async function renderModalInner() {
       const list = await fetchPublishers();
       ctx.openModal({
-        title: '发布人管理（新闻动态 / 通知公告共用）',
+        title: '发布人管理',
         size: 'sm',
         bodyHtml: `
           <div style="display:flex;gap:8px;margin-bottom:14px;">
@@ -399,7 +428,7 @@
 
         <div class="form-group" style="margin-bottom:0;">
           <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-            <label class="form-label" style="margin:0;">额外荣誉明细（赛事冠亚季军已自动关联）</label>
+            <label class="form-label" style="margin:0;">额外荣誉明细</label>
             <button type="button" class="btn btn-outline btn-sm" id="tmAddHonorBtn">+ 添加荣誉</button>
           </div>
           <div id="tmHonorList" style="display:flex;flex-direction:column;gap:8px;"></div>
@@ -543,7 +572,7 @@
             <thead>
               <tr>
                 <th>照片</th>
-                <th>姓名 / 位置</th>
+                <th>号码 / 姓名</th>
                 <th>生涯状态</th>
                 <th>学号 / 班级</th>
                 <th>所属球队</th>
@@ -559,15 +588,18 @@
                       .map((p) => {
                         const st = p.stats || {};
                         const isRetired = p.career_status === '退役';
+                        const hTeams = Array.isArray(p.hometown_teams) ? p.hometown_teams : [];
                         return `
                       <tr>
                         <td>
                           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="照片" style="width:38px;height:46px;object-fit:cover;border-radius:6px;border:1px solid var(--border-color);">
                         </td>
                         <td>
-                          <strong class="player-name-text">${escapeHtml(p.name)}</strong>
-                          ${p.jersey_number ? `<span style="margin-left:5px;">${renderJerseyBadge(p.jersey_number, true)}</span>` : ''}
-                          ${p.position ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.position)}</div>` : ''}
+                          <div style="display:inline-flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                            ${renderJerseyBadge(p.jersey_number, true)}
+                            <strong class="player-name-text">${escapeHtml(p.name)}</strong>
+                            ${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
+                          </div>
                         </td>
                         <td><span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}">${escapeHtml(p.career_status || '现役')}</span></td>
                         <td>
@@ -575,18 +607,25 @@
                           <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(p.class_name || '')}</div>
                         </td>
                         <td>
-                          <div style="display:flex;gap:4px;flex-wrap:wrap;">
-                            ${p.college_team_name ? `<span class="badge badge-blue">${escapeHtml(p.college_team_name)}</span>` : ''}
+                          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
                             ${
-                              Array.isArray(p.hometown_teams) && p.hometown_teams.length
-                                ? p.hometown_teams
-                                    .map((ht) => `<span class="badge badge-green">${escapeHtml(ht.name)}</span>`)
-                                    .join('')
-                                : p.hometown_team_name
-                                ? `<span class="badge badge-green">${escapeHtml(p.hometown_team_name)}</span>`
+                              p.college_team_name
+                                ? `<span class="admin-team-chip is-college"><img src="${escapeHtml(p.college_team_logo || '/assets/logo-default.svg')}" alt="" class="admin-team-chip-logo"><span class="team-name-text">${escapeHtml(p.college_team_name)}</span></span>`
                                 : ''
                             }
-                            ${!p.college_team_name && !(Array.isArray(p.hometown_teams) && p.hometown_teams.length) && !p.hometown_team_name ? '<span style="color:var(--text-muted);">未绑定</span>' : ''}
+                            ${
+                              hTeams.length
+                                ? hTeams
+                                    .map(
+                                      (ht) =>
+                                        `<span class="admin-team-chip is-hometown"><img src="${escapeHtml(ht.logo_url || '/assets/logo-default.svg')}" alt="" class="admin-team-chip-logo"><span class="team-name-text">${escapeHtml(ht.name)}</span></span>`
+                                    )
+                                    .join('')
+                                : p.hometown_team_name
+                                ? `<span class="admin-team-chip is-hometown"><img src="/assets/logo-default.svg" alt="" class="admin-team-chip-logo"><span class="team-name-text">${escapeHtml(p.hometown_team_name)}</span></span>`
+                                : ''
+                            }
+                            ${!p.college_team_name && !hTeams.length && !p.hometown_team_name ? '<span style="color:var(--text-muted);">未绑定</span>' : ''}
                           </div>
                         </td>
                         <td style="white-space:nowrap;"><strong>${st.goals || 0}</strong> 球 / <strong>${st.assists || 0}</strong> 助</td>
@@ -649,7 +688,6 @@
 
   function openPlayerModal(existing, teams, onSaved) {
     const isEdit = Boolean(existing);
-    const honors = existing && Array.isArray(existing.honors_list) ? existing.honors_list.map((h) => ({ ...h })) : [];
     const collegeTeams = teams.filter((t) => t.category === '书院足球队');
     const hometownTeams = teams.filter((t) => t.category === '老乡杯足球队');
     const initHometownIdSet = new Set(
@@ -682,35 +720,37 @@
             <input type="text" class="form-input" id="plName" value="${escapeHtml(existing ? existing.name : '')}" required>
           </div>
           <div class="form-group">
+            <label class="form-label" for="plJersey">球衣号码</label>
+            <input type="text" class="form-input" id="plJersey" value="${escapeHtml(existing ? existing.jersey_number : '')}" placeholder="如：10">
+          </div>
+          <div class="form-group">
             <label class="form-label" for="plCareerStatus">生涯状态</label>
             <select class="form-select" id="plCareerStatus">
               <option value="现役" ${!existing || existing.career_status !== '退役' ? 'selected' : ''}>现役</option>
               <option value="退役" ${existing && existing.career_status === '退役' ? 'selected' : ''}>退役</option>
             </select>
           </div>
+        </div>
+
+        <div class="form-row-2">
           <div class="form-group">
             <label class="form-label" for="plStudentId">学号</label>
             <input type="text" class="form-input" id="plStudentId" value="${escapeHtml(existing ? existing.student_id : '')}" placeholder="如：2213410001">
           </div>
-        </div>
-
-        <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="plClass">所属班级</label>
             <input type="text" class="form-input" id="plClass" value="${escapeHtml(existing ? existing.class_name : '')}" placeholder="如：计试2201">
           </div>
-          <div class="form-group">
-            <label class="form-label" for="plPosition">场上位置</label>
-            <input type="text" class="form-input" id="plPosition" value="${escapeHtml(existing ? existing.position : '')}" placeholder="如：前锋 / 中场 / 后卫 / 门将">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="plJersey">球衣号码</label>
-            <input type="text" class="form-input" id="plJersey" value="${escapeHtml(existing ? existing.jersey_number : '')}" placeholder="如：10">
-          </div>
+        </div>
+
+        <div class="form-group" style="padding:10px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
+          <label class="checkbox-inline">
+            <input type="checkbox" id="plSpecialAthlete" ${existing && existing.is_special_athlete ? 'checked' : ''}> 是否为足球特长生 <span class="player-role-badge is-special">T</span>
+          </label>
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="plCollegeTeam">所属书院足球队（单选，最多 1 支）</label>
+          <label class="form-label" for="plCollegeTeam">所属书院足球队</label>
           <select class="form-select" id="plCollegeTeam">
             <option value="">暂不绑定</option>
             ${collegeTeams
@@ -723,7 +763,7 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label">所属老乡杯足球队 <span style="font-weight:400;color:var(--text-muted);">（支持多选，同一球员可同时属于多支老乡杯足球队）</span></label>
+          <label class="form-label">所属老乡杯足球队</label>
           <div id="plHometownTeamsBox" style="display:flex;flex-wrap:wrap;gap:8px;padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;max-height:150px;overflow-y:auto;">
             ${
               hometownTeams.length
@@ -743,32 +783,9 @@
           </div>
         </div>
 
-        <div class="form-row-3">
-          <div class="form-group">
-            <label class="form-label" for="plBaseGoals">基础进球数 <span style="font-weight:400;color:var(--text-muted);">（赛中自动叠加）</span></label>
-            <input type="number" min="0" class="form-input" id="plBaseGoals" value="${existing ? Number(existing.base_goals || 0) : 0}">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="plBaseAssists">基础助攻数</label>
-            <input type="number" min="0" class="form-input" id="plBaseAssists" value="${existing ? Number(existing.base_assists || 0) : 0}">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="plBaseHonors">额外基础荣誉数</label>
-            <input type="number" min="0" class="form-input" id="plBaseHonors" value="${existing ? Number(existing.base_honors || 0) : 0}">
-          </div>
-        </div>
-
-        <div class="form-group">
+        <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="plBio">球员简介</label>
           <textarea class="form-textarea" id="plBio" style="min-height:60px;" placeholder="可选">${escapeHtml(existing ? existing.bio : '')}</textarea>
-        </div>
-
-        <div class="form-group" style="margin-bottom:0;">
-          <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-            <label class="form-label" style="margin:0;">额外荣誉明细（球队赛事冠亚季军及金靴/FMVP已自动绑定）</label>
-            <button type="button" class="btn btn-outline btn-sm" id="plAddHonorBtn">+ 添加荣誉</button>
-          </div>
-          <div id="plHonorList" style="display:flex;flex-direction:column;gap:8px;"></div>
         </div>
       `,
       footerHtml: `
@@ -799,43 +816,6 @@
       }
     });
 
-    function renderPlayerHonors() {
-      const box = document.getElementById('plHonorList');
-      if (!honors.length) {
-        box.innerHTML = '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加手动荣誉条目</div>';
-        return;
-      }
-      box.innerHTML = honors
-        .map(
-          (h, idx) => `
-        <div style="display:grid;grid-template-columns:155px minmax(0,1fr) auto;gap:8px;align-items:center;">
-          <select class="form-select" data-ph-field="year" data-idx="${idx}">${buildAcademicYearOptions(h.year || '')}</select>
-          <input type="text" class="form-input" data-ph-field="title" data-idx="${idx}" value="${escapeHtml(h.title || '')}" placeholder="荣誉名称">
-          <button type="button" class="btn btn-danger-outline btn-sm" data-ph-del="${idx}">删除</button>
-        </div>
-      `
-        )
-        .join('');
-      box.querySelectorAll('[data-ph-field]').forEach((el) => {
-        const ev = el.tagName === 'SELECT' ? 'change' : 'input';
-        el.addEventListener(ev, () => {
-          honors[Number(el.getAttribute('data-idx'))][el.getAttribute('data-ph-field')] = el.value;
-        });
-      });
-      box.querySelectorAll('[data-ph-del]').forEach((b) => {
-        b.addEventListener('click', () => {
-          honors.splice(Number(b.getAttribute('data-ph-del')), 1);
-          renderPlayerHonors();
-        });
-      });
-    }
-    renderPlayerHonors();
-
-    document.getElementById('plAddHonorBtn').addEventListener('click', () => {
-      honors.push({ year: '', title: '' });
-      renderPlayerHonors();
-    });
-
     document.querySelectorAll('#plHometownTeamsBox [data-pl-ht-id]').forEach((chk) => {
       chk.addEventListener('change', () => {
         const lbl = chk.closest('label');
@@ -853,25 +833,21 @@
         .filter((n) => n > 0);
       const payload = {
         name: document.getElementById('plName').value.trim(),
+        jersey_number: document.getElementById('plJersey').value.trim(),
         career_status: document.getElementById('plCareerStatus').value,
+        is_special_athlete: document.getElementById('plSpecialAthlete').checked,
         student_id: document.getElementById('plStudentId').value.trim(),
         class_name: document.getElementById('plClass').value.trim(),
         photo_url: document.getElementById('plPhotoUrl').value.trim(),
-        position: document.getElementById('plPosition').value.trim(),
-        jersey_number: document.getElementById('plJersey').value.trim(),
         college_team_id: document.getElementById('plCollegeTeam').value || null,
         hometown_team_id: selectedHometownIds[0] || null,
         hometown_team_ids: selectedHometownIds,
-        base_goals: Number(document.getElementById('plBaseGoals').value || 0),
-        base_assists: Number(document.getElementById('plBaseAssists').value || 0),
-        base_honors: Number(document.getElementById('plBaseHonors').value || 0),
         bio: document.getElementById('plBio').value.trim(),
-        honors_list: honors,
       };
       try {
         if (isEdit) {
           await apiFetch(`/api/admin/players/${existing.id}`, { method: 'PUT', body: payload });
-          showToast('球员已更新', 'success');
+          showToast('球员资料已更新并同步至参赛名单', 'success');
         } else {
           await apiFetch('/api/admin/players', { method: 'POST', body: payload });
           showToast('球员注册成功', 'success');
@@ -951,7 +927,7 @@
               title: '总决赛',
               slots: [
                 { id: 'GF-1', label: '总决赛' },
-                { id: 'GF-2', label: '总决赛加赛（可选，仅在败者组冠军首胜后触发）' },
+                { id: 'GF-2', label: '总决赛加赛' },
               ],
             },
           ],
@@ -1177,7 +1153,7 @@
       subBodyHtml = `
         <div class="panel-card">
           <div class="panel-header">
-            <h2 class="panel-title">赛程与赛果（共 ${matches.length} 场 · 按时间顺序）</h2>
+            <h2 class="panel-title">赛程与赛果（${matches.length} 场）</h2>
             <button type="button" class="btn btn-primary btn-sm" id="addMatchBtn">+ 新增比赛</button>
           </div>
           ${matchGroupsHtml}
@@ -1280,7 +1256,7 @@
                       <div class="admin-accordion-body">
                         <div style="margin-bottom:16px;padding:12px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
                           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
-                            <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">球队官员（教练 / 领队 · ${officials.length} 人）</strong>
+                            <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">球队官员（${officials.length} 人）</strong>
                             <button type="button" class="btn btn-outline btn-sm" data-add-official-inner="${t.team_id}" style="padding:3px 9px;font-size:12.5px;">+ 添加教练/领队</button>
                           </div>
                           ${
@@ -1315,38 +1291,45 @@
 
                         <div style="font-size:13.5px;font-weight:700;color:var(--xjtu-blue-dark);margin-bottom:8px;">参赛球员名单（${t.players.length} 人）</div>
                         <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px;">
-                          <select class="form-select" data-add-rp-select="${t.team_id}" style="width:240px;">
+                          <select class="form-select" data-add-rp-select="${t.team_id}" style="width:260px;">
                             <option value="">单选本队球员加入名单...</option>
                             ${activeOwn
                               .map(
                                 (p) =>
-                                  `<option value="${p.id}">[现役] ${escapeHtml(p.name)}${p.jersey_number ? ` ${escapeHtml(p.jersey_number)}号` : ''}${p.class_name ? ` (${escapeHtml(p.class_name)})` : ''}</option>`
+                                  `<option value="${p.id}">[现役] ${p.jersey_number ? `${escapeHtml(p.jersey_number)} ` : ''}${escapeHtml(p.name)}${p.is_special_athlete ? ' [T]' : ''}${p.class_name ? ` (${escapeHtml(p.class_name)})` : ''}</option>`
                               )
                               .join('')}
                             ${retiredOwn
                               .map(
                                 (p) =>
-                                  `<option value="${p.id}">[退役] ${escapeHtml(p.name)}${p.jersey_number ? ` ${escapeHtml(p.jersey_number)}号` : ''}</option>`
+                                  `<option value="${p.id}">[退役] ${p.jersey_number ? `${escapeHtml(p.jersey_number)} ` : ''}${escapeHtml(p.name)}${p.is_special_athlete ? ' [T]' : ''}</option>`
                               )
                               .join('')}
                           </select>
-                          <input type="text" class="form-input" data-add-rp-num="${t.team_id}" placeholder="本届号码（可选）" style="width:120px;">
-                          <input type="text" class="form-input" data-add-rp-pos="${t.team_id}" placeholder="位置（可选）" style="width:110px;">
+                          <input type="text" class="form-input" data-add-rp-num="${t.team_id}" placeholder="本届号码" style="width:110px;">
                           <button type="button" class="btn btn-primary btn-sm" data-add-rp-btn="${t.team_id}">+ 加入</button>
                         </div>
 
                         ${
                           t.players.length
-                            ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(220px,1fr));gap:8px;">
+                            ? `<div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(260px,1fr));gap:8px;">
                                 ${t.players
                                   .map(
                                     (rp) => `
                                   <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:7px 10px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;">
-                                    <div style="min-width:0;">
-                                      <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;">${renderJerseyBadge(rp.jersey_number, true)}<span class="player-name-text">${escapeHtml(rp.player_name)}</span></div>
-                                      <div style="font-size:11.5px;color:var(--text-muted);">${[rp.position, rp.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}</div>
+                                    <div style="min-width:0;flex:1;">
+                                      <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                                        ${renderJerseyBadge(rp.jersey_number, true)}
+                                        <span class="player-name-text">${escapeHtml(rp.player_name)}</span>
+                                        ${renderPlayerRoleBadges({ isSpecial: rp.is_special_athlete, isCaptain: rp.is_captain, isGoalkeeper: rp.is_goalkeeper })}
+                                      </div>
+                                      <div style="font-size:11.5px;color:var(--text-muted);">${escapeHtml(rp.class_name || '') || '参赛球员'}</div>
                                     </div>
-                                    <button type="button" class="btn btn-danger-outline btn-sm" data-del-roster="${rp.id}" style="padding:2px 7px;font-size:12px;">移出</button>
+                                    <div style="display:flex;align-items:center;gap:4px;flex-shrink:0;">
+                                      <button type="button" class="roster-role-toggle is-captain${rp.is_captain ? ' is-active' : ''}" data-toggle-captain="${rp.id}" data-cur-cap="${rp.is_captain ? '1' : '0'}" data-cur-gk="${rp.is_goalkeeper ? '1' : '0'}" title="${rp.is_captain ? '取消队长' : '设为队长'}">C</button>
+                                      <button type="button" class="roster-role-toggle is-gk${rp.is_goalkeeper ? ' is-active' : ''}" data-toggle-gk="${rp.id}" data-cur-cap="${rp.is_captain ? '1' : '0'}" data-cur-gk="${rp.is_goalkeeper ? '1' : '0'}" title="${rp.is_goalkeeper ? '取消守门员' : '设为守门员'}">GK</button>
+                                      <button type="button" class="btn btn-danger-outline btn-sm" data-del-roster="${rp.id}" style="padding:2px 7px;font-size:12px;">移出</button>
+                                    </div>
                                   </div>
                                 `
                                   )
@@ -1819,7 +1802,6 @@
           const tid = Number(b.getAttribute('data-add-rp-btn'));
           const sel = ctx.adminContent.querySelector(`[data-add-rp-select="${tid}"]`);
           const numInp = ctx.adminContent.querySelector(`[data-add-rp-num="${tid}"]`);
-          const posInp = ctx.adminContent.querySelector(`[data-add-rp-pos="${tid}"]`);
           const pid = Number(sel && sel.value ? sel.value : 0);
           if (!pid) return showToast('请先选择球员', 'warning');
           try {
@@ -1829,13 +1811,48 @@
                 team_id: tid,
                 player_id: pid,
                 jersey_number: numInp ? numInp.value.trim() : '',
-                position: posInp ? posInp.value.trim() : '',
               },
             });
             showToast('已加入名单', 'success');
             reload('rosters');
           } catch (err) {
             showToast(err.message || '添加失败', 'error');
+          }
+        });
+      });
+
+      ctx.adminContent.querySelectorAll('[data-toggle-captain]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const rid = b.getAttribute('data-toggle-captain');
+          const nextCap = b.getAttribute('data-cur-cap') !== '1';
+          const curGk = b.getAttribute('data-cur-gk') === '1';
+          try {
+            await apiFetch(`/api/admin/archives/${archiveId}/rosters/${rid}`, {
+              method: 'PUT',
+              body: { is_captain: nextCap, is_goalkeeper: curGk },
+            });
+            showToast(nextCap ? '已设为队长（C）' : '已取消队长标记', 'success', 1600);
+            reload('rosters');
+          } catch (err) {
+            showToast(err.message || '更新失败', 'error');
+          }
+        });
+      });
+
+      ctx.adminContent.querySelectorAll('[data-toggle-gk]').forEach((b) => {
+        b.addEventListener('click', async () => {
+          const rid = b.getAttribute('data-toggle-gk');
+          const curCap = b.getAttribute('data-cur-cap') === '1';
+          const nextGk = b.getAttribute('data-cur-gk') !== '1';
+          try {
+            await apiFetch(`/api/admin/archives/${archiveId}/rosters/${rid}`, {
+              method: 'PUT',
+              body: { is_captain: curCap, is_goalkeeper: nextGk },
+            });
+            showToast(nextGk ? '已设为守门员（GK）' : '已取消守门员标记', 'success', 1600);
+            reload('rosters');
+          } catch (err) {
+            showToast(err.message || '更新失败', 'error');
           }
         });
       });
@@ -2295,7 +2312,7 @@
       size: 'sm',
       bodyHtml: `
         <div class="form-group">
-          <label class="form-label" for="editTeamGroupInput">小组名称（用于小组赛积分榜）</label>
+          <label class="form-label" for="editTeamGroupInput">小组名称</label>
           <input type="text" class="form-input" id="editTeamGroupInput" value="${escapeHtml(teamObj.group_name || '')}" placeholder="如：A组、B组（留空表示未分组）">
         </div>
         <div style="display:flex;gap:6px;flex-wrap:wrap;margin-top:8px;">
@@ -2397,11 +2414,11 @@
           <input type="checkbox" data-batch-pid="${p.id}" ${selectedSet.has(p.id) ? 'checked' : ''}>
           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="" style="width:34px;height:34px;border-radius:50%;object-fit:cover;flex-shrink:0;border:1px solid var(--border-color);">
           <div style="min-width:0;flex:1;">
-            <div style="font-weight:700;font-size:13.5px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              ${renderJerseyBadge(p.jersey_number, true)}<span style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.name)}</span>
+            <div style="font-weight:700;font-size:13.5px;display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
+              ${renderJerseyBadge(p.jersey_number, true)}<span class="player-name-text" style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.name)}</span>${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
             </div>
             <div style="font-size:11.5px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-              ${[p.position, p.class_name, p.student_id].filter(Boolean).map(escapeHtml).join(' · ') || '现役队员'}
+              ${[p.class_name, p.student_id].filter(Boolean).map(escapeHtml).join(' · ') || '现役队员'}
             </div>
           </div>
         </label>
@@ -2524,8 +2541,8 @@
         ${noEnoughEnrolledWarn}
         <div class="form-row-2">
           <div class="form-group">
-            <label class="form-label" for="mtMatchNo">场序号（数字，可选）</label>
-            <input type="text" inputmode="numeric" class="form-input" id="mtMatchNo" value="${escapeHtml(existing ? existing.match_no || '' : '')}" placeholder="如：1（前台卡片上方居中显示）">
+            <label class="form-label" for="mtMatchNo">场序号</label>
+            <input type="text" inputmode="numeric" class="form-input" id="mtMatchNo" value="${escapeHtml(existing ? existing.match_no || '' : '')}" placeholder="数字，如：1">
           </div>
           <div class="form-group">
             <label class="form-label" for="mtStage">比赛阶段</label>
@@ -2554,7 +2571,7 @@
             <input type="date" class="form-input" id="mtDate" value="${escapeHtml(initDate)}">
           </div>
           <div class="form-group">
-            <label class="form-label" for="mtClock">开球时间（可选）</label>
+            <label class="form-label" for="mtClock">开球时间</label>
             <input type="time" class="form-input" id="mtClock" value="${escapeHtml(initClock)}">
           </div>
         </div>
@@ -2597,11 +2614,11 @@
           </div>
           <div class="form-row-2">
             <div class="form-group">
-              <label class="form-label" for="mtHomePen">主队点球大战（可选）</label>
+              <label class="form-label" for="mtHomePen">主队点球大战</label>
               <input type="number" min="0" class="form-input" id="mtHomePen" value="${existing && existing.home_penalty_score !== null ? existing.home_penalty_score : ''}" placeholder="无点球大战留空">
             </div>
             <div class="form-group">
-              <label class="form-label" for="mtAwayPen">客队点球大战（可选）</label>
+              <label class="form-label" for="mtAwayPen">客队点球大战</label>
               <input type="number" min="0" class="form-input" id="mtAwayPen" value="${existing && existing.away_penalty_score !== null ? existing.away_penalty_score : ''}" placeholder="无点球大战留空">
             </div>
           </div>
@@ -2673,7 +2690,7 @@
       rosterMap.set(Number(t.team_id), t.players || []);
     });
 
-    // 严格仅返回所选球队的球员（优先本届名单，其次本队球员，绝不显示其他球队球员）
+    // 严格仅返回本届赛事该球队的参赛球员，不展示前缀标注与“号”字，仅保留「号码 姓名」
     function buildStrictTeamPlayerOptions(teamId, emptyLabel) {
       const tid = Number(teamId);
       const roster = rosterMap.get(tid) || [];
@@ -2683,18 +2700,12 @@
       roster.forEach((r) => {
         if (!seen.has(r.player_id)) {
           seen.add(r.player_id);
-          opts.push({ id: r.player_id, label: `【本届名单】${r.jersey_number ? `${r.jersey_number}号 ` : ''}${r.player_name}` });
-        }
-      });
-      allPlayers.forEach((p) => {
-        if (playerBelongsToTeam(p, tid) && !seen.has(p.id)) {
-          seen.add(p.id);
-          opts.push({ id: p.id, label: `【本队球员】${p.jersey_number ? `${p.jersey_number}号 ` : ''}${p.name}` });
+          opts.push({ id: r.player_id, label: `${r.jersey_number ? `${r.jersey_number} ` : ''}${r.player_name}` });
         }
       });
 
       if (!opts.length) {
-        return '<option value="">该球队暂无球员，请先在「参赛球队与名单」添加</option>';
+        return '<option value="">本届名单暂无该队球员，请先在「参赛球队与名单」添加</option>';
       }
       return (
         `<option value="">${escapeHtml(emptyLabel || '请选择球员...')}</option>` +
@@ -2709,7 +2720,7 @@
       },
       bodyHtml: `
         <div style="padding:14px;background:#f8fbff;border:1px solid #cbdcf5;border-radius:var(--radius-md);margin-bottom:16px;">
-          <div style="font-weight:800;font-size:14px;color:var(--xjtu-blue-dark);margin-bottom:10px;">+ 录入赛中事件（添加后保留当前表单状态，连续录入更高效）</div>
+          <div style="font-weight:800;font-size:14px;color:var(--xjtu-blue-dark);margin-bottom:10px;">+ 录入赛中事件</div>
           <div class="form-row-3">
             <div class="form-group">
               <label class="form-label" for="evTeam">所属球队 *</label>
@@ -2721,22 +2732,25 @@
             <div class="form-group">
               <label class="form-label" for="evType">事件类型 *</label>
               <select class="form-select" id="evType">
-                <option value="goal">⚽ 进球</option>
-                <option value="penalty_goal">🎯 点球破门</option>
-                <option value="penalty_miss">❌ 失点球</option>
-                <option value="own_goal">🥅 乌龙球</option>
-                <option value="yellow_card">🟨 黄牌</option>
-                <option value="second_yellow_red">🟨🟥 两黄变一红</option>
-                <option value="red_card">🟥 红牌</option>
-                <option value="substitution">🔄 换人</option>
+                <option value="goal">进球</option>
+                <option value="penalty_goal">打进点球</option>
+                <option value="penalty_miss">失点</option>
+                <option value="own_goal">乌龙</option>
+                <option value="yellow_card">黄牌</option>
+                <option value="second_yellow_red">双黄变一红</option>
+                <option value="red_card">红牌</option>
+                <option value="substitution">换人</option>
               </select>
             </div>
             <div class="form-group">
-              <label class="form-label">时间（分钟 + 补时）</label>
-              <div style="display:flex;gap:6px;align-items:center;">
-                <input type="number" min="0" max="180" class="form-input" id="evMin" value="1" style="width:76px;" placeholder="分钟">
+              <label class="form-label">时间</label>
+              <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;">
+                <input type="number" min="0" max="180" class="form-input" id="evMin" value="1" style="width:66px;" placeholder="分钟">
                 <span style="color:var(--text-muted);">+</span>
-                <input type="number" min="0" max="30" class="form-input" id="evExtra" value="0" style="width:64px;" placeholder="补时">
+                <input type="number" min="0" max="30" class="form-input" id="evExtra" value="0" style="width:56px;" placeholder="补时">
+                <label class="checkbox-inline" style="margin-left:2px;font-size:13px;white-space:nowrap;">
+                  <input type="checkbox" id="evHalfTime"> 半场
+                </label>
               </div>
             </div>
           </div>
@@ -2747,22 +2761,22 @@
               <select class="form-select" id="evPlayer"></select>
             </div>
             <div class="form-group" id="evRelatedWrap">
-              <label class="form-label" for="evRelatedPlayer" id="evRelatedLabel">助攻球员（可选）</label>
+              <label class="form-label" for="evRelatedPlayer" id="evRelatedLabel">助攻球员</label>
               <select class="form-select" id="evRelatedPlayer"></select>
             </div>
           </div>
 
           <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
-            <input type="text" class="form-input" id="evNote" placeholder="备注（可选，如 任意球直接破门）" style="flex:1;min-width:180px;">
+            <input type="text" class="form-input" id="evNote" placeholder="备注（如 任意球直接破门）" style="flex:1;min-width:180px;">
             <button type="button" class="btn btn-primary btn-sm" id="evSubmitBtn">+ 添加事件</button>
           </div>
         </div>
 
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:8px;">
-          <strong style="font-size:14px;color:var(--xjtu-blue-dark);">赛中事件时间轴（与前台展示一致）</strong>
+          <strong style="font-size:14px;color:var(--xjtu-blue-dark);">赛中事件时间轴</strong>
           <span class="badge badge-blue" id="evCountBadge">${(match.events || []).length} 条</span>
         </div>
-        <div id="evTimelineMount" style="max-height:340px;overflow-y:auto;border:1px solid var(--border-color);border-radius:var(--radius-md);background:#fafcff;padding:8px;"></div>
+        <div id="evTimelineMount" style="max-height:360px;overflow-y:auto;border:1px solid var(--border-color);border-radius:var(--radius-md);background:#fafcff;padding:8px;"></div>
       `,
       footerHtml: '<button type="button" class="btn btn-primary" id="evDoneBtn">完成关闭</button>',
     });
@@ -2774,22 +2788,31 @@
     const pLabel = document.getElementById('evPlayerLabel');
     const rWrap = document.getElementById('evRelatedWrap');
     const rLabel = document.getElementById('evRelatedLabel');
+    const minInp = document.getElementById('evMin');
+    const extraInp = document.getElementById('evExtra');
+    const halfTimeChk = document.getElementById('evHalfTime');
+
+    halfTimeChk.addEventListener('change', () => {
+      const checked = halfTimeChk.checked;
+      minInp.disabled = checked;
+      extraInp.disabled = checked;
+    });
 
     function refreshPlayerSelects() {
       const tid = Number(teamSel.value);
       pSel.innerHTML = buildStrictTeamPlayerOptions(tid, '请选择球员...');
-      rSel.innerHTML = buildStrictTeamPlayerOptions(tid, '无 / 可选');
+      rSel.innerHTML = buildStrictTeamPlayerOptions(tid, '无');
     }
 
     function refreshLabelsByType() {
       const t = typeSel.value;
       if (t === 'goal') {
         pLabel.textContent = '进球球员 *';
-        rLabel.textContent = '助攻球员（可选）';
+        rLabel.textContent = '助攻球员';
         rWrap.classList.remove('hidden');
       } else if (t === 'penalty_goal') {
         pLabel.textContent = '点球进球球员 *';
-        rLabel.textContent = '造点球员（可选）';
+        rLabel.textContent = '助攻 / 造点球员';
         rWrap.classList.remove('hidden');
       } else if (t === 'penalty_miss') {
         pLabel.textContent = '失点球员 *';
@@ -2802,7 +2825,7 @@
         rWrap.classList.add('hidden');
       } else if (t === 'substitution') {
         pLabel.textContent = '换上球员 *';
-        rLabel.textContent = '被换下球员';
+        rLabel.textContent = '换下球员';
         rWrap.classList.remove('hidden');
       }
     }
@@ -2821,29 +2844,22 @@
 
       mount.innerHTML = `
         <div class="timeline-team-legend">
-          <div class="timeline-legend-home">${escapeHtml(curMatch.home_team_name || '主队')}</div>
+          <div class="timeline-legend-home team-name-text">${escapeHtml(curMatch.home_team_name || '主队')}</div>
           <div style="text-align:center;color:var(--text-muted);font-size:11.5px;">时间</div>
-          <div class="timeline-legend-away">${escapeHtml(curMatch.away_team_name || '客队')}</div>
+          <div class="timeline-legend-away team-name-text">${escapeHtml(curMatch.away_team_name || '客队')}</div>
         </div>
         <div class="match-timeline">
           ${events
             .map((ev) => {
               const isHome = Number(ev.team_id) === Number(curMatch.home_team_id);
+              const isHt = Boolean(ev.is_halftime);
               const delBtn = `<button type="button" class="timeline-del-btn" data-del-ev="${ev.id}" title="删除此事件">&times;</button>`;
-              const bubble = `
-                <div class="timeline-bubble">
-                  ${
-                    isHome
-                      ? `${delBtn}<span>${formatAdminEventText(ev)}</span><span style="font-size:15px;">${getEventIcon(ev.event_type)}</span>`
-                      : `<span style="font-size:15px;">${getEventIcon(ev.event_type)}</span><span>${formatAdminEventText(ev)}</span>${delBtn}`
-                  }
-                </div>
-              `;
+              const bubble = `<div class="timeline-bubble is-icon-right">${renderAdminEventRowsHtml(ev)}</div>`;
               return `
                 <div class="timeline-row">
-                  <div class="timeline-side timeline-side-home">${isHome ? bubble : ''}</div>
-                  <div class="timeline-axis"><span class="timeline-min-pill">${escapeHtml(ev.minute_label)}</span></div>
-                  <div class="timeline-side timeline-side-away">${!isHome ? bubble : ''}</div>
+                  <div class="timeline-side timeline-side-home">${isHome ? `${delBtn}${bubble}` : ''}</div>
+                  <div class="timeline-axis"><span class="timeline-min-pill${isHt ? ' is-halftime' : ''}">${escapeHtml(ev.minute_label)}</span></div>
+                  <div class="timeline-side timeline-side-away">${!isHome ? `${bubble}${delBtn}` : ''}</div>
                 </div>
               `;
             })
@@ -2883,11 +2899,13 @@
     typeSel.addEventListener('change', refreshLabelsByType);
 
     document.getElementById('evSubmitBtn').addEventListener('click', async () => {
+      const isHt = halfTimeChk.checked;
       const payload = {
         team_id: Number(teamSel.value),
         event_type: typeSel.value,
-        minute: Number(document.getElementById('evMin').value || 0),
-        extra_minute: Number(document.getElementById('evExtra').value || 0),
+        is_halftime: isHt,
+        minute: isHt ? 0 : Number(minInp.value || 0),
+        extra_minute: isHt ? 0 : Number(extraInp.value || 0),
         player_id: Number(pSel.value || 0),
         related_player_id: !rWrap.classList.contains('hidden') && rSel.value ? Number(rSel.value) : null,
         note: document.getElementById('evNote').value.trim(),
@@ -2897,7 +2915,6 @@
         await apiFetch(`/api/admin/matches/${matchId}/events`, { method: 'POST', body: payload });
         dirty = true;
         showToast('赛中事件已记录', 'success', 1800);
-        // 仅刷新下方时间轴，保留上方所有已填状态，不复原表单！
         await refreshTimelineOnly();
       } catch (err) {
         showToast(err.message || '添加失败', 'error');

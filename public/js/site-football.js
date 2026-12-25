@@ -112,6 +112,50 @@
     return `<span class="jersey-num-badge${small ? ' is-sm' : ''}">${escapeHtml(val)}</span>`;
   }
 
+  function renderPlayerRoleBadges({ isSpecial, isCaptain, isGoalkeeper } = {}) {
+    let html = '';
+    if (isSpecial) html += '<span class="player-role-badge is-special" title="足球特长生">T</span>';
+    if (isCaptain) html += '<span class="player-role-badge is-captain" title="队长">C</span>';
+    if (isGoalkeeper) html += '<span class="player-role-badge is-gk" title="守门员">GK</span>';
+    return html;
+  }
+
+  function renderEventSvgIcon(type, size = 18) {
+    const s = Number(size) || 18;
+    const cls = 'ev-svg-icon';
+    if (type === 'goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#46d35a"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+    }
+    if (type === 'assist') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 17.5c-.9-.4-1.3-1.4-.9-2.3l3.9-9.1c.3-.7 1.1-1 1.8-.6l2.4 1.4 1.2-2.6c.4-.8 1.4-1.1 2.1-.6l4.6 3.2c.9.6 1 1.9.3 2.7l-7.2 7.8c-.7.8-1.9 1-2.9.6l-5.3-.5z" fill="#f5a623"/><path d="M12.2 7.8l2.5 1.7M10.7 10.3l2.5 1.7" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/><path d="M14.2 17.6h3.6M13.2 20.6h6.8" stroke="#f5a623" stroke-width="2" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'sub_in') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,4 21,19 3,19" fill="#4ade80"/></svg>`;
+    }
+    if (type === 'sub_out') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,20 21,5 3,5" fill="#ef4444"/></svg>`;
+    }
+    if (type === 'penalty_goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6.2" fill="#46d35a"/><polygon points="12,11.6 14.6,13.5 13.6,16.5 10.4,16.5 9.4,13.5" fill="#ffffff"/><path d="M12 8.8v2.8M17.5 12.8l-2.9.7M15.8 19l-2.2-2.5M8.2 19l2.2-2.5M6.5 12.8l2.9.7" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'penalty_miss') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6" fill="#46d35a" opacity="0.88"/><polygon points="12,11.9 14.4,13.6 13.5,16.4 10.5,16.4 9.6,13.6" fill="#ffffff"/><path d="M6.8 9.2l10.4 10.6M17.2 9.2L6.8 19.8" stroke="#ef4444" stroke-width="2.7" stroke-linecap="round"/></svg>`;
+    }
+    if (type === 'own_goal') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#9ca3af"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+    }
+    if (type === 'yellow_card') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.2" fill="#f5a623"/></svg>`;
+    }
+    if (type === 'red_card') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.2" fill="#ef4444"/></svg>`;
+    }
+    if (type === 'second_yellow_red') {
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="3.4" y="5.8" width="10.2" height="15.2" rx="1.8" fill="#f5a623" transform="rotate(-14 8.5 13.4)"/><rect x="8.6" y="3.2" width="11" height="16.8" rx="2" fill="#ef4444"/></svg>`;
+    }
+    return '';
+  }
+
   function renderArchiveStatusBadge(status) {
     const isOngoing = status === '进行中';
     return `<span class="${isOngoing ? 'badge-status-ongoing' : 'badge-status-finished'}">${isOngoing ? '进行中' : '已结束'}</span>`;
@@ -281,60 +325,44 @@
     window.requestAnimationFrame(() => syncTicker(false));
   }
 
-  function getEventIcon(type) {
-    if (type === 'goal') return '⚽';
-    if (type === 'penalty_goal') return '🎯';
-    if (type === 'own_goal') return '🥅';
-    if (type === 'penalty_miss') return '❌';
-    if (type === 'assist') return '👟';
-    if (type === 'yellow_card') return '🟨';
-    if (type === 'second_yellow_red') return '🟨🟥';
-    if (type === 'red_card') return '🟥';
-    if (type === 'substitution') return '🔄';
-    return '•';
-  }
+  function renderEventRowsHtml(ev) {
+    const pBadge = renderJerseyBadge(ev.player_jersey, true);
+    const pName = ev.player_id
+      ? `<a href="#/players/${ev.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(ev.player_name || '球员')}</a>`
+      : `<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
+    const pWho = `<span class="timeline-ev-who">${pBadge}${pName}${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
 
-  function formatEventDescriptionHtml(ev) {
-    const pNum = ev.player_jersey ? `${renderJerseyBadge(ev.player_jersey, true)} ` : '';
-    const rNum = ev.related_player_jersey ? `${renderJerseyBadge(ev.related_player_jersey, true)} ` : '';
-    const pLink = ev.player_id
-      ? `${pNum}<a href="#/players/${ev.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(ev.player_name || '球员')}</a>`
-      : `${pNum}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
-    const rLink = ev.related_player_id
-      ? `${rNum}<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name || '球员')}</a>`
+    const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
+    const rName = ev.related_player_id
+      ? `<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name || '球员')}</a>`
       : ev.related_player_name
-      ? `${rNum}<span class="player-name-text">${escapeHtml(ev.related_player_name)}</span>`
+      ? `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
+      : '';
+    const rWho = rName
+      ? `<span class="timeline-ev-who">${rBadge}${rName}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
       : '';
 
-    let detail = '';
-    if (ev.event_type === 'goal') {
-      detail = `${pLink} 进球${rLink ? ` <span style="color:var(--text-muted);font-size:12px;">（助攻：${rLink}）</span>` : ''}`;
-    } else if (ev.event_type === 'penalty_goal') {
-      detail = `${pLink} 点球破门${rLink ? ` <span style="color:var(--text-muted);font-size:12px;">（造点：${rLink}）</span>` : ''}`;
-    } else if (ev.event_type === 'penalty_miss') {
-      detail = `${pLink} 失点球`;
-    } else if (ev.event_type === 'own_goal') {
-      detail = `${pLink} 乌龙球`;
-    } else if (ev.event_type === 'assist') {
-      detail = `${pLink} 助攻`;
-    } else if (ev.event_type === 'yellow_card') {
-      detail = `${pLink} 黄牌`;
-    } else if (ev.event_type === 'second_yellow_red') {
-      detail = `${pLink} 两黄变一红`;
-    } else if (ev.event_type === 'red_card') {
-      detail = `${pLink} 红牌`;
-    } else if (ev.event_type === 'substitution') {
-      detail = `上 ${pLink}${rLink ? ` <span style="color:var(--text-muted);font-size:12px;">/ 下 ${rLink}</span>` : ''}`;
+    const rows = [];
+    if (ev.event_type === 'substitution') {
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
+      if (rWho) {
+        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+      }
+    } else if (ev.event_type === 'goal' || ev.event_type === 'penalty_goal') {
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="${ev.event_type === 'penalty_goal' ? '打进点球' : '进球'}">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
+      if (rWho) {
+        rows.push(`<div class="timeline-ev-line is-sub">${rWho}<span class="timeline-ev-ic" title="助攻">${renderEventSvgIcon('assist', 17)}</span></div>`);
+      }
     } else {
-      detail = `${pLink} ${escapeHtml(ev.event_label || ev.event_type)}`;
+      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="${escapeHtml(ev.event_label || '')}">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
     }
     if (ev.note) {
-      detail += ` <span style="font-size:12px;color:var(--text-muted);">· ${escapeHtml(ev.note)}</span>`;
+      rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
     }
-    return detail;
+    return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
 
-  /* ---------- 左右分列赛中事件时间轴（主队在左、时间居中、客队在右） ---------- */
+  /* ---------- 左右分列赛中事件时间轴（主队在左、时间居中、客队在右，所有图形标识统一居卡片最右侧） ---------- */
   function renderMatchTimelineHtml(match) {
     const events = Array.isArray(match.events) ? match.events : [];
     if (!events.length) {
@@ -350,15 +378,12 @@
         ${events
           .map((ev) => {
             const isHome = Number(ev.team_id) === Number(match.home_team_id);
-            const bubble = `
-              <div class="timeline-bubble">
-                ${isHome ? `<span>${formatEventDescriptionHtml(ev)}</span><span style="font-size:15px;">${getEventIcon(ev.event_type)}</span>` : `<span style="font-size:15px;">${getEventIcon(ev.event_type)}</span><span>${formatEventDescriptionHtml(ev)}</span>`}
-              </div>
-            `;
+            const isHt = Boolean(ev.is_halftime);
+            const bubble = `<div class="timeline-bubble is-icon-right">${renderEventRowsHtml(ev)}</div>`;
             return `
               <div class="timeline-row">
                 <div class="timeline-side timeline-side-home">${isHome ? bubble : ''}</div>
-                <div class="timeline-axis"><span class="timeline-min-pill">${escapeHtml(ev.minute_label)}</span></div>
+                <div class="timeline-axis"><span class="timeline-min-pill${isHt ? ' is-halftime' : ''}">${escapeHtml(ev.minute_label)}</span></div>
                 <div class="timeline-side timeline-side-away">${!isHome ? bubble : ''}</div>
               </div>
             `;
@@ -474,15 +499,16 @@
     const backLabel = (returnInfo && returnInfo.label) || '← 返回赛事详情';
 
     const eventLegendItems = [
-      { icon: '⚽', label: '进球' },
-      { icon: '🎯', label: '点球破门' },
-      { icon: '❌', label: '失点球' },
-      { icon: '🥅', label: '乌龙球' },
-      { icon: '👟', label: '助攻' },
-      { icon: '🟨', label: '黄牌' },
-      { icon: '🟨🟥', label: '两黄变一红' },
-      { icon: '🟥', label: '红牌' },
-      { icon: '🔄', label: '换人' },
+      { type: 'goal', label: '进球' },
+      { type: 'assist', label: '助攻' },
+      { type: 'sub_out', label: '换下' },
+      { type: 'sub_in', label: '换上' },
+      { type: 'penalty_goal', label: '打进点球' },
+      { type: 'penalty_miss', label: '失点' },
+      { type: 'own_goal', label: '乌龙' },
+      { type: 'yellow_card', label: '黄牌' },
+      { type: 'red_card', label: '红牌' },
+      { type: 'second_yellow_red', label: '双黄变一红' },
     ];
 
     mainEl.innerHTML = `
@@ -535,7 +561,7 @@
           <div class="match-event-legend-grid">
             ${eventLegendItems
               .map(
-                (it) => `<span class="match-legend-chip"><span class="match-legend-icon">${it.icon}</span><span>${it.label}</span></span>`
+                (it) => `<span class="match-legend-chip"><span class="match-legend-icon">${renderEventSvgIcon(it.type, 18)}</span><span>${it.label}</span></span>`
               )
               .join('')}
           </div>
@@ -977,7 +1003,7 @@
                 <span class="badge ${idx === 0 ? 'badge-gold' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(s.jersey_number, true)}
-                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>${renderPlayerRoleBadges({ isSpecial: s.is_special_athlete })}
                 <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.team_name || '')}</span>
               </div>
               <strong style="color:var(--xjtu-blue);white-space:nowrap;">${s.goals} 球${s.penalties > 0 ? `（${s.penalties}点）` : ''}</strong>
@@ -1008,7 +1034,7 @@
                 <span class="badge ${idx < 3 ? 'badge-blue' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(a.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(a.jersey_number, true)}
-                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.player_name)}</span>${renderPlayerRoleBadges({ isSpecial: a.is_special_athlete })}
                 <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(a.team_name || '')}</span>
               </div>
               <strong style="color:var(--pitch-green);white-space:nowrap;">${a.assists} 次</strong>
@@ -1038,7 +1064,7 @@
                 <span class="badge badge-gray">${idx + 1}</span>
                 <img src="${escapeHtml(c.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(c.jersey_number, true)}
-                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</span>
+                <span class="player-name-text" style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.player_name)}</span>${renderPlayerRoleBadges({ isSpecial: c.is_special_athlete })}
                 <span class="team-name-text" style="font-size:12px;opacity:.75;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(c.team_name || '')}</span>
               </div>
               <span style="white-space:nowrap;font-weight:700;">🟥 ${c.red_cards} · 🟨 ${c.yellow_cards}</span>
@@ -1341,10 +1367,10 @@
                     <tr>
                       <td><span class="badge ${rankCls}">${idx + 1}</span></td>
                       <td>
-                        <div style="display:flex;align-items:center;gap:9px;">
+                        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
                           <img src="${escapeHtml(row.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(row.player_name)}" class="lb-avatar" style="width:36px;height:36px;" loading="lazy">
                           ${renderJerseyBadge(row.jersey_number)}
-                          <a href="#/players/${row.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(row.player_name)}</a>
+                          <a href="#/players/${row.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(row.player_name)}</a>${renderPlayerRoleBadges({ isSpecial: row.is_special_athlete })}
                         </div>
                       </td>
                       <td>
@@ -1474,11 +1500,11 @@
                     <a href="#/players/${p.player_id}" class="roster-player-chip">
                       <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.player_name)}" class="roster-player-avatar" loading="lazy">
                       <div style="min-width:0;">
-                        <div style="font-weight:700;font-size:14px;display:flex;align-items:center;gap:6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                          ${renderJerseyBadge(p.jersey_number, true)}<span class="player-name-text" style="overflow:hidden;text-overflow:ellipsis;">${escapeHtml(p.player_name)}</span>
+                        <div style="font-weight:700;font-size:14px;display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                          ${renderJerseyBadge(p.jersey_number, true)}<span class="player-name-text">${escapeHtml(p.player_name)}</span>${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete, isCaptain: p.is_captain, isGoalkeeper: p.is_goalkeeper })}
                         </div>
                         <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                          ${[p.position, p.class_name].filter(Boolean).map(escapeHtml).join(' · ') || '参赛球员'}
+                          ${escapeHtml(p.class_name || '') || '参赛球员'}
                         </div>
                       </div>
                     </a>
@@ -1795,6 +1821,7 @@
                       <div style="min-width:0;flex:1;">
                         <div style="font-weight:700;font-size:14.5px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                           <span class="player-name-text">${escapeHtml(p.name)}</span>
+                          ${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
                           <span class="badge ${p.career_status === '退役' ? 'badge-gray' : 'badge-green'}" style="padding:1px 6px;font-size:11px;">${escapeHtml(p.career_status || '现役')}</span>
                         </div>
                       </div>
@@ -2025,8 +2052,9 @@
         <div class="player-card-top">
           <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.name)}" class="player-card-photo" loading="lazy">
           <div class="player-card-meta">
-            <h3 class="player-card-name" style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;margin-bottom:8px;">
+            <h3 class="player-card-name" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
               <span class="player-name-text">${escapeHtml(p.name)}</span>
+              ${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
               <span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}" style="font-size:11px;padding:2px 7px;">${escapeHtml(p.career_status || '现役')}</span>
             </h3>
             <div style="display:flex;gap:6px;flex-wrap:wrap;">
@@ -2061,6 +2089,7 @@
                     <div class="sidebar-rank-info">
                       <div class="sidebar-rank-name" style="display:flex;align-items:center;gap:5px;">
                         <span class="player-name-text" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.name)}</span>
+                        ${renderPlayerRoleBadges({ isSpecial: s.is_special_athlete })}
                         <span class="badge ${isRetired ? 'badge-gray' : 'badge-green'}" style="font-size:10px;padding:1px 6px;flex-shrink:0;">${escapeHtml(s.career_status || '现役')}</span>
                       </div>
                       <div class="sidebar-rank-meta team-name-text" style="opacity:.8;">${escapeHtml(s.team_name || '西交大足协')}</div>
@@ -2216,8 +2245,6 @@
           <div style="flex:1;min-width:220px;">
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
               <span class="badge ${p.career_status === '退役' ? 'badge-gray' : 'badge-green'}">${escapeHtml(p.career_status || '现役')}</span>
-              ${p.jersey_number ? `${renderJerseyBadge(p.jersey_number)}<span style="font-size:12.5px;font-weight:700;color:var(--xjtu-blue-dark);">号</span>` : ''}
-              ${p.position ? `<span class="badge badge-gray">${escapeHtml(p.position)}</span>` : ''}
               ${
                 p.college_team
                   ? `<a href="#/teams/${p.college_team.id}" class="badge badge-blue">书院队：${escapeHtml(p.college_team.name)}</a>`
@@ -2227,7 +2254,9 @@
                 .map((ht) => `<a href="#/teams/${ht.id}" class="badge badge-green">老乡杯队：${escapeHtml(ht.name)}</a>`)
                 .join('')}
             </div>
-            <h1 class="player-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(p.name)}</h1>
+            <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
+              ${renderJerseyBadge(p.jersey_number)}<span class="player-name-text">${escapeHtml(p.name)}</span>${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
+            </h1>
             <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--text-secondary);margin-bottom:8px;">
               ${p.student_id ? `<span><strong>学号：</strong>${escapeHtml(p.student_id)}</span>` : ''}
               ${p.class_name ? `<span><strong>所属班级：</strong>${escapeHtml(p.class_name)}</span>` : ''}
@@ -2327,7 +2356,7 @@
                     )
                     .join('')}
                 </div>`
-              : `<p style="margin:0;color:var(--text-muted);font-size:14px;">${p.base_goals > 0 ? `暂无绑定赛事明细（含基础历史进球 ${p.base_goals} 球）` : '暂无已绑定的赛事进球记录'}</p>`
+              : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无已绑定的赛事进球记录</p>'
           }
         </article>
 
@@ -2344,7 +2373,7 @@
                         <span class="badge badge-blue">${escapeHtml(r.academic_year)}</span>
                         <strong>${escapeHtml(r.archive_title)}</strong>
                       </div>
-                      <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 <span class="team-name-text" style="font-weight:700;">${escapeHtml(r.team_name)}</span>${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}</span>
+                      <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 <span class="team-name-text" style="font-weight:700;">${escapeHtml(r.team_name)}</span>${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}${renderPlayerRoleBadges({ isCaptain: r.is_captain, isGoalkeeper: r.is_goalkeeper })}</span>
                     </a>
                   `
                     )
@@ -2360,6 +2389,8 @@
   global.SiteFootball = {
     formatDateRange,
     renderJerseyBadge,
+    renderPlayerRoleBadges,
+    renderEventSvgIcon,
     renderArchiveStatusBadge,
     renderMedalIcon,
     renderGoldenBootIcon,

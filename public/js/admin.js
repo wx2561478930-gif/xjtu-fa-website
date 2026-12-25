@@ -1842,7 +1842,7 @@
           </div>
         </div>
 
-        <div class="form-row-3">
+        <div class="form-row-2">
           <div class="form-group">
             <label class="form-label" for="arStatus">赛事状态 *</label>
             <select class="form-select" id="arStatus">
@@ -1851,8 +1851,15 @@
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label" for="arGroupAdvance">小组前 N 名晋级 <span style="font-weight:400;color:var(--text-muted);">（0 关闭）</span></label>
-            <input type="number" min="0" max="16" class="form-input" id="arGroupAdvance" value="${existing && existing.group_advance_count !== undefined ? Number(existing.group_advance_count) : 2}">
+            <label class="form-label" for="arHalfTime">半场时间（分钟）</label>
+            <input type="number" min="5" max="90" class="form-input" id="arHalfTime" value="${existing && existing.half_time_minutes !== undefined ? Number(existing.half_time_minutes) : 45}" placeholder="默认 45">
+          </div>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="arGroupAdvance">小组前 N 名晋级</label>
+            <input type="number" min="0" max="16" class="form-input" id="arGroupAdvance" value="${existing && existing.group_advance_count !== undefined ? Number(existing.group_advance_count) : 2}" placeholder="0 表示关闭">
           </div>
           <div class="form-group">
             <label class="form-label" for="arCampus">校区 / 场地</label>
@@ -1876,7 +1883,7 @@
         </div>
 
         <div style="padding:12px 14px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);margin-bottom:16px;">
-          <div style="font-size:13.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:10px;">个人奖项（自动计入获奖选手荣誉）</div>
+          <div style="font-size:13.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:10px;">个人奖项</div>
           <div class="form-row-2" style="margin-bottom:10px;">
             <div class="form-group" style="margin-bottom:0;">
               <label class="form-label" for="arGbTeamId">🥇 金靴奖 · 所属球队</label>
@@ -1998,7 +2005,7 @@
         list
           .map(
             (p) =>
-              `<option value="${p.id}" ${Number(initialPlayerId) === p.id ? 'selected' : ''}>${p.num ? `${escapeHtml(p.num)}号 ` : ''}${escapeHtml(p.name)}</option>`
+              `<option value="${p.id}" ${Number(initialPlayerId) === p.id ? 'selected' : ''}>${p.num ? `${escapeHtml(p.num)} ` : ''}${escapeHtml(p.name)}</option>`
           )
           .join('');
     }
@@ -2095,6 +2102,7 @@
         academic_year: `${document.getElementById('arYearStart').value}-${document.getElementById('arYearEnd').value}学年`,
         event_type: document.getElementById('arType').value,
         event_status: document.getElementById('arStatus').value,
+        half_time_minutes: Math.max(5, Math.min(90, parseInt(document.getElementById('arHalfTime').value || '45', 10) || 45)),
         group_advance_count: Math.max(0, Math.min(16, parseInt(document.getElementById('arGroupAdvance').value || '0', 10) || 0)),
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
@@ -2219,7 +2227,7 @@
 
           <!-- 页首会徽横栏背景与右对齐其他标识设置 -->
           <div style="margin:18px 0;padding:16px;border:1px solid var(--border-color);border-radius:var(--radius-md);background:#fafcff;">
-            <div style="font-size:14.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">页首品牌横栏设置（背景与右对齐其他标识）</div>
+            <div style="font-size:14.5px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:12px;">页首品牌横栏设置</div>
             <div class="form-row-2">
               <div class="form-group">
                 <label class="form-label">横栏背景色</label>
@@ -2227,12 +2235,12 @@
                   <input type="color" id="stHeaderBgColor" value="${escapeHtml(headerBgColor)}" style="width:46px;height:38px;padding:2px;border:1px solid var(--border-strong);border-radius:6px;background:#fff;cursor:pointer;">
                   <input type="text" class="form-input" id="stHeaderBgColorText" value="${escapeHtml(headerBgColor)}" placeholder="#ffffff" style="width:130px;">
                   <label class="checkbox-inline" style="font-size:13px;font-weight:500;color:var(--text-secondary);">
-                    <input type="checkbox" id="stHeaderBgDark" ${headerBgDark ? 'checked' : ''}> 深色背景（反白名称图）
+                    <input type="checkbox" id="stHeaderBgDark" ${headerBgDark ? 'checked' : ''}> 深色背景
                   </label>
                 </div>
               </div>
               <div class="form-group">
-                <label class="form-label">横栏背景图（可选）</label>
+                <label class="form-label">横栏背景图</label>
                 <div class="upload-preview-box" style="padding:8px 10px;">
                   <img src="${escapeHtml(s.header_bg_image || '/assets/hero-default.svg')}" alt="横栏背景预览" class="upload-thumb upload-thumb-wide" id="stHeaderBgImgPrev" style="height:48px;width:96px;${s.header_bg_image ? '' : 'opacity:0.35;'}">
                   <input type="hidden" id="stHeaderBgImgUrl" value="${escapeHtml(s.header_bg_image || '')}">
@@ -2247,7 +2255,7 @@
 
             <div class="form-group" style="margin-bottom:0;">
               <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:8px;">
-                <label class="form-label" style="margin:0;">页首右侧其他标识（右对齐展示）</label>
+                <label class="form-label" style="margin:0;">页首右侧其他标识</label>
                 <div>
                   <input type="file" id="stAddHeaderLogoFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
                   <button type="button" class="btn btn-outline btn-sm" id="stAddHeaderLogoBtn">+ 上传添加标识</button>
@@ -2258,7 +2266,7 @@
           </div>
 
           <div class="form-group">
-            <label class="form-label">默认首页背景图 <span style="font-weight:400;color:var(--text-muted);">（无滚动新闻时显示）</span></label>
+            <label class="form-label">默认首页背景图</label>
             <div class="upload-preview-box">
               <img src="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}" alt="Hero" class="upload-thumb upload-thumb-wide" id="stHeroPrev">
               <input type="hidden" id="stHeroUrl" value="${escapeHtml(s.hero_image_url || '/assets/hero-default.svg')}">
@@ -3738,8 +3746,8 @@
             : ''
         }
         <div class="form-group">
-          <label class="form-label" for="uPassword">${isEdit ? '重置密码' : '初始密码（至少 6 位）*'}</label>
-          <input type="password" class="form-input" id="uPassword" placeholder="${isEdit ? '留空表示不修改' : '请设置初始密码'}">
+          <label class="form-label" for="uPassword">${isEdit ? '重置密码' : '初始密码 *'}</label>
+          <input type="password" class="form-input" id="uPassword" placeholder="${isEdit ? '留空表示不修改' : '请设置至少 6 位初始密码'}">
         </div>
       `,
       footerHtml: `

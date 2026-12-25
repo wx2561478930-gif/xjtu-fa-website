@@ -125,6 +125,7 @@ function formatArchive(row, includeContent = false) {
     event_type: row.event_type,
     event_status: row.event_status || '已结束',
     group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
+    half_time_minutes: row.half_time_minutes !== null && row.half_time_minutes !== undefined ? Number(row.half_time_minutes) : 45,
     title: row.title,
     event_date: row.event_date,
     end_date: row.end_date || '',
@@ -629,9 +630,9 @@ router.get('/players', (req, res) => {
       student_id: r.student_id || '',
       class_name: r.class_name || '',
       photo_url: r.photo_url || '',
-      position: r.position || '',
       jersey_number: r.jersey_number || '',
       career_status: r.career_status || '现役',
+      is_special_athlete: Number(r.is_special_athlete) === 1,
       college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
       hometown_team: hometownTeams[0] || null,
       hometown_teams: hometownTeams,
@@ -657,6 +658,7 @@ router.get('/players', (req, res) => {
       name: p.name,
       photo_url: p.photo_url,
       career_status: p.career_status || '现役',
+      is_special_athlete: Boolean(p.is_special_athlete),
       goals: p.goals,
       assists: p.assists,
       team_name:
@@ -746,7 +748,7 @@ router.get('/search', (req, res) => {
   const teamLookupMap = new Map(db.all('SELECT id, name, logo_url FROM teams').map((t) => [Number(t.id), t]));
   const players = db
     .all(
-      `SELECT id, name, student_id, class_name, photo_url, position, jersey_number, career_status, college_team_id, hometown_team_id, hometown_team_ids_json
+      `SELECT id, name, student_id, class_name, photo_url, jersey_number, career_status, is_special_athlete, college_team_id, hometown_team_id, hometown_team_ids_json
        FROM players
        WHERE name LIKE ? OR student_id LIKE ? OR class_name LIKE ?
        ORDER BY id DESC LIMIT 12`,
@@ -765,9 +767,9 @@ router.get('/search', (req, res) => {
         student_id: p.student_id || '',
         class_name: p.class_name || '',
         photo_url: p.photo_url || '',
-        position: p.position || '',
         jersey_number: p.jersey_number || '',
         career_status: p.career_status || '现役',
+        is_special_athlete: Number(p.is_special_athlete) === 1,
         college_team: ct ? { id: Number(ct.id), name: ct.name, logo_url: ct.logo_url || '' } : null,
         hometown_team: hts[0] || null,
         hometown_teams: hts,

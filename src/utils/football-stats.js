@@ -11,12 +11,12 @@ function safeJsonParse(raw, fallback) {
 
 const EVENT_TYPE_LABELS = {
   goal: '进球',
-  penalty_goal: '点球破门',
-  own_goal: '乌龙球',
-  penalty_miss: '失点球',
+  penalty_goal: '打进点球',
+  own_goal: '乌龙',
+  penalty_miss: '失点',
   assist: '助攻',
   yellow_card: '黄牌',
-  second_yellow_red: '两黄变一红',
+  second_yellow_red: '双黄变一红',
   red_card: '红牌',
   substitution: '换人',
 };
@@ -36,8 +36,8 @@ function parseHometownTeamIds(row) {
   return Array.from(set);
 }
 
-// 公平竞赛积分：黄牌 -1 分，两黄变一红 -3 分，直接红牌 -4 分（分值越高越靠前）
-// 兼容管理员同时录入「黄牌 + 两黄变一红」与仅录入「两黄变一红」两种习惯，单场单人不重复多扣
+// 公平竞赛积分：黄牌 -1 分，双黄变一红 -3 分，直接红牌 -4 分（分值越高越靠前）
+// 兼容管理员同时录入「黄牌 + 双黄变一红」与仅录入「双黄变一红」两种习惯，单场单人不重复多扣
 function computeFairPlayPoints(events) {
   if (!Array.isArray(events) || !events.length) return 0;
   const byMatchPlayer = new Map();
@@ -384,7 +384,8 @@ function computeArchiveFinalStandings(archRow, enrolledTeams, matches, knockoutR
   });
 }
 
-function formatMinuteLabel(minute, extraMinute) {
+function formatMinuteLabel(minute, extraMinute, isHalftime = false) {
+  if (isHalftime) return '半场';
   const m = Number(minute || 0);
   const ex = Number(extraMinute || 0);
   if (ex > 0) return `${m}+${ex}'`;
@@ -584,7 +585,7 @@ function getAllTeamStatsMap() {
     }
   }
 
-  // 统计各队累计红黄牌（含两黄变一红）
+  // 统计各队累计红黄牌（含双黄变一红）
   const cardEvents = db.all(
     `SELECT e.id, e.match_id, e.team_id, e.player_id, e.event_type, m.archive_id
      FROM match_events e
@@ -1023,44 +1024,61 @@ function enrichMatchEvents(matchIds) {
   const placeholders = matchIds.map(() => '?').join(',');
   const rows = db.all(
     `SELECT e.*,
+            a.half_time_minutes,
             p.name AS player_name,
+            p.is_special_athlete AS player_is_special,
             COALESCE(NULLIF(ar1.jersey_number, ''), p.jersey_number, '') AS player_jersey,
             rp.name AS related_player_name,
+            rp.is_special_athlete AS related_player_is_special,
             COALESCE(NULLIF(ar2.jersey_number, ''), rp.jersey_number, '') AS related_player_jersey,
             t.name AS team_name
      FROM match_events e
      INNER JOIN matches m ON m.id = e.match_id
+     LEFT JOIN archives a ON a.id = m.archive_id
      LEFT JOIN players p ON p.id = e.player_id
      LEFT JOIN players rp ON rp.id = e.related_player_id
      LEFT JOIN archive_rosters ar1 ON ar1.archive_id = m.archive_id AND ar1.team_id = e.team_id AND ar1.player_id = e.player_id
      LEFT JOIN archive_rosters ar2 ON ar2.archive_id = m.archive_id AND ar2.team_id = e.team_id AND ar2.player_id = e.related_player_id
      LEFT JOIN teams t ON t.id = e.team_id
-     WHERE e.match_id IN (${placeholders})
-     ORDER BY e.minute ASC, e.extra_minute ASC, e.id ASC`,
+     WHERE e.match_id IN (${placeholders})`,
     matchIds
   );
 
   for (const r of rows) {
     const mid = Number(r.match_id);
     if (!map.has(mid)) map.set(mid, []);
+    const isHalf = Number(r.is_halftime || 0) === 1;
+    const halfMin = Math.min(90, Math.max(5, Number(r.half_time_minutes || 45)));
+    const minute = Number(r.minute || 0);
+    const extraMinute = Number(r.extra_minute || 0);
+    const period = isHalf ? 2 : minute <= halfMin ? 1 : 3;
     map.get(mid).push({
       id: Number(r.id),
       match_id: mid,
       team_id: Number(r.team_id),
       team_name: r.team_name || '',
-      minute: Number(r.minute || 0),
-      extra_minute: Number(r.extra_minute || 0),
-      minute_label: formatMinuteLabel(r.minute, r.extra_minute),
+      minute,
+      extra_minute: extraMinute,
+      is_halftime: isHalf,
+      period,
+      minute_label: formatMinuteLabel(minute, extraMinute, isHalf),
       event_type: r.event_type,
       event_label: EVENT_TYPE_LABELS[r.event_type] || r.event_type,
       player_id: r.player_id ? Number(r.player_id) : null,
       player_name: r.player_name || '',
       player_jersey: r.player_jersey || '',
+      player_is_special: Number(r.player_is_special || 0) === 1,
       related_player_id: r.related_player_id ? Number(r.related_player_id) : null,
       related_player_name: r.related_player_name || '',
       related_player_jersey: r.related_player_jersey || '',
+      related_player_is_special: Number(r.related_player_is_special || 0) === 1,
       note: r.note || '',
     });
+  }
+
+  // 上半场 (<= half_time_minutes，含补时) -> 半场 (is_halftime) -> 下半场 (> half_time_minutes)
+  for (const list of map.values()) {
+    list.sort((a, b) => a.period - b.period || a.minute - b.minute || a.extra_minute - b.extra_minute || a.id - b.id);
   }
   return map;
 }
@@ -1069,7 +1087,7 @@ function enrichMatchesList(rows) {
   if (!Array.isArray(rows) || !rows.length) return [];
   const teamRows = db.all('SELECT id, name, logo_url, category FROM teams');
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
-  const archRows = db.all('SELECT id, title, academic_year FROM archives');
+  const archRows = db.all('SELECT id, title, academic_year, half_time_minutes FROM archives');
   const archMap = new Map(archRows.map((a) => [Number(a.id), a]));
 
   const matchIds = rows.map((r) => Number(r.id));
@@ -1085,6 +1103,7 @@ function enrichMatchesList(rows) {
       archive_id: Number(m.archive_id),
       archive_title: arch ? arch.title : '',
       academic_year: arch ? arch.academic_year : '',
+      half_time_minutes: arch && arch.half_time_minutes ? Number(arch.half_time_minutes) : 45,
       match_no: m.match_no || '',
       stage: m.stage || '',
       round_name: m.round_name || '',
@@ -1201,9 +1220,9 @@ function getTeamDetail(teamId) {
       student_id: p.student_id,
       class_name: p.class_name,
       photo_url: p.photo_url,
-      position: p.position,
       jersey_number: p.jersey_number,
       career_status: p.career_status || '现役',
+      is_special_athlete: Number(p.is_special_athlete) === 1,
       goals: ps.goals,
       assists: ps.assists,
       honors_count: ps.honors_count,
@@ -1443,9 +1462,9 @@ function getPlayerDetail(playerId) {
     student_id: row.student_id,
     class_name: row.class_name,
     photo_url: row.photo_url,
-    position: row.position,
     jersey_number: row.jersey_number,
     career_status: row.career_status || '现役',
+    is_special_athlete: Number(row.is_special_athlete) === 1,
     bio: row.bio,
     college_team: collegeTeam
       ? { id: Number(collegeTeam.id), name: collegeTeam.name, logo_url: collegeTeam.logo_url, category: collegeTeam.category }
@@ -1482,7 +1501,6 @@ function getPlayerDetail(playerId) {
       team_name: r.team_name || '',
       team_logo: r.team_logo || '',
       jersey_number: r.jersey_number || row.jersey_number || '',
-      position: r.position || row.position || '',
     })),
   };
 }
@@ -1499,9 +1517,9 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   );
 
   const rosterRows = db.all(
-    `SELECT r.id, r.team_id, r.player_id, r.jersey_number, r.position,
+    `SELECT r.id, r.team_id, r.player_id, r.jersey_number, r.is_captain, r.is_goalkeeper,
             p.name AS player_name, p.student_id, p.class_name, p.photo_url, p.career_status,
-            p.jersey_number AS default_jersey, p.position AS default_position
+            p.is_special_athlete, p.jersey_number AS default_jersey
      FROM archive_rosters r
      INNER JOIN players p ON p.id = r.player_id
      WHERE r.archive_id = ?
@@ -1531,8 +1549,10 @@ function getArchiveCompetitionData(archiveId, options = {}) {
       class_name: r.class_name || '',
       photo_url: r.photo_url || '',
       career_status: r.career_status || '现役',
+      is_special_athlete: Number(r.is_special_athlete) === 1,
+      is_captain: Number(r.is_captain) === 1,
+      is_goalkeeper: Number(r.is_goalkeeper) === 1,
       jersey_number: r.jersey_number || r.default_jersey || '',
-      position: r.position || r.default_position || '',
     });
   }
 
@@ -1601,10 +1621,12 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   // 射手榜、助攻榜、球员红黄牌榜、球队红黄牌榜（均携带球员照片与号码，且返回完整榜单供二级页查看）
   const playerPhotoMap = new Map();
   const playerDefaultJerseyMap = new Map();
-  for (const pr of db.all('SELECT id, photo_url, jersey_number FROM players')) {
+  const playerSpecialMap = new Map();
+  for (const pr of db.all('SELECT id, photo_url, jersey_number, is_special_athlete FROM players')) {
     const pid = Number(pr.id);
     playerPhotoMap.set(pid, pr.photo_url || '');
     playerDefaultJerseyMap.set(pid, pr.jersey_number || '');
+    playerSpecialMap.set(pid, Number(pr.is_special_athlete) === 1);
   }
   const rosterJerseyMap = new Map();
   for (const rr of rosterRows) {
@@ -1613,6 +1635,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     if (jn) rosterJerseyMap.set(pid, jn);
   }
   const getPlayerPhoto = (pid) => playerPhotoMap.get(Number(pid)) || '';
+  const getPlayerSpecial = (pid) => Boolean(playerSpecialMap.get(Number(pid)));
   const getPlayerJersey = (pid, evJersey) =>
     evJersey || rosterJerseyMap.get(Number(pid)) || playerDefaultJerseyMap.get(Number(pid)) || '';
 
@@ -1630,6 +1653,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           player_name: ev.player_name,
           photo_url: getPlayerPhoto(ev.player_id),
           jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
+          is_special_athlete: getPlayerSpecial(ev.player_id),
           team_id: ev.team_id,
           team_name: ev.team_name,
           goals: 0,
@@ -1645,6 +1669,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
             player_name: ev.related_player_name,
             photo_url: getPlayerPhoto(ev.related_player_id),
             jersey_number: getPlayerJersey(ev.related_player_id, ev.related_player_jersey),
+            is_special_athlete: getPlayerSpecial(ev.related_player_id),
             team_id: ev.team_id,
             team_name: ev.team_name,
             assists: 0,
@@ -1658,6 +1683,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           player_name: ev.player_name,
           photo_url: getPlayerPhoto(ev.player_id),
           jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
+          is_special_athlete: getPlayerSpecial(ev.player_id),
           team_id: ev.team_id,
           team_name: ev.team_name,
           assists: 0,
@@ -1671,6 +1697,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
             player_name: ev.player_name,
             photo_url: getPlayerPhoto(ev.player_id),
             jersey_number: getPlayerJersey(ev.player_id, ev.player_jersey),
+            is_special_athlete: getPlayerSpecial(ev.player_id),
             team_id: ev.team_id,
             team_name: ev.team_name,
             yellow_cards: 0,
@@ -2020,7 +2047,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   // 解析赛事固定个人奖项（金靴奖 & FMVP，优先读取本届参赛名单球衣号码）
   const resolveAward = (tid, pid) => {
     if (!pid) return null;
-    const p = db.get('SELECT id, name, photo_url, jersey_number FROM players WHERE id = ?', [pid]);
+    const p = db.get('SELECT id, name, photo_url, jersey_number, is_special_athlete FROM players WHERE id = ?', [pid]);
     if (!p) return null;
     const t = tid ? db.get('SELECT id, name, logo_url FROM teams WHERE id = ?', [tid]) : null;
     const rosterNum = rosterJerseyMap.get(Number(p.id)) || '';
@@ -2029,6 +2056,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
       player_name: p.name,
       photo_url: p.photo_url || '',
       jersey_number: rosterNum || p.jersey_number || '',
+      is_special_athlete: Number(p.is_special_athlete) === 1,
       team_id: t ? Number(t.id) : null,
       team_name: t ? t.name : '',
       team_logo: t ? t.logo_url || '' : '',

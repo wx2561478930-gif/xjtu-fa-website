@@ -834,7 +834,7 @@
             ${
               pastTerms.length
                 ? `<div class="past-terms-section">
-                    <h3 class="past-terms-heading">过往历届主席团部长团（点击展开查看）</h3>
+                    <h3 class="past-terms-heading">过往历届主席团部长团</h3>
                     ${pastTerms
                       .map(
                         (pt) => `
@@ -1224,7 +1224,7 @@
           ${
             attachments.length
               ? `<div class="detail-attachments">
-                  <h3>公告附件（点击下载）</h3>
+                  <h3>公告附件</h3>
                   ${attachments
                     .map(
                       (att) => `
@@ -1525,7 +1525,7 @@
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBootIcon(20)}<span>金靴奖</span></div>
                                 <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                                   ${window.SiteFootball.renderJerseyBadge(gb.jersey_number, true)}
-                                  <a href="#/players/${gb.player_id}" class="player-name-text">${escapeHtml(gb.player_name)}</a>
+                                  <a href="#/players/${gb.player_id}" class="player-name-text">${escapeHtml(gb.player_name)}</a>${window.SiteFootball.renderPlayerRoleBadges({ isSpecial: gb.is_special_athlete })}
                                   ${gb.team_name ? `<span style="font-size:12px;font-weight:600;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}" class="team-name-text">${escapeHtml(gb.team_name)}</a>` : `<span class="team-name-text">${escapeHtml(gb.team_name)}</span>`})</span>` : ''}
                                 </div>
                               </div>`
@@ -1537,7 +1537,7 @@
                                 <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBallIcon(20)}<span>FMVP</span></div>
                                 <div class="honor-medal-team" style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
                                   ${window.SiteFootball.renderJerseyBadge(fmvp.jersey_number, true)}
-                                  <a href="#/players/${fmvp.player_id}" class="player-name-text">${escapeHtml(fmvp.player_name)}</a>
+                                  <a href="#/players/${fmvp.player_id}" class="player-name-text">${escapeHtml(fmvp.player_name)}</a>${window.SiteFootball.renderPlayerRoleBadges({ isSpecial: fmvp.is_special_athlete })}
                                   ${fmvp.team_name ? `<span style="font-size:12px;font-weight:600;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}" class="team-name-text">${escapeHtml(fmvp.team_name)}</a>` : `<span class="team-name-text">${escapeHtml(fmvp.team_name)}</span>`})</span>` : ''}
                                 </div>
                               </div>`
@@ -1566,7 +1566,7 @@
         ${
           gallery.length
             ? `<div class="gallery-section">
-                <h3>精选影像图集（点击查看大图，共 ${gallery.length} 张）</h3>
+                <h3>精选影像图集（${gallery.length} 张）</h3>
                 <div class="gallery-grid">
                   ${gallery
                     .map(
@@ -1745,7 +1745,7 @@
                       <div class="section-header"><h2 class="section-title">相关球队（${teamsList.length}）</h2></div>
                       <div class="team-crest-grid">${teamsList
                         .map(
-                          (t) => `<a href="#/teams/${t.id}" class="team-crest-card"><div class="team-crest-logo-wrap"><img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy"></div><h3 class="team-crest-name">${escapeHtml(t.name)}</h3></a>`
+                          (t) => `<a href="#/teams/${t.id}" class="team-crest-card"><div class="team-crest-logo-wrap"><img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy"></div><h3 class="team-crest-name team-name-text">${escapeHtml(t.name)}</h3></a>`
                         )
                         .join('')}</div>
                     </section>`

@@ -337,7 +337,13 @@ function buildTeamPageXml(archive, team, images) {
             makeCell(
               makePara(
                 makeRun(p.player_name || '', { size: 10, bold: true }) +
-                  (p.position ? makeRun(`  (${p.position})`, { size: 8.5, color: '64748B' }) : ''),
+                  (() => {
+                    const tags = [];
+                    if (p.is_special_athlete) tags.push('T');
+                    if (p.is_captain) tags.push('C');
+                    if (p.is_goalkeeper) tags.push('GK');
+                    return tags.length ? makeRun(` [${tags.join('/')}]`, { size: 8.5, bold: true, color: '004E97' }) : '';
+                  })(),
                 { align: 'center' }
               ),
               pWidths[2],
@@ -373,7 +379,13 @@ function buildTeamPageXml(archive, team, images) {
       const infoXml =
         makePara(
           makeRun(p.player_name || '', { size: 9.5, bold: true, color: '0F172A' }) +
-            (p.position ? makeRun(`  ${p.position}`, { size: 8, color: '64748B' }) : ''),
+            (() => {
+              const tags = [];
+              if (p.is_special_athlete) tags.push('T');
+              if (p.is_captain) tags.push('C');
+              if (p.is_goalkeeper) tags.push('GK');
+              return tags.length ? makeRun(` [${tags.join('/')}]`, { size: 8, bold: true, color: '004E97' }) : '';
+            })(),
           { before: 10, after: 15 }
         ) +
         makePara(

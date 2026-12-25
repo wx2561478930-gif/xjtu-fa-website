@@ -120,7 +120,14 @@
     '红牌 / 黄牌': 'Red / Yellow',
     '红牌': 'Red',
     '黄牌': 'Yellow',
-    '两黄变一红': '2nd Yellow / Red',
+    '双黄变一红': '2nd Yellow / Red',
+    '打进点球': 'Penalty Goal',
+    '失点': 'Missed Pen',
+    '乌龙': 'Own Goal',
+    '换上': 'Sub On',
+    '换下': 'Sub Off',
+    '半场': 'HT',
+    '足球特长生': 'Varsity Recruit',
     '🏅 球队名次': '🏅 Final Standings',
     '名次': 'Pos',
     '成绩阶段': 'Stage',
@@ -336,7 +343,7 @@
       [/^👟 助攻榜（共 (\d+) 项）$/, '👟 Top Assists ($1)'],
       [/^🟨🟥 球员红黄牌榜（共 (\d+) 项）$/, '🟨🟥 Player Cards ($1)'],
       [/^🛡️ 球队红黄牌榜（共 (\d+) 项）$/, '🛡️ Team Cards ($1)'],
-      [/^精选影像图集（点击查看大图，共 (\d+) 张）$/, 'Photo Gallery (Click to zoom, $1 photos)'],
+      [/^精选影像图集（(?:点击查看大图，共 )?(\d+) 张）$/, 'Photo Gallery ($1 photos)'],
       [/^相关新闻动态（(\d+)）$/, 'News ($1)'],
       [/^相关通知公告（(\d+)）$/, 'Notices ($1)'],
       [/^相关赛事（(\d+)）$/, 'Competitions ($1)'],
@@ -373,7 +380,7 @@
     }
 
     // 赛中事件片段轻翻译
-    if (/^(进球|点球破门|失点球|乌龙球|黄牌|红牌|助攻)$/.test(out)) {
+    if (/^(进球|打进点球|点球破门|失点|失点球|乌龙|乌龙球|黄牌|红牌|双黄变一红|换上|换下|助攻|半场)$/.test(out)) {
       return lead + (EXACT_ZH_TO_EN[out] || out) + tail;
     }
     if (out.startsWith('（助攻：') && out.endsWith('）')) {
