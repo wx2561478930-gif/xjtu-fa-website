@@ -442,7 +442,7 @@
         <h3 class="notice-title">${escapeHtml(n.title)}</h3>
         ${n.summary ? `<p class="notice-summary">${escapeHtml(n.summary)}</p>` : ''}
         <div class="notice-meta-bottom">
-          <span>发布人：${escapeHtml(n.author_name || '西交大足协')}</span>
+          <span>发布部门：${escapeHtml(n.author_name || '西交大足协')}</span>
           <span>阅读 ${Number(n.views || 0)}</span>
           ${attachHtml}
         </div>
@@ -830,7 +830,7 @@
   function renderIdentityFileCards(files, previewBucket) {
     const list = Array.isArray(files) ? files : [];
     if (!list.length) {
-      return '<div style="padding:18px;border:1px dashed var(--border-strong);border-radius:var(--radius-md);color:var(--text-muted);font-size:13.5px;text-align:center;margin-top:12px;">暂未上传相关标识文件，管理员可在后台「协会标识管理」中批量上传。</div>';
+      return '<div style="padding:18px;border:1px dashed var(--border-strong);border-radius:var(--radius-md);color:var(--text-muted);font-size:13.5px;text-align:center;margin-top:12px;">暂未上传相关标识文件</div>';
     }
     return `
       <div class="identity-files-grid">
@@ -994,7 +994,7 @@
         panelHtml = `
           <section class="about-card">
             <h2>主席团部长团</h2>
-            <div class="prose">${s.about_leadership || '<p>暂无协会领导信息，请在后台「协会领导管理」中录入各届主席团部长团名单。</p>'}</div>
+            <div class="prose">${s.about_leadership || '<p>暂无协会领导信息</p>'}</div>
           </section>
         `;
       }
@@ -1002,7 +1002,7 @@
       panelHtml = `
         <section class="about-card">
           <h2>会史沿革</h2>
-          <div class="prose">${s.about_history || '<p>暂无会史沿革内容，请在后台「协会与站点设置」中更新。</p>'}</div>
+          <div class="prose">${s.about_history || '<p>暂无会史沿革内容</p>'}</div>
         </section>
       `;
     } else if (activeKey === 'identity') {
@@ -1050,7 +1050,7 @@
                 `;
               })
               .join('')
-          : '<div class="empty-state"><div class="empty-state-title">暂未添加其他标识</div><p style="margin:0;font-size:13px;">超级管理员可在后台「协会标识管理 → 其他标识」中添加周年标识、赛事标识、赛季标识与标语</p></div>';
+          : '<div class="empty-state"><div class="empty-state-title">暂未添加其他标识</div></div>';
       }
 
       state.lightboxImages = previewBucket;
@@ -1226,7 +1226,7 @@
           <h1 class="detail-title">${escapeHtml(item.title)}</h1>
           <div class="detail-meta-bar">
             <span>发布时间：${formatDate(item.published_at)}</span>
-            <span>编辑：${escapeHtml(item.author_name || '西交大足协')}</span>
+            <span>作者：${escapeHtml(item.author_name || '西交大足协')}</span>
             <span>浏览次数：${Number(item.views || 0)}</span>
           </div>
 
@@ -1346,7 +1346,7 @@
           <h1 class="detail-title">${escapeHtml(n.title)}</h1>
           <div class="detail-meta-bar">
             <span>发布时间：${formatDate(n.published_at)}</span>
-            <span>发布人：${escapeHtml(n.author_name || '西交大足协')}</span>
+            <span>发布部门：${escapeHtml(n.author_name || '西交大足协')}</span>
             <span>浏览次数：${Number(n.views || 0)}</span>
           </div>
 

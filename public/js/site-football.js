@@ -368,48 +368,76 @@
     return groups;
   }
 
-  function renderEventRowsHtml(ev) {
-    const isSub = ev.event_type === 'substitution';
-    const pBadge = renderJerseyBadge(ev.player_jersey, true);
-    const pName = ev.player_id
-      ? `<a href="#/players/${ev.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(ev.player_name || '球员')}</a>`
-      : `<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>`;
-    const pWho = `<span class="timeline-ev-who">${pBadge}${pName}${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
-
-    const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
-    const rWeight = isSub ? '700' : '600';
-    const rName = ev.related_player_id
-      ? `<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:${rWeight};">${escapeHtml(ev.related_player_name || '球员')}</a>`
-      : ev.related_player_name
-      ? isSub
-        ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
-        : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
-      : '';
-    const rWho = rName
-      ? `<span class="timeline-ev-who">${rBadge}${rName}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
-      : '';
-
-    const rows = [];
-    if (isSub) {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
-      if (rWho) {
-        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+  function groupSideEventsByPlayer(list) {
+    const buckets = [];
+    const byPlayer = new Map();
+    (list || []).forEach((ev, idx) => {
+      const key = ev.player_id ? `p:${Number(ev.player_id)}` : `e:${Number(ev.id || idx)}`;
+      let b = byPlayer.get(key);
+      if (!b) {
+        b = { primary: ev, events: [] };
+        byPlayer.set(key, b);
+        buckets.push(b);
       }
-    } else if (ev.event_type === 'goal' || ev.event_type === 'penalty_goal') {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="${ev.event_type === 'penalty_goal' ? '打进点球' : '进球'}">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
-      if (rWho) {
+      b.events.push(ev);
+    });
+    return buckets;
+  }
+
+  function renderMergedBucketRowsHtml(bucket) {
+    const first = bucket.primary || {};
+    const evList = Array.isArray(bucket.events) ? bucket.events : [];
+    const pBadge = renderJerseyBadge(first.player_jersey, true);
+    const pName = first.player_id
+      ? `<a href="#/players/${first.player_id}" class="player-name-text" style="font-weight:700;">${escapeHtml(first.player_name || '球员')}</a>`
+      : `<strong class="player-name-text">${escapeHtml(first.player_name || '球员')}</strong>`;
+    const pWho = `<span class="timeline-ev-who">${pBadge}${pName}${renderPlayerRoleBadges({ isSpecial: first.player_is_special })}</span>`;
+
+    const primaryIconsHtml = evList
+      .map((ev) => {
+        if (ev.event_type === 'substitution') {
+          return `<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span>`;
+        }
+        const tip = ev.event_type === 'penalty_goal' ? '打进点球' : ev.event_type === 'goal' ? '进球' : (ev.event_label || '');
+        return `<span class="timeline-ev-ic" title="${escapeHtml(tip)}">${renderEventSvgIcon(ev.event_type, 18)}</span>`;
+      })
+      .join('');
+
+    const rows = [
+      `<div class="timeline-ev-head">${pWho}<div class="timeline-ic-stack">${primaryIconsHtml}</div></div>`,
+    ];
+
+    for (const ev of evList) {
+      const isSub = ev.event_type === 'substitution';
+      const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
+      const rWeight = isSub ? '700' : '600';
+      const rName = ev.related_player_id
+        ? `<a href="#/players/${ev.related_player_id}" class="player-name-text" style="font-weight:${rWeight};">${escapeHtml(ev.related_player_name || '球员')}</a>`
+        : ev.related_player_name
+        ? isSub
+          ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
+          : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
+        : '';
+      const rWho = rName
+        ? `<span class="timeline-ev-who">${rBadge}${rName}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
+        : '';
+
+      if (isSub && rWho) {
+        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+      } else if ((ev.event_type === 'goal' || ev.event_type === 'penalty_goal') && rWho) {
         rows.push(`<div class="timeline-ev-line is-sub">${rWho}<span class="timeline-ev-ic" title="助攻">${renderEventSvgIcon('assist', 17)}</span></div>`);
       }
-    } else {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="${escapeHtml(ev.event_label || '')}">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
     }
-    if (ev.note) {
-      rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
+
+    for (const ev of evList) {
+      if (ev.note) {
+        rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
+      }
     }
     return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
 
-  /* ---------- 左右分列赛况时间轴（同一时间并行合并显示，图形标识统一居卡片最右侧） ---------- */
+  /* ---------- 左右分列赛况时间轴（同人同时间合并于一框并上对齐，图形标识统一居卡片最右侧） ---------- */
   function renderMatchTimelineHtml(match) {
     const events = Array.isArray(match.events) ? match.events : [];
     if (!events.length) {
@@ -418,8 +446,9 @@
     const groups = groupTimelineEventsByTime(events, match.home_team_id);
     const renderSideStack = (list) => {
       if (!list.length) return '';
-      return `<div class="timeline-side-stack">${list
-        .map((ev) => `<div class="timeline-bubble is-icon-right">${renderEventRowsHtml(ev)}</div>`)
+      const buckets = groupSideEventsByPlayer(list);
+      return `<div class="timeline-side-stack">${buckets
+        .map((bucket) => `<div class="timeline-bubble is-icon-right">${renderMergedBucketRowsHtml(bucket)}</div>`)
         .join('')}</div>`;
     };
     return `
@@ -601,7 +630,7 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          ${m.archive_id ? `<a href="#/archives/${m.archive_id}" class="btn btn-primary btn-sm">查看所属赛事 →</a>` : ''}
+          ${m.archive_id && backHref !== `#/archives/${m.archive_id}` ? `<a href="#/archives/${m.archive_id}" class="btn btn-primary btn-sm">查看所属赛事 →</a>` : ''}
         </div>
 
         <article class="detail-card match-detail-hero">
@@ -1785,7 +1814,6 @@
       <div class="sidebar-ranking-card">
         <div class="sidebar-ranking-head">
           <h2 class="sidebar-ranking-title">🏆 球队积分排行榜</h2>
-          <div class="sidebar-ranking-sub">书院足球队实力积分（按历届名次衰减计算）</div>
         </div>
         ${
           list.length
@@ -1893,7 +1921,7 @@
               )
               .join('')}
           </div>`
-        : `<div class="card empty-state"><div class="empty-state-title">暂无${escapeHtml(cat)}</div><p style="margin:0;font-size:13px;">管理员可在后台「球队管理」中添加球队</p></div>`;
+        : `<div class="card empty-state"><div class="empty-state-title">暂无${escapeHtml(cat)}</div></div>`;
     }
 
     const rankMount = document.getElementById('teamRankingsMount');
@@ -2133,7 +2161,6 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <a href="#/teams" class="btn btn-ghost btn-sm">查看全部球队</a>
         </div>
 
         <div class="team-hero-card">
@@ -2329,7 +2356,6 @@
       <div class="sidebar-ranking-card">
         <div class="sidebar-ranking-head">
           <h2 class="sidebar-ranking-title">生涯进球榜</h2>
-          <div class="sidebar-ranking-sub">全站球员历史总进球排行</div>
         </div>
         ${
           list.length
@@ -2462,7 +2488,7 @@
       mount.classList.remove('soft-loading');
       mount.innerHTML = items.length
         ? `<div class="player-grid">${items.map(renderPlayerCard).join('')}</div>`
-        : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的球员</div><p style="margin:0;font-size:13px;">管理员可在后台「球员管理」中添加球员信息</p></div>';
+        : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的球员</div></div>';
     }
 
     const scorersMount = document.getElementById('careerScorersMount');

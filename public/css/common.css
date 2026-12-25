@@ -918,9 +918,34 @@ textarea {
   min-width: 0;
 }
 
+.timeline-ev-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-width: 0;
+}
+
+.timeline-ic-stack {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 5px;
+  flex-shrink: 0;
+  margin-left: auto;
+}
+
+.timeline-ev-ic-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  line-height: 1;
+}
+
 .timeline-ev-line {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 16px;
   width: 100%;
@@ -1010,6 +1035,7 @@ textarea {
     min-width: 112px;
     padding: 7px 9px;
   }
+  .timeline-ev-head,
   .timeline-ev-line {
     gap: 8px;
   }

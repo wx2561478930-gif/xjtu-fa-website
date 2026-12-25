@@ -121,36 +121,66 @@
     return groups;
   }
 
-  function renderAdminEventRowsHtml(ev) {
-    const isSub = ev.event_type === 'substitution';
-    const pBadge = renderJerseyBadge(ev.player_jersey, true);
-    const pWho = `<span class="timeline-ev-who">${pBadge}<strong class="player-name-text">${escapeHtml(ev.player_name || '球员')}</strong>${renderPlayerRoleBadges({ isSpecial: ev.player_is_special })}</span>`;
-    const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
-    const rNameHtml = ev.related_player_name
-      ? isSub
-        ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
-        : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
-      : '';
-    const rWho = rNameHtml
-      ? `<span class="timeline-ev-who">${rBadge}${rNameHtml}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
-      : '';
-
-    const rows = [];
-    if (isSub) {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span></div>`);
-      if (rWho) {
-        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+  function groupAdminSideEventsByPlayer(list) {
+    const buckets = [];
+    const byPlayer = new Map();
+    (list || []).forEach((ev, idx) => {
+      const key = ev.player_id ? `p:${Number(ev.player_id)}` : `e:${Number(ev.id || idx)}`;
+      let b = byPlayer.get(key);
+      if (!b) {
+        b = { primary: ev, events: [] };
+        byPlayer.set(key, b);
+        buckets.push(b);
       }
-    } else if (ev.event_type === 'goal' || ev.event_type === 'penalty_goal') {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
-      if (rWho) {
+      b.events.push(ev);
+    });
+    return buckets;
+  }
+
+  function renderAdminMergedBucketHtml(bucket, isHomeSide) {
+    const first = bucket.primary || {};
+    const evList = Array.isArray(bucket.events) ? bucket.events : [];
+    const pBadge = renderJerseyBadge(first.player_jersey, true);
+    const pWho = `<span class="timeline-ev-who">${pBadge}<strong class="player-name-text">${escapeHtml(first.player_name || '球员')}</strong>${renderPlayerRoleBadges({ isSpecial: first.player_is_special })}</span>`;
+
+    const iconRowsHtml = evList
+      .map((ev) => {
+        const isSub = ev.event_type === 'substitution';
+        const iconHtml = isSub
+          ? `<span class="timeline-ev-ic" title="换上">${renderEventSvgIcon('sub_in', 17)}</span>`
+          : `<span class="timeline-ev-ic" title="${escapeHtml(ev.event_label || '')}">${renderEventSvgIcon(ev.event_type, 18)}</span>`;
+        const delBtn = `<button type="button" class="timeline-del-btn" data-del-ev="${ev.id}" title="删除此事件">&times;</button>`;
+        return `<span class="timeline-ev-ic-row">${isHomeSide ? `${iconHtml}${delBtn}` : `${iconHtml}${delBtn}`}</span>`;
+      })
+      .join('');
+
+    const rows = [
+      `<div class="timeline-ev-head">${pWho}<div class="timeline-ic-stack">${iconRowsHtml}</div></div>`,
+    ];
+
+    for (const ev of evList) {
+      const isSub = ev.event_type === 'substitution';
+      const rBadge = renderJerseyBadge(ev.related_player_jersey, true);
+      const rNameHtml = ev.related_player_name
+        ? isSub
+          ? `<strong class="player-name-text">${escapeHtml(ev.related_player_name)}</strong>`
+          : `<span class="player-name-text" style="font-weight:600;">${escapeHtml(ev.related_player_name)}</span>`
+        : '';
+      const rWho = rNameHtml
+        ? `<span class="timeline-ev-who">${rBadge}${rNameHtml}${renderPlayerRoleBadges({ isSpecial: ev.related_player_is_special })}</span>`
+        : '';
+
+      if (isSub && rWho) {
+        rows.push(`<div class="timeline-ev-line">${rWho}<span class="timeline-ev-ic" title="换下">${renderEventSvgIcon('sub_out', 17)}</span></div>`);
+      } else if ((ev.event_type === 'goal' || ev.event_type === 'penalty_goal') && rWho) {
         rows.push(`<div class="timeline-ev-line is-sub">${rWho}<span class="timeline-ev-ic" title="助攻">${renderEventSvgIcon('assist', 17)}</span></div>`);
       }
-    } else {
-      rows.push(`<div class="timeline-ev-line">${pWho}<span class="timeline-ev-ic">${renderEventSvgIcon(ev.event_type, 18)}</span></div>`);
     }
-    if (ev.note) {
-      rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
+
+    for (const ev of evList) {
+      if (ev.note) {
+        rows.push(`<div class="timeline-ev-note">${escapeHtml(ev.note)}</div>`);
+      }
     }
     return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
@@ -180,12 +210,12 @@
       .join('');
   }
 
-  function bindInlineAddPublisher(selectId, btnId) {
+  function bindInlineAddPublisher(selectId, btnId, label = '发布人') {
     const btn = document.getElementById(btnId);
     const sel = document.getElementById(selectId);
     if (!btn || !sel) return;
     btn.addEventListener('click', async () => {
-      const raw = window.prompt('请输入新发布人名称（如：宣传部 / 竞赛部 / 某同学）：');
+      const raw = window.prompt(`请输入新${label}名称：`);
       if (!raw || !raw.trim()) return;
       const name = raw.trim();
       try {
@@ -198,22 +228,22 @@
           sel.appendChild(opt);
         }
         sel.value = name;
-        showToast(`已新增并选中发布人「${name}」`, 'success');
+        showToast(`已新增并选中${label}「${name}」`, 'success');
       } catch (err) {
         showToast(err.message || '新增失败', 'error');
       }
     });
   }
 
-  async function openPublishersModal() {
+  async function openPublishersModal(label = '发布人') {
     async function renderModalInner() {
       const list = await fetchPublishers();
       ctx.openModal({
-        title: '发布人管理',
+        title: `${label}管理`,
         size: 'sm',
         bodyHtml: `
           <div style="display:flex;gap:8px;margin-bottom:14px;">
-            <input type="text" class="form-input" id="newPubNameInput" placeholder="输入新发布人名称..." maxlength="50">
+            <input type="text" class="form-input" id="newPubNameInput" placeholder="输入新${escapeHtml(label)}名称..." maxlength="50">
             <button type="button" class="btn btn-primary btn-sm" id="addPubModalBtn" style="white-space:nowrap;">+ 添加</button>
           </div>
           <div style="display:flex;flex-direction:column;gap:8px;max-height:360px;overflow-y:auto;">
@@ -232,7 +262,7 @@
                 `
                     )
                     .join('')
-                : '<div style="font-size:13px;color:var(--text-muted);text-align:center;padding:16px;">暂无发布人</div>'
+                : `<div style="font-size:13px;color:var(--text-muted);text-align:center;padding:16px;">暂无${escapeHtml(label)}</div>`
             }
           </div>
         `,
@@ -243,10 +273,10 @@
       const doAdd = async () => {
         const inp = document.getElementById('newPubNameInput');
         const name = inp.value.trim();
-        if (!name) return showToast('请输入发布人名称', 'warning');
+        if (!name) return showToast(`请输入${label}名称`, 'warning');
         try {
           await apiFetch('/api/admin/publishers', { method: 'POST', body: { name } });
-          showToast('发布人已添加', 'success');
+          showToast(`${label}已添加`, 'success');
           renderModalInner();
         } catch (err) {
           showToast(err.message || '添加失败', 'error');
@@ -264,7 +294,7 @@
         b.addEventListener('click', async () => {
           const id = b.getAttribute('data-rename-pub');
           const oldName = b.getAttribute('data-pub-name');
-          const next = window.prompt('修改发布人名称：', oldName);
+          const next = window.prompt(`修改${label}名称：`, oldName);
           if (!next || !next.trim() || next.trim() === oldName) return;
           try {
             await apiFetch(`/api/admin/publishers/${id}`, { method: 'PUT', body: { name: next.trim() } });
@@ -279,7 +309,7 @@
       document.querySelectorAll('[data-del-pub]').forEach((b) => {
         b.addEventListener('click', async () => {
           const id = b.getAttribute('data-del-pub');
-          if (!window.confirm('确定删除该发布人选项吗？（不会影响已发布文章的署名）')) return;
+          if (!window.confirm(`确定删除该${label}选项吗？`)) return;
           try {
             await apiFetch(`/api/admin/publishers/${id}`, { method: 'DELETE' });
             showToast('已删除', 'success');
@@ -330,7 +360,7 @@
                 <th style="text-align:center;">历史战绩</th>
                 <th style="text-align:center;">进/失球</th>
                 <th style="text-align:center;">球员数</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -352,7 +382,7 @@
                         <td style="white-space:nowrap;text-align:center;">${st.wins || 0}胜 ${st.draws || 0}平 ${st.losses || 0}负</td>
                         <td style="white-space:nowrap;text-align:center;">${st.goals_for || 0} / ${st.goals_against || 0}</td>
                         <td style="text-align:center;">${st.players_count || 0} 人</td>
-                        <td>
+                        <td style="text-align:center;">
                           <div class="table-actions">
                             <button type="button" class="btn btn-outline btn-sm" data-edit-team="${t.id}">编辑</button>
                             <button type="button" class="btn btn-danger-outline btn-sm" data-del-team="${t.id}">删除</button>
@@ -617,7 +647,7 @@
                 <th style="text-align:center;">出场 / 首发</th>
                 <th style="text-align:center;">进球 / 助攻</th>
                 <th style="text-align:center;">荣誉数</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -670,7 +700,7 @@
                         <td style="white-space:nowrap;text-align:center;"><strong>${st.appearances || 0}</strong> / <strong>${st.starts || 0}</strong></td>
                         <td style="white-space:nowrap;text-align:center;"><strong>${st.goals || 0}</strong> 球 / <strong>${st.assists || 0}</strong> 助</td>
                         <td style="text-align:center;"><span class="badge badge-gold">🏆 ${st.honors_count || 0}</span></td>
-                        <td>
+                        <td style="text-align:center;">
                           <div class="table-actions">
                             <button type="button" class="btn btn-outline btn-sm" data-edit-player="${p.id}">编辑</button>
                             <button type="button" class="btn btn-danger-outline btn-sm" data-del-player="${p.id}">删除</button>
@@ -1101,7 +1131,7 @@
                 <th style="text-align:center;">主队 vs 客队</th>
                 <th style="text-align:center;">比分 / 状态</th>
                 <th style="text-align:center;">赛况</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -1150,7 +1180,7 @@
                           }
                         </div>
                       </td>
-                      <td>
+                      <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-match="${m.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-match="${m.id}">删除</button>
@@ -1248,9 +1278,6 @@
                 <input type="checkbox" id="koThirdChk" ${knockout.has_third_place !== false ? 'checked' : ''}> 包含三四名决赛
               </label>
             </div>
-            <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;line-height:1.6;">
-              提示：优先为每个对阵槽位直接选择「赛程」中的对应比赛，前台将自动同步队徽、比分、点球与晋级高亮；若对阵尚未开赛或待定，也可不选比赛，手动指定参赛球队或输入占位文字（如「A组第1」「胜者1」「轮空」）。
-            </div>
             <div id="koSlotsMount"></div>
           </div>
         </div>
@@ -1303,7 +1330,6 @@
                         </div>
                         <div class="admin-accordion-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-team-group="${t.team_id}" style="padding:4px 9px;">更改分组</button>
-                          <button type="button" class="btn btn-outline btn-sm" data-add-official="${t.team_id}" style="padding:4px 9px;">+ 添加球队官员</button>
                           <button type="button" class="btn btn-green btn-sm" data-batch-add-players="${t.team_id}" style="padding:4px 9px;">+ 一键批量添加球员</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-rm-enrolled="${t.team_id}" style="padding:4px 8px;">移除</button>
                         </div>
@@ -1312,7 +1338,7 @@
                         <div style="margin-bottom:16px;padding:12px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-sm);">
                           <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:10px;flex-wrap:wrap;">
                             <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">球队官员（${officials.length} 人）</strong>
-                            <button type="button" class="btn btn-outline btn-sm" data-add-official-inner="${t.team_id}" style="padding:3px 9px;font-size:12.5px;">+ 添加教练/领队</button>
+                            <button type="button" class="btn btn-outline btn-sm" data-add-official-inner="${t.team_id}" style="padding:3px 9px;font-size:12.5px;">+ 添加球队官员</button>
                           </div>
                           ${
                             officials.length
@@ -1340,7 +1366,7 @@
                                     )
                                     .join('')}
                                 </div>`
-                              : '<div style="font-size:12.5px;color:var(--text-muted);">暂未添加教练或领队，点击右上角「+ 添加教练/领队」录入照片、职务、姓名及联系方式（导出秩序册时自动展示）。</div>'
+                              : '<div style="font-size:12.5px;color:var(--text-muted);">暂无球队官员</div>'
                           }
                         </div>
 
@@ -1390,14 +1416,14 @@
                                   )
                                   .join('')}
                               </div>`
-                            : '<div style="font-size:13px;color:var(--text-muted);">暂未添加球员，点击卡片右上角「+ 一键批量添加球员」即可弹窗多选现役球员。</div>'
+                            : '<div style="font-size:13px;color:var(--text-muted);">暂无参赛球员</div>'
                         }
                       </div>
                     </div>
                   `;
                     })
                     .join('')
-                : '<div class="empty-state"><div class="empty-state-title">暂未添加参赛球队</div><p style="margin:0;font-size:13px;">先在「球队管理」添加球队，再点击右上角「+ 批量添加参赛球队」加入本届赛事</p></div>'
+                : '<div class="empty-state"><div class="empty-state-title">暂未添加参赛球队</div></div>'
             }
           </div>
         </div>
@@ -1793,12 +1819,6 @@
         });
       };
 
-      ctx.adminContent.querySelectorAll('[data-add-official]').forEach((b) => {
-        b.addEventListener('click', (e) => {
-          e.stopPropagation();
-          handleOpenAddOfficial(Number(b.getAttribute('data-add-official')));
-        });
-      });
       ctx.adminContent.querySelectorAll('[data-add-official-inner]').forEach((b) => {
         b.addEventListener('click', () => {
           handleOpenAddOfficial(Number(b.getAttribute('data-add-official-inner')));
@@ -2436,11 +2456,6 @@
           </label>
           <input type="search" class="form-input" id="batchPlayerSearch" placeholder="按姓名/学号/班级筛选..." style="width:210px;">
         </div>
-        ${
-          retiredHiddenCount > 0
-            ? `<div style="font-size:12px;color:var(--text-muted);margin-bottom:10px;">已自动过滤 ${retiredHiddenCount} 名「退役」状态球员（仅展示现役球员）。</div>`
-            : ''
-        }
         <div id="batchPlayersList" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:8px;max-height:380px;overflow-y:auto;"></div>
       `,
       footerHtml: `
@@ -2468,7 +2483,7 @@
 
       if (!filtered.length) {
         box.innerHTML =
-          '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:24px;font-size:13.5px;">暂无可添加的现役本队球员（已全部加入或尚未在「球员管理」绑定所属球队）</div>';
+          '<div style="grid-column:1/-1;text-align:center;color:var(--text-muted);padding:24px;font-size:13.5px;">暂无可添加的现役球员</div>';
         return;
       }
 
@@ -2658,16 +2673,20 @@
           </div>
         </div>
 
-        <div class="form-group">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid #cbdcf5;border-radius:var(--radius-sm);background:#f8fbff;">
-            <div>
-              <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">首发阵容</strong>
-              <span id="mtLineupSummary" style="font-size:12.5px;color:var(--text-secondary);margin-left:8px;"></span>
-            </div>
-            <button type="button" class="btn btn-outline btn-sm" id="mtToggleLineupBtn">填写首发</button>
-          </div>
-          <div id="mtLineupPanel" class="hidden" style="margin-top:10px;"></div>
-        </div>
+        ${
+          !isEdit
+            ? `<div class="form-group">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;padding:10px 12px;border:1px solid #cbdcf5;border-radius:var(--radius-sm);background:#f8fbff;">
+                  <div>
+                    <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">首发阵容</strong>
+                    <span id="mtLineupSummary" style="font-size:12.5px;color:var(--text-secondary);margin-left:8px;"></span>
+                  </div>
+                  <button type="button" class="btn btn-outline btn-sm" id="mtToggleLineupBtn">填写首发</button>
+                </div>
+                <div id="mtLineupPanel" class="hidden" style="margin-top:10px;"></div>
+              </div>`
+            : ''
+        }
 
         <div class="form-group">
           <label class="form-label" for="mtStatus">比赛状态</label>
@@ -2756,30 +2775,32 @@
     }
 
     syncInlineLineupSummary();
-    toggleLineupBtn.addEventListener('click', () => {
-      const hId = Number(homeTeamSel.value || 0);
-      const aId = Number(awayTeamSel.value || 0);
-      if (!hId || !aId) {
-        showToast('请先选择主队和客队', 'warning');
-        return;
-      }
-      const willOpen = lineupPanel.classList.contains('hidden');
-      lineupPanel.classList.toggle('hidden', !willOpen);
-      toggleLineupBtn.textContent = willOpen ? '收起首发' : '填写首发';
-      if (willOpen) renderInlineLineupPicker();
-    });
-    homeTeamSel.addEventListener('change', () => {
-      homeLineupSet.clear();
-      lineupTouched = true;
-      syncInlineLineupSummary();
-      if (!lineupPanel.classList.contains('hidden')) renderInlineLineupPicker();
-    });
-    awayTeamSel.addEventListener('change', () => {
-      awayLineupSet.clear();
-      lineupTouched = true;
-      syncInlineLineupSummary();
-      if (!lineupPanel.classList.contains('hidden')) renderInlineLineupPicker();
-    });
+    if (toggleLineupBtn && lineupPanel) {
+      toggleLineupBtn.addEventListener('click', () => {
+        const hId = Number(homeTeamSel.value || 0);
+        const aId = Number(awayTeamSel.value || 0);
+        if (!hId || !aId) {
+          showToast('请先选择主队和客队', 'warning');
+          return;
+        }
+        const willOpen = lineupPanel.classList.contains('hidden');
+        lineupPanel.classList.toggle('hidden', !willOpen);
+        toggleLineupBtn.textContent = willOpen ? '收起首发' : '填写首发';
+        if (willOpen) renderInlineLineupPicker();
+      });
+      homeTeamSel.addEventListener('change', () => {
+        homeLineupSet.clear();
+        lineupTouched = true;
+        syncInlineLineupSummary();
+        if (!lineupPanel.classList.contains('hidden')) renderInlineLineupPicker();
+      });
+      awayTeamSel.addEventListener('change', () => {
+        awayLineupSet.clear();
+        lineupTouched = true;
+        syncInlineLineupSummary();
+        if (!lineupPanel.classList.contains('hidden')) renderInlineLineupPicker();
+      });
+    }
 
     const statusSel = document.getElementById('mtStatus');
     statusSel.addEventListener('change', () => {
@@ -2948,9 +2969,6 @@
     ctx.openModal({
       title: `填写首发：${match.home_team_name} vs ${match.away_team_name}`,
       bodyHtml: `
-        <div style="font-size:13px;color:var(--text-secondary);margin-bottom:12px;">
-          批量勾选双方本场比赛首发球员，每支球队最多选择 <strong>11</strong> 名首发。
-        </div>
         <div id="matchLineupModalMount">
           ${buildDualLineupPickerHtml(
             match.home_team_name || '主队',
@@ -3156,12 +3174,9 @@
       const groups = groupAdminTimelineEventsByTime(events, curMatch.home_team_id);
       const renderAdminSideStack = (list, isHomeSide) => {
         if (!list.length) return '';
-        return `<div class="timeline-side-stack">${list
-          .map((ev) => {
-            const delBtn = `<button type="button" class="timeline-del-btn" data-del-ev="${ev.id}" title="删除此事件">&times;</button>`;
-            const bubble = `<div class="timeline-bubble is-icon-right">${renderAdminEventRowsHtml(ev)}</div>`;
-            return `<div class="timeline-item-wrap">${isHomeSide ? `${delBtn}${bubble}` : `${bubble}${delBtn}`}</div>`;
-          })
+        const buckets = groupAdminSideEventsByPlayer(list);
+        return `<div class="timeline-side-stack">${buckets
+          .map((bucket) => `<div class="timeline-bubble is-icon-right">${renderAdminMergedBucketHtml(bucket, isHomeSide)}</div>`)
           .join('')}</div>`;
       };
 

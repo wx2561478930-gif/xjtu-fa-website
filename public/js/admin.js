@@ -584,12 +584,9 @@
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <div>
-            <h2 class="panel-title">首页新闻滚动（${carouselItems.length}）</h2>
-            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">拖动卡片调序并自动保存；Shift+点击 ← / → 置顶/置底</div>
-          </div>
+          <h2 class="panel-title">首页新闻滚动（${carouselItems.length}）</h2>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="newsManagePubBtn">发布人管理</button>
+            <button type="button" class="btn btn-outline btn-sm" id="newsManagePubBtn">作者管理</button>
             <button type="button" class="btn btn-primary" id="addNewsBtn">+ 发布新闻</button>
           </div>
         </div>
@@ -616,15 +613,15 @@
           <table class="admin-table">
             <thead>
               <tr>
-                <th>封面</th>
+                <th style="text-align:center;">封面</th>
                 <th>新闻标题</th>
-                <th>分类</th>
-                <th>发布人</th>
-                <th>首页滚动</th>
-                <th>状态</th>
-                <th>发布日期</th>
-                <th>浏览</th>
-                <th>操作</th>
+                <th style="text-align:center;">分类</th>
+                <th>作者</th>
+                <th style="text-align:center;">首页滚动</th>
+                <th style="text-align:center;">状态</th>
+                <th style="text-align:center;">发布日期</th>
+                <th style="text-align:center;">浏览</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -634,24 +631,24 @@
                       .map(
                         (item) => `
                     <tr>
-                      <td>
-                        <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="封面" style="width:68px;height:42px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);">
+                      <td style="text-align:center;">
+                        <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="封面" style="width:68px;height:42px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);display:inline-block;">
                       </td>
                       <td style="max-width:260px;">
                         <strong>${escapeHtml(item.title)}</strong>
                       </td>
-                      <td><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
+                      <td style="text-align:center;"><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
                       <td style="white-space:nowrap;">${escapeHtml(item.author_name || '西交大足协')}</td>
-                      <td style="white-space:nowrap;">
+                      <td style="white-space:nowrap;text-align:center;">
                         ${item.is_carousel ? '<span class="badge badge-gold">首页滚动</span>' : '<span class="badge badge-gray">未滚动</span>'}
                         <button type="button" class="btn btn-ghost btn-sm" data-toggle-carousel="${item.id}" style="margin-left:4px;padding:3px 7px;font-size:12px;">
                           ${item.is_carousel ? '移出' : '加入滚动'}
                         </button>
                       </td>
-                      <td>${item.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
-                      <td style="white-space:nowrap;">${formatDate(item.published_at)}</td>
-                      <td>${item.views}</td>
-                      <td>
+                      <td style="text-align:center;">${item.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
+                      <td style="white-space:nowrap;text-align:center;">${formatDate(item.published_at)}</td>
+                      <td style="text-align:center;">${item.views}</td>
+                      <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-news="${item.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-news="${item.id}">删除</button>
@@ -694,7 +691,7 @@
       const mount = document.getElementById('carouselSortMount');
       if (!mount) return;
       if (!carouselItems.length) {
-        mount.innerHTML = '<div style="text-align:center;padding:22px;color:var(--text-muted);font-size:13.5px;border:1px dashed var(--border-strong);border-radius:var(--radius-md);">暂无首页滚动新闻，可在下方列表点击「加入滚动」添加。</div>';
+        mount.innerHTML = '<div style="text-align:center;padding:22px;color:var(--text-muted);font-size:13.5px;border:1px dashed var(--border-strong);border-radius:var(--radius-md);">暂无首页滚动新闻</div>';
         return;
       }
 
@@ -799,7 +796,7 @@
 
     renderCarouselSortCards();
 
-    document.getElementById('newsManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal());
+    document.getElementById('newsManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal('作者'));
     document.getElementById('addNewsBtn').addEventListener('click', () => openNewsModal(null));
     document.getElementById('adminNewsCatFilter').addEventListener('change', () => {
       const f = getFilterValues();
@@ -880,7 +877,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label" for="nwAuthor">发布人</label>
+            <label class="form-label" for="nwAuthor">作者</label>
             <div style="display:flex;gap:6px;">
               <select class="form-select" id="nwAuthor" style="flex:1;min-width:0;">
                 ${window.AdminFootball.buildPublisherOptionsHtml(publishers, existing ? existing.author_name : '')}
@@ -938,7 +935,7 @@
       document.getElementById('nwEditorMount'),
       existing ? existing.content_html : '<p></p>'
     );
-    window.AdminFootball.bindInlineAddPublisher('nwAuthor', 'nwAddPubBtn');
+    window.AdminFootball.bindInlineAddPublisher('nwAuthor', 'nwAddPubBtn', '作者');
 
     const coverInput = document.getElementById('nwCoverInput');
     document.getElementById('nwCoverUploadBtn').addEventListener('click', () => {
@@ -1069,7 +1066,7 @@
             <button type="button" class="btn btn-outline btn-sm" id="adminNoticeSearchBtn">筛选</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="noticeManagePubBtn">发布人管理</button>
+            <button type="button" class="btn btn-outline btn-sm" id="noticeManagePubBtn">发布部门管理</button>
             <button type="button" class="btn btn-primary" id="addNoticeBtn">+ 发布新公告</button>
           </div>
         </div>
@@ -1079,12 +1076,12 @@
             <thead>
               <tr>
                 <th>标题</th>
-                <th>分类</th>
-                <th>状态</th>
-                <th>发布人</th>
-                <th>发布日期</th>
-                <th>浏览</th>
-                <th>操作</th>
+                <th style="text-align:center;">分类</th>
+                <th style="text-align:center;">状态</th>
+                <th>发布部门</th>
+                <th style="text-align:center;">发布日期</th>
+                <th style="text-align:center;">浏览</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -1098,12 +1095,12 @@
                         ${n.is_pinned ? '<span class="badge badge-gold" style="margin-right:4px;">置顶</span>' : ''}
                         <strong>${escapeHtml(n.title)}</strong>
                       </td>
-                      <td><span class="badge badge-blue">${escapeHtml(n.category)}</span></td>
-                      <td>${n.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
+                      <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(n.category)}</span></td>
+                      <td style="text-align:center;">${n.is_published ? '<span class="badge badge-green">已发布</span>' : '<span class="badge badge-gray">草稿</span>'}</td>
                       <td>${escapeHtml(n.author_name)}</td>
-                      <td style="white-space:nowrap;">${formatDate(n.published_at)}</td>
-                      <td>${n.views}</td>
-                      <td>
+                      <td style="white-space:nowrap;text-align:center;">${formatDate(n.published_at)}</td>
+                      <td style="text-align:center;">${n.views}</td>
+                      <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-notice="${n.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-notice="${n.id}">删除</button>
@@ -1128,7 +1125,7 @@
       );
     };
 
-    document.getElementById('noticeManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal());
+    document.getElementById('noticeManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal('发布部门'));
     document.getElementById('addNoticeBtn').addEventListener('click', () => openNoticeModal(null));
     document.getElementById('adminNoticeCatFilter').addEventListener('change', reloadNotices);
     document.getElementById('adminNoticeSearchBtn').addEventListener('click', reloadNotices);
@@ -1188,7 +1185,7 @@
             </select>
           </div>
           <div class="form-group">
-            <label class="form-label" for="ntAuthor">发布人</label>
+            <label class="form-label" for="ntAuthor">发布部门</label>
             <div style="display:flex;gap:6px;">
               <select class="form-select" id="ntAuthor" style="flex:1;min-width:0;">
                 ${window.AdminFootball.buildPublisherOptionsHtml(publishers, existing ? existing.author_name : '')}
@@ -1240,7 +1237,7 @@
       document.getElementById('ntEditorMount'),
       existing ? existing.content_html : '<p></p>'
     );
-    window.AdminFootball.bindInlineAddPublisher('ntAuthor', 'ntAddPubBtn');
+    window.AdminFootball.bindInlineAddPublisher('ntAuthor', 'ntAddPubBtn', '发布部门');
 
     function renderAttachList() {
       const listEl = document.getElementById('ntAttachList');
@@ -1364,7 +1361,7 @@
                 <th>格式/大小</th>
                 <th>下载次数</th>
                 <th>发布人</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -1383,7 +1380,7 @@
                       <td style="white-space:nowrap;">${escapeHtml(r.file_ext || 'FILE')} · ${r.storage_type === 'external' ? (r.external_code ? `码:${escapeHtml(r.external_code)}` : '外链') : formatBytes(r.file_size)}</td>
                       <td>${r.download_count}</td>
                       <td>${escapeHtml(r.author_name)}</td>
-                      <td>
+                      <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-res="${r.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-res="${r.id}">删除</button>
@@ -1648,7 +1645,7 @@
                 <th>起止日期</th>
                 <th>参赛队 / 比赛</th>
                 <th>冠军</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -1673,7 +1670,7 @@
                         <span class="badge badge-gray">${a.teams_count || 0} 队 · ${a.matches_count || 0} 场</span>
                       </td>
                       <td style="max-width:160px;" class="team-name-text">${escapeHtml(a.champion || '—')}</td>
-                      <td>
+                      <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-green btn-sm" data-comp-arch="${a.id}">赛程与球队</button>
                           <button type="button" class="btn btn-outline btn-sm" data-edit-arch="${a.id}">编辑</button>
@@ -2190,7 +2187,6 @@
       <div class="sticky-action-bar">
         <div class="sticky-bar-group">
           <strong style="font-size:14.5px;color:var(--xjtu-blue-dark);">协会与站点设置</strong>
-          <span class="shift-tip">Shift+点击 ↑/↓ 可置顶/置底</span>
         </div>
         <div class="sticky-bar-group">
           <button type="button" class="btn btn-primary" id="saveSettingsBtn">保存全部设置</button>
@@ -2228,7 +2224,7 @@
                 </div>
               </div>
               <div style="margin-top:6px;font-size:12px;color:var(--text-muted);">
-                请上传黑色文字图片，网站将根据页首/页脚及夜间模式背景颜色自动选择原色或反白
+                建议上传黑色文字图片
               </div>
             </div>
           </div>
@@ -2839,7 +2835,6 @@
                    <button type="button" class="btn btn-outline btn-sm" id="collapseAllTermsBtn">全部收起</button>`
                 : ''
             }
-            <span class="shift-tip">第 1 位为现任 · Shift+点击 ↑/↓ 置顶/置底</span>
           </div>
           <div class="sticky-bar-group">
             ${
@@ -3274,7 +3269,6 @@
             <strong style="font-size:14.5px;color:var(--xjtu-blue-dark);">协会标识（共 ${cfg.anniversaries.length + 2} 个子模块）</strong>
             <button type="button" class="btn btn-outline btn-sm" id="expandAllIdentityBtn">全部展开</button>
             <button type="button" class="btn btn-outline btn-sm" id="collapseAllIdentityBtn">全部收起</button>
-            <span class="shift-tip">Shift+点击 ↑/↓ 置顶/置底</span>
           </div>
           <div class="sticky-bar-group">
             <button type="button" class="btn btn-primary" id="saveIdentityBtn">保存全部</button>
@@ -3632,7 +3626,6 @@
       <div class="sticky-action-bar">
         <div class="sticky-bar-group">
           <strong style="font-size:14.5px;color:var(--xjtu-blue-dark);">后台一级页面名称</strong>
-          <span class="shift-tip">留空将使用默认名称</span>
         </div>
         <div class="sticky-bar-group">
           <button type="button" class="btn btn-outline btn-sm" id="resetNavLabelsBtn">恢复默认</button>
@@ -3697,10 +3690,7 @@
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <div>
-            <h2 class="panel-title">管理员与干事账号（${state.users.length}）</h2>
-            <div style="font-size:12.5px;color:var(--text-muted);margin-top:2px;">换届时建议停用离任账号，以保留历史发布记录</div>
-          </div>
+          <h2 class="panel-title">管理员与干事账号（${state.users.length}）</h2>
           <button type="button" class="btn btn-primary" id="addUserBtn">+ 新增账号</button>
         </div>
 
@@ -3714,7 +3704,7 @@
                 <th>角色</th>
                 <th>状态</th>
                 <th>最近登录</th>
-                <th>操作</th>
+                <th style="text-align:center;">操作</th>
               </tr>
             </thead>
             <tbody>
@@ -3734,7 +3724,7 @@
                   }</td>
                   <td>${u.is_active ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-red">已停用</span>'}</td>
                   <td style="white-space:nowrap;">${u.last_login_at ? formatDateTime(u.last_login_at) : '从未登录'}</td>
-                  <td>
+                  <td style="text-align:center;">
                     <div class="table-actions">
                       <button type="button" class="btn btn-outline btn-sm" data-edit-user="${u.id}">编辑</button>
                       ${
@@ -3865,19 +3855,17 @@
     adminContent.innerHTML = `
       <div class="backup-grid">
         <div class="backup-box">
-          <span class="badge badge-green" style="margin-bottom:10px;">导出备份</span>
           <h2 style="margin:0 0 8px;font-size:18px;color:var(--xjtu-blue-dark);">导出整站备份 (.zip)</h2>
           <p style="margin:0 0 18px;font-size:13.5px;color:var(--text-secondary);line-height:1.7;">
-            打包下载完整数据库与全部本地上传文件，建议每学期及换届前定期备份留存。
+            打包下载完整数据库与全部上传文件。
           </p>
           <a href="/api/admin/system/backup" class="btn btn-primary btn-lg" id="exportBackupBtn">下载整站备份 (.zip)</a>
         </div>
 
         <div class="backup-box danger-box">
-          <span class="badge badge-red" style="margin-bottom:10px;">高风险操作</span>
           <h2 style="margin:0 0 8px;font-size:18px;color:#991b1b;">导入恢复备份</h2>
           <p style="margin:0 0 16px;font-size:13.5px;color:var(--text-secondary);line-height:1.7;">
-            上传本系统导出的 <code>.zip</code> 备份包，恢复前将自动快照当前数据，覆盖还原后立即生效。
+            上传 <code>.zip</code> 备份包覆盖还原当前数据（恢复前自动快照）。
           </p>
           <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;">
             <input type="file" id="restoreZipInput" accept=".zip" class="form-input" style="max-width:280px;">
