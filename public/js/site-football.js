@@ -409,11 +409,11 @@
     return `<div class="timeline-ev-rows">${rows.join('')}</div>`;
   }
 
-  /* ---------- 左右分列赛中事件时间轴（同一时间并行合并显示，图形标识统一居卡片最右侧） ---------- */
+  /* ---------- 左右分列赛况时间轴（同一时间并行合并显示，图形标识统一居卡片最右侧） ---------- */
   function renderMatchTimelineHtml(match) {
     const events = Array.isArray(match.events) ? match.events : [];
     if (!events.length) {
-      return '<div style="text-align:center;font-size:13px;color:var(--text-muted);padding:14px;">暂无赛中事件</div>';
+      return '<div style="text-align:center;font-size:13px;color:var(--text-muted);padding:14px;">暂无赛况记录</div>';
     }
     const groups = groupTimelineEventsByTime(events, match.home_team_id);
     const renderSideStack = (list) => {
@@ -539,6 +539,9 @@
     const m = data.item;
     const isCompleted = m.status === 'completed';
     const events = Array.isArray(m.events) ? m.events : [];
+    const lineups = m.lineups && typeof m.lineups === 'object' ? m.lineups : { home: [], away: [] };
+    const homeLineup = Array.isArray(lineups.home) ? lineups.home : [];
+    const awayLineup = Array.isArray(lineups.away) ? lineups.away : [];
     const hasPen =
       isCompleted &&
       m.home_penalty_score !== null &&
@@ -561,6 +564,38 @@
       { type: 'red_card', label: '红牌' },
       { type: 'second_yellow_red', label: '双黄变一红' },
     ];
+
+    const renderTeamLineupCol = (teamId, teamName, teamLogo, starters) => `
+      <div class="match-lineup-col">
+        <div class="match-lineup-col-head">
+          <a href="#/teams/${teamId}" class="match-lineup-team-link">
+            <img src="${escapeHtml(teamLogo || '/assets/logo-default.svg')}" alt="${escapeHtml(teamName)}" class="match-lineup-team-logo" loading="lazy">
+            <span class="team-name-text" style="font-weight:800;font-size:15px;">${escapeHtml(teamName || '')}</span>
+          </a>
+          <span class="badge badge-gray">${starters.length} 人</span>
+        </div>
+        ${
+          starters.length
+            ? `<div class="match-lineup-list">
+                ${starters
+                  .map(
+                    (p) => `
+                  <a href="#/players/${p.player_id}" class="match-lineup-row">
+                    <img src="${escapeHtml(p.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(p.player_name)}" class="match-lineup-avatar" loading="lazy">
+                    <div class="match-lineup-player-info">
+                      ${renderJerseyBadge(p.jersey_number, true)}
+                      <span class="player-name-text" style="font-weight:700;">${escapeHtml(p.player_name)}</span>
+                      ${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete, isCaptain: p.is_captain, isGoalkeeper: p.is_goalkeeper })}
+                    </div>
+                  </a>
+                `
+                  )
+                  .join('')}
+              </div>`
+            : '<div class="match-lineup-empty">暂未录入首发名单</div>'
+        }
+      </div>
+    `;
 
     mainEl.innerHTML = `
       <div class="container detail-container">
@@ -607,27 +642,65 @@
           </div>
         </article>
 
-        <section class="detail-card match-event-legend-card">
-          <div class="match-event-legend-title">事件标识说明</div>
-          <div class="match-event-legend-grid">
-            ${eventLegendItems
-              .map(
-                (it) => `<span class="match-legend-chip"><span class="match-legend-icon">${renderEventSvgIcon(it.type, 18)}</span><span>${it.label}</span></span>`
-              )
-              .join('')}
-          </div>
-        </section>
+        <div class="match-detail-tabs" id="matchDetailTabs" role="tablist">
+          <button type="button" class="match-detail-tab active" data-match-tab="events" role="tab" aria-selected="true">赛况</button>
+          <button type="button" class="match-detail-tab" data-match-tab="lineups" role="tab" aria-selected="false">首发阵容</button>
+        </div>
 
-        <section class="detail-card">
-          <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">赛中事件时间轴${events.length ? `（共 ${events.length} 条）` : ''}</h2>
-          ${
-            isCompleted
-              ? renderMatchTimelineHtml(m)
-              : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">该场比赛尚未开始，开赛完赛后将在此展示赛中事件时间轴</div>'
-          }
-        </section>
+        <div data-match-panel="events">
+          <section class="detail-card match-event-legend-card">
+            <div class="match-event-legend-title">事件标识说明</div>
+            <div class="match-event-legend-grid">
+              ${eventLegendItems
+                .map(
+                  (it) => `<span class="match-legend-chip"><span class="match-legend-icon">${renderEventSvgIcon(it.type, 18)}</span><span>${it.label}</span></span>`
+                )
+                .join('')}
+            </div>
+          </section>
+
+          <section class="detail-card">
+            <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">赛况${events.length ? `（共 ${events.length} 条）` : ''}</h2>
+            ${
+              isCompleted
+                ? renderMatchTimelineHtml(m)
+                : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">该场比赛尚未开始，开赛完赛后将在此展示赛况时间轴</div>'
+            }
+          </section>
+        </div>
+
+        <div data-match-panel="lineups" class="hidden">
+          <section class="detail-card">
+            <h2 style="margin:0 0 16px;font-size:19px;color:var(--xjtu-blue-dark);">首发阵容</h2>
+            ${
+              homeLineup.length || awayLineup.length
+                ? `<div class="match-lineup-grid">
+                    ${renderTeamLineupCol(m.home_team_id, m.home_team_name, m.home_team_logo, homeLineup)}
+                    ${renderTeamLineupCol(m.away_team_id, m.away_team_name, m.away_team_logo, awayLineup)}
+                  </div>`
+                : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">暂未录入本场比赛首发阵容</div>'
+            }
+          </section>
+        </div>
       </div>
     `;
+
+    const tabsWrap = document.getElementById('matchDetailTabs');
+    if (tabsWrap) {
+      tabsWrap.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-match-tab]');
+        if (!btn) return;
+        const tabKey = btn.getAttribute('data-match-tab');
+        tabsWrap.querySelectorAll('[data-match-tab]').forEach((b) => {
+          const isAct = b === btn;
+          b.classList.toggle('active', isAct);
+          b.setAttribute('aria-selected', isAct ? 'true' : 'false');
+        });
+        mainEl.querySelectorAll('[data-match-panel]').forEach((panel) => {
+          panel.classList.toggle('hidden', panel.getAttribute('data-match-panel') !== tabKey);
+        });
+      });
+    }
   }
 
   /* ---------- 2.5 淘汰赛赛程图（自适应 4/8/16 强与单败/双败赛制） ---------- */
@@ -1131,7 +1204,6 @@
         <a href="${href}" class="lb-card lb-card-link">
           <div class="lb-card-head">
             <span class="lb-card-title">射手榜</span>
-            <span class="lb-card-more">全部榜单 →</span>
           </div>
           ${preview
             .map(
@@ -1162,7 +1234,6 @@
         <a href="${href}" class="lb-card lb-card-link">
           <div class="lb-card-head">
             <span class="lb-card-title">助攻榜</span>
-            <span class="lb-card-more">全部榜单 →</span>
           </div>
           ${preview
             .map(
@@ -1192,7 +1263,6 @@
         <a href="${href}" class="lb-card lb-card-link">
           <div class="lb-card-head">
             <span class="lb-card-title">球员红黄牌榜</span>
-            <span class="lb-card-more">全部榜单 →</span>
           </div>
           ${preview
             .map(
@@ -1222,7 +1292,6 @@
         <a href="${href}" class="lb-card lb-card-link">
           <div class="lb-card-head">
             <span class="lb-card-title">球队红黄牌榜</span>
-            <span class="lb-card-more">全部榜单 →</span>
           </div>
           ${preview
             .map(
@@ -2503,8 +2572,8 @@
             <div class="football-stat-label">荣誉数量</div>
           </div>
           <div class="football-stat-box">
-            <div class="football-stat-val">${st.tournaments_count || 0}</div>
-            <div class="football-stat-label">注册参赛届数</div>
+            <div class="football-stat-val">${st.appearances || 0} / ${st.starts || 0}</div>
+            <div class="football-stat-label">出场 / 首发</div>
           </div>
           <div class="football-stat-box" style="border-top-color:#eab308;">
             <div class="football-stat-val">${st.yellow_cards || 0} / ${st.red_cards || 0}</div>
@@ -2596,7 +2665,10 @@
                         <span class="badge badge-blue">${escapeHtml(r.academic_year)}</span>
                         <strong>${escapeHtml(r.archive_title)}</strong>
                       </div>
-                      <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 <span class="team-name-text" style="font-weight:700;">${escapeHtml(r.team_name)}</span>${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}${renderPlayerRoleBadges({ isCaptain: r.is_captain, isGoalkeeper: r.is_goalkeeper })}</span>
+                      <div class="player-roster-history-right">
+                        <span class="badge badge-gray" style="font-weight:700;">出场 ${r.appearances || 0} / 首发 ${r.starts || 0}</span>
+                        <span style="font-size:13px;color:var(--text-secondary);display:inline-flex;align-items:center;gap:6px;">代表 <span class="team-name-text" style="font-weight:700;">${escapeHtml(r.team_name)}</span>${r.jersey_number ? renderJerseyBadge(r.jersey_number, true) : ''}${renderPlayerRoleBadges({ isCaptain: r.is_captain, isGoalkeeper: r.is_goalkeeper })}</span>
+                      </div>
                     </a>
                   `
                     )

@@ -4309,6 +4309,155 @@ a.honor-pill-other:hover {
   color: inherit;
 }
 
+.player-roster-history-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+/* ================= 比赛详情页「赛况 / 首发阵容」双栏切换与首发名单 ================= */
+.match-detail-tabs {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  padding: 6px;
+  margin-bottom: 18px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-xs);
+}
+
+.match-detail-tab {
+  padding: 10px 16px;
+  border: none;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--text-secondary);
+  font-size: 15px;
+  font-weight: 800;
+  cursor: pointer;
+  transition: background var(--transition), color var(--transition), box-shadow var(--transition);
+}
+
+.match-detail-tab:hover {
+  background: var(--xjtu-blue-tint);
+  color: var(--xjtu-blue-dark);
+}
+
+.match-detail-tab.active {
+  background: var(--xjtu-blue);
+  color: #ffffff;
+  box-shadow: 0 2px 8px rgba(0, 78, 151, 0.25);
+}
+
+.match-lineup-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 18px;
+}
+
+@media (max-width: 740px) {
+  .match-lineup-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.match-lineup-col {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #fafcff;
+  overflow: hidden;
+}
+
+.match-lineup-col-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 12px 14px;
+  background: #f2f7fc;
+  border-bottom: 1px solid var(--border-color);
+}
+
+.match-lineup-team-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  color: inherit;
+  text-decoration: none;
+  min-width: 0;
+}
+
+.match-lineup-team-link:hover {
+  text-decoration: underline;
+  color: inherit;
+}
+
+.match-lineup-team-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.match-lineup-list {
+  display: flex;
+  flex-direction: column;
+  padding: 8px;
+  gap: 6px;
+}
+
+.match-lineup-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  color: inherit;
+  text-decoration: none;
+  transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.match-lineup-row:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  transform: translateY(-1px);
+  color: inherit;
+}
+
+.match-lineup-avatar {
+  width: 34px;
+  height: 34px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.match-lineup-player-info {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  min-width: 0;
+}
+
+.match-lineup-empty {
+  padding: 22px 12px;
+  text-align: center;
+  font-size: 13.5px;
+  color: var(--text-muted);
+}
+
 .archive-ext-media-box {
   margin-top: 20px;
   padding: 14px 16px;
@@ -5533,6 +5682,43 @@ a.ko-team-name:hover {
 
 [data-theme="dark"] .lb-card-count.is-yellow {
   color: #fcd34d;
+}
+
+[data-theme="dark"] .match-detail-tabs,
+[data-theme="dark"] .match-lineup-col {
+  background: #131e31;
+  border-color: #243550;
+}
+
+[data-theme="dark"] .match-detail-tab {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .match-detail-tab:hover {
+  background: rgba(77, 163, 255, 0.14);
+  color: #ffffff;
+}
+
+[data-theme="dark"] .match-detail-tab.active {
+  background: #005bb0;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .match-lineup-col-head,
+[data-theme="dark"] .match-lineup-row {
+  background: #18263d;
+  border-color: #273b59;
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .match-lineup-row:hover {
+  background: #203352;
+  border-color: #4da3ff;
+}
+
+[data-theme="dark"] .match-lineup-team-logo {
+  background: #f1f5f9;
+  border-color: #354c70;
 }
 
 [data-theme="dark"] .site-footer {

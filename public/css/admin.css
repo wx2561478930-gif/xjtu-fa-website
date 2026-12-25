@@ -977,3 +977,76 @@
   color: var(--text-primary);
   cursor: pointer;
 }
+
+/* 后台比赛首发批量选择器（双栏，每队最多 11 人） */
+.lineup-picker-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 720px) {
+  .lineup-picker-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.lineup-picker-col {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #ffffff;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.lineup-picker-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 9px 11px;
+  background: #f2f7fc;
+  border-bottom: 1px solid var(--border-color);
+  flex-wrap: wrap;
+}
+
+.lineup-picker-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px;
+  max-height: 290px;
+  overflow-y: auto;
+}
+
+.lineup-picker-item {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  padding: 6px 9px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.lineup-picker-item:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+}
+
+.lineup-picker-item.is-checked {
+  border-color: var(--xjtu-blue);
+  background: #e6f0fa;
+}
+
+.lineup-picker-item input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--xjtu-blue);
+  flex-shrink: 0;
+}

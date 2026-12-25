@@ -1642,8 +1642,8 @@
           <table class="admin-table">
             <thead>
               <tr>
-                <th>学年</th>
-                <th>状态</th>
+                <th style="text-align:center;">学年</th>
+                <th style="text-align:center;">状态</th>
                 <th>赛事名称</th>
                 <th>起止日期</th>
                 <th>参赛队 / 比赛</th>
@@ -1659,8 +1659,8 @@
                         const isOngoing = a.event_status === '进行中';
                         return `
                     <tr>
-                      <td style="white-space:nowrap;"><span class="badge badge-blue">${escapeHtml(a.academic_year)}</span></td>
-                      <td style="white-space:nowrap;">
+                      <td style="white-space:nowrap;text-align:center;"><span class="badge badge-blue">${escapeHtml(a.academic_year)}</span></td>
+                      <td style="white-space:nowrap;text-align:center;">
                         <span class="${isOngoing ? 'badge-status-ongoing' : 'badge-status-finished'}">${isOngoing ? '进行中' : '已结束'}</span>
                       </td>
                       <td style="max-width:260px;">

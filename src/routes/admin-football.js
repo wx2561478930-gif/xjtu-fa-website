@@ -301,7 +301,9 @@ router.delete('/teams/:id', (req, res) => {
     const matchRows = db.all('SELECT id FROM matches WHERE home_team_id = ? OR away_team_id = ?', [id, id]);
     for (const m of matchRows) {
       db.run('DELETE FROM match_events WHERE match_id = ?', [m.id], { persist: false });
+      db.run('DELETE FROM match_lineups WHERE match_id = ?', [m.id], { persist: false });
     }
+    db.run('DELETE FROM match_lineups WHERE team_id = ?', [id], { persist: false });
     db.run('DELETE FROM matches WHERE home_team_id = ? OR away_team_id = ?', [id, id], { persist: false });
     db.run('DELETE FROM archive_officials WHERE team_id = ?', [id], { persist: false });
     db.run('DELETE FROM archive_rosters WHERE team_id = ?', [id], { persist: false });
@@ -374,6 +376,8 @@ router.get('/players', (req, res) => {
         penalty_misses: 0,
         yellow_cards: 0,
         red_cards: 0,
+        appearances: 0,
+        starts: 0,
         honors_count: Number(r.base_honors || 0),
         manual_honors_list: [],
         auto_honors_list: [],
@@ -417,6 +421,8 @@ router.get('/players', (req, res) => {
           penalty_misses: st.penalty_misses,
           yellow_cards: st.yellow_cards,
           red_cards: st.red_cards,
+          appearances: st.appearances || 0,
+          starts: st.starts || 0,
           honors_count: st.honors_count,
           tournaments_count: st.tournaments_count,
         },
@@ -547,6 +553,7 @@ router.delete('/players/:id', (req, res) => {
 
   db.transaction(() => {
     db.run('DELETE FROM archive_rosters WHERE player_id = ?', [id], { persist: false });
+    db.run('DELETE FROM match_lineups WHERE player_id = ?', [id], { persist: false });
     db.run('UPDATE match_events SET player_id = NULL WHERE player_id = ?', [id], { persist: false });
     db.run('UPDATE match_events SET related_player_id = NULL WHERE related_player_id = ?', [id], { persist: false });
     db.run('UPDATE archives SET golden_boot_player_id = NULL WHERE golden_boot_player_id = ?', [id], { persist: false });
@@ -1063,7 +1070,30 @@ router.delete('/archives/:id/rosters/:rosterId', (req, res) => {
   return res.json({ ok: true, message: '已移出注册名单' });
 });
 
-// 新增比赛赛程 / 赛果
+function sanitizeLineupIds(raw) {
+  if (!Array.isArray(raw)) return null;
+  return Array.from(new Set(raw.map(parsePositiveId).filter(Boolean)));
+}
+
+function writeMatchLineupsInTx(matchId, homeTeamId, awayTeamId, homeIds, awayIds, now) {
+  db.run('DELETE FROM match_lineups WHERE match_id = ?', [matchId], { persist: false });
+  (homeIds || []).forEach((pid, idx) => {
+    db.run(
+      `INSERT OR IGNORE INTO match_lineups (match_id, team_id, player_id, sort_order, created_at) VALUES (?, ?, ?, ?, ?)`,
+      [matchId, homeTeamId, pid, idx, now],
+      { persist: false }
+    );
+  });
+  (awayIds || []).forEach((pid, idx) => {
+    db.run(
+      `INSERT OR IGNORE INTO match_lineups (match_id, team_id, player_id, sort_order, created_at) VALUES (?, ?, ?, ?, ?)`,
+      [matchId, awayTeamId, pid, idx, now],
+      { persist: false }
+    );
+  });
+}
+
+// 新增比赛赛程
 router.post('/archives/:id/matches', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
@@ -1075,6 +1105,12 @@ router.post('/archives/:id/matches', (req, res) => {
   const awayTeamId = parsePositiveId(body.away_team_id);
   if (!homeTeamId || !awayTeamId) return res.status(400).json({ error: '请选择主队和客队' });
   if (homeTeamId === awayTeamId) return res.status(400).json({ error: '主队与客队不能为同一支球队' });
+
+  const homeLineupIds = sanitizeLineupIds(body.home_lineup_ids);
+  const awayLineupIds = sanitizeLineupIds(body.away_lineup_ids);
+  if ((homeLineupIds && homeLineupIds.length > 11) || (awayLineupIds && awayLineupIds.length > 11)) {
+    return res.status(400).json({ error: '每支球队最多选择 11 名首发球员' });
+  }
 
   const status = body.status === 'completed' ? 'completed' : 'scheduled';
   const homeScore = status === 'completed' ? Math.max(0, parseNullableInt(body.home_score) ?? 0) : null;
@@ -1131,13 +1167,16 @@ router.post('/archives/:id/matches', (req, res) => {
       { persist: false }
     );
     newMatchId = resIns.lastInsertRowid;
+    if (homeLineupIds !== null || awayLineupIds !== null) {
+      writeMatchLineupsInTx(newMatchId, homeTeamId, awayTeamId, homeLineupIds || [], awayLineupIds || [], now);
+    }
   });
 
   db.recordAudit(req.user, 'CREATE_MATCH', `赛事《${arch.title}》新增比赛（${roundName || '赛程'}）`);
   return res.status(201).json({ id: newMatchId, message: '比赛已添加' });
 });
 
-// 编辑比赛赛程 / 赛果
+// 编辑比赛赛程
 router.put('/matches/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的比赛 ID' });
@@ -1148,6 +1187,12 @@ router.put('/matches/:id', (req, res) => {
   const homeTeamId = parsePositiveId(body.home_team_id) || Number(existing.home_team_id);
   const awayTeamId = parsePositiveId(body.away_team_id) || Number(existing.away_team_id);
   if (homeTeamId === awayTeamId) return res.status(400).json({ error: '主队与客队不能为同一支球队' });
+
+  const homeLineupIds = sanitizeLineupIds(body.home_lineup_ids);
+  const awayLineupIds = sanitizeLineupIds(body.away_lineup_ids);
+  if ((homeLineupIds && homeLineupIds.length > 11) || (awayLineupIds && awayLineupIds.length > 11)) {
+    return res.status(400).json({ error: '每支球队最多选择 11 名首发球员' });
+  }
 
   const status = body.status === 'completed' ? 'completed' : 'scheduled';
   const homeScore = status === 'completed' ? Math.max(0, parseNullableInt(body.home_score) ?? 0) : null;
@@ -1166,35 +1211,73 @@ router.put('/matches/:id', (req, res) => {
   const sortOrder = body.sort_order !== undefined ? (parseInt(body.sort_order, 10) || 0) : Number(existing.sort_order || 0);
   const now = db.nowIso();
 
-  db.run(
-    `UPDATE matches
-     SET match_no = ?, stage = ?, round_name = ?, match_time = ?, venue = ?,
-         home_team_id = ?, away_team_id = ?,
-         home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
-         status = ?, notes = ?, sort_order = ?, updated_at = ?
-     WHERE id = ?`,
-    [
-      matchNo,
-      stage,
-      roundName,
-      matchTime,
-      venue,
-      homeTeamId,
-      awayTeamId,
-      homeScore,
-      awayScore,
-      homePen,
-      awayPen,
-      status,
-      notes,
-      sortOrder,
-      now,
-      id,
-    ]
-  );
+  db.transaction(() => {
+    db.run(
+      `UPDATE matches
+       SET match_no = ?, stage = ?, round_name = ?, match_time = ?, venue = ?,
+           home_team_id = ?, away_team_id = ?,
+           home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
+           status = ?, notes = ?, sort_order = ?, updated_at = ?
+       WHERE id = ?`,
+      [
+        matchNo,
+        stage,
+        roundName,
+        matchTime,
+        venue,
+        homeTeamId,
+        awayTeamId,
+        homeScore,
+        awayScore,
+        homePen,
+        awayPen,
+        status,
+        notes,
+        sortOrder,
+        now,
+        id,
+      ],
+      { persist: false }
+    );
+    if (homeLineupIds !== null || awayLineupIds !== null) {
+      writeMatchLineupsInTx(id, homeTeamId, awayTeamId, homeLineupIds || [], awayLineupIds || [], now);
+    } else if (homeTeamId !== Number(existing.home_team_id) || awayTeamId !== Number(existing.away_team_id)) {
+      db.run('DELETE FROM match_lineups WHERE match_id = ? AND team_id NOT IN (?, ?)', [id, homeTeamId, awayTeamId], {
+        persist: false,
+      });
+    }
+  });
 
   db.recordAudit(req.user, 'UPDATE_MATCH', `更新比赛 #${id}（${status === 'completed' ? `${homeScore}:${awayScore}` : '未开始'}）`);
   return res.json({ ok: true, message: '比赛信息已更新，相关球队与球员数据已自动同步' });
+});
+
+// 单独批量设置比赛双方首发阵容（每队最多 11 人）
+router.put('/matches/:id/lineups', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的比赛 ID' });
+  const existing = db.get('SELECT * FROM matches WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '比赛不存在' });
+
+  const body = req.body || {};
+  const homeIds = sanitizeLineupIds(body.home_player_ids) || [];
+  const awayIds = sanitizeLineupIds(body.away_player_ids) || [];
+  if (homeIds.length > 11 || awayIds.length > 11) {
+    return res.status(400).json({ error: '每支球队最多选择 11 名首发球员' });
+  }
+
+  const now = db.nowIso();
+  db.transaction(() => {
+    writeMatchLineupsInTx(id, Number(existing.home_team_id), Number(existing.away_team_id), homeIds, awayIds, now);
+  });
+
+  db.recordAudit(req.user, 'UPDATE_MATCH_LINEUPS', `更新比赛 #${id} 首发阵容（主队 ${homeIds.length} 人 / 客队 ${awayIds.length} 人）`);
+  return res.json({
+    ok: true,
+    home_count: homeIds.length,
+    away_count: awayIds.length,
+    message: `首发阵容已保存（主队 ${homeIds.length} 人 / 客队 ${awayIds.length} 人）`,
+  });
 });
 
 router.delete('/matches/:id', (req, res) => {
@@ -1205,21 +1288,22 @@ router.delete('/matches/:id', (req, res) => {
 
   db.transaction(() => {
     db.run('DELETE FROM match_events WHERE match_id = ?', [id], { persist: false });
+    db.run('DELETE FROM match_lineups WHERE match_id = ?', [id], { persist: false });
     db.run('DELETE FROM matches WHERE id = ?', [id], { persist: false });
   });
 
   db.recordAudit(req.user, 'DELETE_MATCH', `删除比赛 #${id}`);
-  return res.json({ ok: true, message: '比赛及赛中事件已删除' });
+  return res.json({ ok: true, message: '比赛及赛况已删除' });
 });
 
-// 添加赛中事件（进球、点球、失点球、乌龙球、助攻、黄牌、红牌、换人）
+// 添加赛况（进球、点球、失点球、乌龙球、助攻、黄牌、红牌、换人）
 router.post('/matches/:id/events', (req, res) => {
   const matchId = parsePositiveId(req.params.id);
   if (!matchId) return res.status(400).json({ error: '无效的比赛 ID' });
   const match = db.get('SELECT * FROM matches WHERE id = ?', [matchId]);
   if (!match) return res.status(404).json({ error: '比赛不存在' });
   if (match.status !== 'completed') {
-    return res.status(400).json({ error: '仅已完赛的比赛可添加赛中事件，请先将比赛状态改为「已完赛」' });
+    return res.status(400).json({ error: '仅已完赛的比赛可添加赛况，请先将比赛状态改为「已完赛」' });
   }
 
   const body = req.body || {};
@@ -1230,7 +1314,7 @@ router.post('/matches/:id/events', (req, res) => {
 
   const eventType = String(body.event_type || '').trim();
   if (!VALID_EVENT_TYPES.has(eventType)) {
-    return res.status(400).json({ error: '无效的赛中事件类型' });
+    return res.status(400).json({ error: '无效的赛况事件类型' });
   }
 
   const isHalftime = body.is_halftime ? 1 : 0;
@@ -1252,19 +1336,19 @@ router.post('/matches/:id/events', (req, res) => {
     [matchId, teamId, minute, extraMinute, isHalftime, eventType, playerId, relatedPlayerId, note, db.nowIso()]
   );
 
-  db.recordAudit(req.user, 'ADD_MATCH_EVENT', `比赛 #${matchId} 新增赛中事件（${eventType} · ${isHalftime ? '半场' : `${minute}'`}）`);
-  return res.status(201).json({ id: resIns.lastInsertRowid, message: '赛中事件已记录，球员与球队数据已自动更新' });
+  db.recordAudit(req.user, 'ADD_MATCH_EVENT', `比赛 #${matchId} 新增赛况（${eventType} · ${isHalftime ? '半场' : `${minute}'`}）`);
+  return res.status(201).json({ id: resIns.lastInsertRowid, message: '赛况已记录，球员与球队数据已自动更新' });
 });
 
 router.delete('/match-events/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的事件 ID' });
   const existing = db.get('SELECT id, match_id FROM match_events WHERE id = ?', [id]);
-  if (!existing) return res.status(404).json({ error: '赛中事件不存在' });
+  if (!existing) return res.status(404).json({ error: '赛况记录不存在' });
 
   db.run('DELETE FROM match_events WHERE id = ?', [id]);
-  db.recordAudit(req.user, 'DELETE_MATCH_EVENT', `删除比赛 #${existing.match_id} 赛中事件 #${id}`);
-  return res.json({ ok: true, message: '赛中事件已删除，统计数据已同步更新' });
+  db.recordAudit(req.user, 'DELETE_MATCH_EVENT', `删除比赛 #${existing.match_id} 赛况 #${id}`);
+  return res.json({ ok: true, message: '赛况已删除，统计数据已同步更新' });
 });
 
 module.exports = router;

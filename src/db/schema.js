@@ -226,6 +226,16 @@ CREATE TABLE IF NOT EXISTS match_events (
   created_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS match_lineups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  match_id INTEGER NOT NULL,
+  team_id INTEGER NOT NULL,
+  player_id INTEGER NOT NULL,
+  sort_order INTEGER NOT NULL DEFAULT 0,
+  created_at TEXT NOT NULL,
+  UNIQUE(match_id, team_id, player_id)
+);
+
 CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
@@ -250,6 +260,8 @@ CREATE INDEX IF NOT EXISTS idx_matches_arch ON matches(archive_id, sort_order AS
 CREATE INDEX IF NOT EXISTS idx_match_events_match ON match_events(match_id, minute ASC, extra_minute ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_match_events_player ON match_events(player_id);
 CREATE INDEX IF NOT EXISTS idx_match_events_related ON match_events(related_player_id);
+CREATE INDEX IF NOT EXISTS idx_match_lineups_match ON match_lineups(match_id, team_id, sort_order ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_match_lineups_player ON match_lineups(player_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 `;
 

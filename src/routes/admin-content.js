@@ -979,6 +979,7 @@ router.delete('/archives/:id', (req, res) => {
     const matchRows = db.all('SELECT id FROM matches WHERE archive_id = ?', [id]);
     for (const m of matchRows) {
       db.run('DELETE FROM match_events WHERE match_id = ?', [m.id], { persist: false });
+      db.run('DELETE FROM match_lineups WHERE match_id = ?', [m.id], { persist: false });
     }
     db.run('DELETE FROM matches WHERE archive_id = ?', [id], { persist: false });
     db.run('DELETE FROM archive_officials WHERE archive_id = ?', [id], { persist: false });

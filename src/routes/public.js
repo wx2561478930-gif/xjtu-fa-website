@@ -676,6 +676,8 @@ router.get('/players', (req, res) => {
         hometown_teams: hometownTeams,
         goals: st.goals,
         assists: st.assists,
+        appearances: st.appearances || 0,
+        starts: st.starts || 0,
         honors_count: st.honors_count,
         yellow_cards: st.yellow_cards,
         red_cards: st.red_cards,
@@ -816,6 +818,8 @@ router.get('/search', (req, res) => {
         hometown_teams: hts,
         goals: st.goals,
         assists: st.assists,
+        appearances: st.appearances || 0,
+        starts: st.starts || 0,
         honors_count: st.honors_count,
       };
     });
