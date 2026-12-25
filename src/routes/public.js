@@ -6,6 +6,7 @@ const db = require('../db/database');
 const { sanitizeUrl } = require('../utils/sanitize');
 const {
   getAllTeamStatsMap,
+  getTeamRankingsList,
   getAllPlayerStatsMap,
   getHomeMatchTickerData,
   getTeamDetail,
@@ -121,6 +122,7 @@ function formatArchive(row, includeContent = false) {
     academic_year: row.academic_year,
     event_type: row.event_type,
     event_status: row.event_status || '已结束',
+    group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
     title: row.title,
     event_date: row.event_date,
     end_date: row.end_date || '',
@@ -529,6 +531,7 @@ router.get('/teams', (req, res) => {
   );
 
   const statsMap = getAllTeamStatsMap();
+  const rankings = getTeamRankingsList('全部');
   res.json({
     items: rows.map((r) => {
       const id = Number(r.id);
@@ -541,8 +544,12 @@ router.get('/teams', (req, res) => {
         founded_year: r.founded_year || '',
         honors_count: st ? st.honors_count : 0,
         players_count: st ? st.players_count : 0,
+        ranking_points: st ? st.ranking_points : 0,
+        overall_rank: st ? st.overall_rank : 0,
+        category_rank: st ? st.category_rank : 0,
       };
     }),
+    rankings,
   });
 });
 
@@ -557,10 +564,10 @@ router.get('/teams/:id', (req, res) => {
   return res.json({ item: detail });
 });
 
-// 球员列表
+// 球员列表（支持按 书院足球队/老乡杯足球队 分类与二级具体球队筛选 + 返回生涯进球榜）
 router.get('/players', (req, res) => {
+  const category = String(req.query.category || '').trim();
   const teamId = parseInt(req.query.team_id || '0', 10) || 0;
-  const sort = String(req.query.sort || 'default').trim();
   const q = String(req.query.q || '').trim();
   const where = [];
   const params = [];
@@ -568,7 +575,12 @@ router.get('/players', (req, res) => {
   if (teamId > 0) {
     where.push('(college_team_id = ? OR hometown_team_id = ?)');
     params.push(teamId, teamId);
+  } else if (category === '书院足球队') {
+    where.push('college_team_id IS NOT NULL');
+  } else if (category === '老乡杯足球队') {
+    where.push('hometown_team_id IS NOT NULL');
   }
+
   if (q) {
     where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
     const like = `%${q}%`;
@@ -582,7 +594,7 @@ router.get('/players', (req, res) => {
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
   const statsMap = getAllPlayerStatsMap();
 
-  let items = rows.map((r) => {
+  const formatPlayerRow = (r) => {
     const id = Number(r.id);
     const st = statsMap.get(id) || {
       goals: Number(r.base_goals || 0),
@@ -612,19 +624,31 @@ router.get('/players', (req, res) => {
       yellow_cards: st.yellow_cards,
       red_cards: st.red_cards,
     };
-  });
+  };
 
-  if (sort === 'goals') {
-    items.sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.id - b.id);
-  } else if (sort === 'assists') {
-    items.sort((a, b) => b.assists - a.assists || b.goals - a.goals || a.id - b.id);
-  } else if (sort === 'honors') {
-    items.sort((a, b) => b.honors_count - a.honors_count || b.goals - a.goals || a.id - b.id);
-  }
+  const items = rows.map(formatPlayerRow);
+
+  // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序）
+  const allPlayersRows = db.all('SELECT * FROM players');
+  const careerTopScorers = allPlayersRows
+    .map(formatPlayerRow)
+    .filter((p) => p.goals > 0)
+    .sort((a, b) => b.goals - a.goals || b.assists - a.assists || a.id - b.id)
+    .slice(0, 20)
+    .map((p) => ({
+      id: p.id,
+      name: p.name,
+      photo_url: p.photo_url,
+      jersey_number: p.jersey_number,
+      goals: p.goals,
+      assists: p.assists,
+      team_name: (p.college_team && p.college_team.name) || (p.hometown_team && p.hometown_team.name) || '',
+    }));
 
   res.json({
     items,
     teams: teamRows.map((t) => ({ id: Number(t.id), name: t.name, category: t.category })),
+    career_top_scorers: careerTopScorers,
   });
 });
 

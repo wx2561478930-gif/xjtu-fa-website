@@ -129,24 +129,111 @@
   color: #ffffff;
 }
 
+[data-theme="dark"] .btn-green {
+  background: #15803d;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .btn-green:hover:not(:disabled) {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+[data-theme="dark"] .btn-danger-outline {
+  background: #1f1622;
+  border-color: #7f1d1d;
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .btn-ghost {
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .btn-ghost:hover:not(:disabled) {
+  background: #1d2d47;
+  color: #ffffff;
+}
+
 [data-theme="dark"] .badge-gray {
   background: #1e2e47;
   color: #cbd5e1;
 }
 
 [data-theme="dark"] .badge-blue {
-  background: rgba(77, 163, 255, 0.18);
-  color: #8cc5ff;
+  background: rgba(77, 163, 255, 0.2);
+  color: #93c5fd;
 }
 
 [data-theme="dark"] .badge-green {
-  background: rgba(34, 197, 94, 0.18);
+  background: rgba(34, 197, 94, 0.2);
   color: #86efac;
 }
 
 [data-theme="dark"] .badge-gold {
-  background: rgba(251, 191, 36, 0.18);
-  color: #fcd34d;
+  background: rgba(251, 191, 36, 0.22);
+  color: #fde047;
+}
+
+[data-theme="dark"] .badge-red {
+  background: rgba(239, 68, 68, 0.22);
+  color: #fca5a5;
+}
+
+/* 夜间模式富文本正文高对比度保障（彻底解决新闻/通知/赛事正文看不清） */
+[data-theme="dark"] .prose,
+[data-theme="dark"] .prose p,
+[data-theme="dark"] .prose li,
+[data-theme="dark"] .prose span,
+[data-theme="dark"] .prose div,
+[data-theme="dark"] .prose td {
+  color: #e2e8f0 !important;
+  background-color: transparent !important;
+}
+
+[data-theme="dark"] .prose h1,
+[data-theme="dark"] .prose h2,
+[data-theme="dark"] .prose h3,
+[data-theme="dark"] .prose h4,
+[data-theme="dark"] .prose strong,
+[data-theme="dark"] .prose b,
+[data-theme="dark"] .prose th {
+  color: #f8fafc !important;
+}
+
+[data-theme="dark"] .prose a {
+  color: #7cc0ff !important;
+}
+
+[data-theme="dark"] .prose blockquote {
+  background: #18263d !important;
+  border-left-color: #4da3ff;
+  color: #cbd5e1 !important;
+}
+
+[data-theme="dark"] .prose th {
+  background: #1a2a44 !important;
+}
+
+[data-theme="dark"] .prose table,
+[data-theme="dark"] .prose th,
+[data-theme="dark"] .prose td {
+  border-color: #2c4163;
+}
+
+[data-theme="dark"] .standings-table td {
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .standings-pts {
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .timeline-bubble {
+  color: #e8eef8;
+}
+
+[data-theme="dark"] .timeline-bubble a {
+  color: #80bfff !important;
 }
 
 *,
@@ -435,7 +522,7 @@ textarea {
 .prose {
   font-size: 15.5px;
   line-height: 1.85;
-  color: #1e293b;
+  color: var(--text-primary);
   word-break: break-word;
 }
 
@@ -964,6 +1051,114 @@ textarea {
 .standings-pts {
   font-weight: 900;
   color: var(--xjtu-blue-dark);
+}
+
+/* 小组赛积分榜三色晋级状态标注（确认晋级 / 尚未确认 / 确认淘汰） */
+.standings-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.standings-qual-legend {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.st-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.st-legend-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  flex-shrink: 0;
+}
+
+.st-legend-item.is-qualified { color: #15803d; }
+.st-legend-item.is-qualified .st-legend-dot { background: #16a34a; }
+.st-legend-item.is-undecided { color: #b45309; }
+.st-legend-item.is-undecided .st-legend-dot { background: #f59e0b; }
+.st-legend-item.is-eliminated { color: #b91c1c; }
+.st-legend-item.is-eliminated .st-legend-dot { background: #dc2626; }
+
+[data-theme="dark"] .st-legend-item.is-qualified { color: #86efac; }
+[data-theme="dark"] .st-legend-item.is-undecided { color: #fcd34d; }
+[data-theme="dark"] .st-legend-item.is-eliminated { color: #fca5a5; }
+
+.standings-table tr.st-row-qualified td {
+  background: rgba(22, 163, 74, 0.11);
+}
+.standings-table tr.st-row-qualified td:first-child {
+  box-shadow: inset 4px 0 0 #16a34a;
+}
+
+.standings-table tr.st-row-undecided td {
+  background: rgba(245, 158, 11, 0.12);
+}
+.standings-table tr.st-row-undecided td:first-child {
+  box-shadow: inset 4px 0 0 #f59e0b;
+}
+
+.standings-table tr.st-row-eliminated td {
+  background: rgba(220, 38, 38, 0.1);
+}
+.standings-table tr.st-row-eliminated td:first-child {
+  box-shadow: inset 4px 0 0 #dc2626;
+}
+
+[data-theme="dark"] .standings-table tr.st-row-qualified td {
+  background: rgba(22, 163, 74, 0.22);
+}
+[data-theme="dark"] .standings-table tr.st-row-undecided td {
+  background: rgba(245, 158, 11, 0.2);
+}
+[data-theme="dark"] .standings-table tr.st-row-eliminated td {
+  background: rgba(220, 38, 38, 0.22);
+}
+
+.st-rank-pill {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 22px;
+  padding: 0 6px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+.st-rank-qualified {
+  background: #16a34a;
+  color: #ffffff;
+}
+
+.st-rank-undecided {
+  background: #d97706;
+  color: #ffffff;
+}
+
+.st-rank-eliminated {
+  background: #dc2626;
+  color: #ffffff;
+}
+
+.st-rank-default {
+  background: var(--bg-muted);
+  color: var(--text-secondary);
 }
 
 @media (max-width: 640px) {

@@ -1842,13 +1842,17 @@
           </div>
         </div>
 
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="arStatus">赛事状态 *</label>
             <select class="form-select" id="arStatus">
               <option value="进行中" ${initStatus === '进行中' ? 'selected' : ''}>进行中</option>
               <option value="已结束" ${initStatus !== '进行中' ? 'selected' : ''}>已结束</option>
             </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arGroupAdvance">小组前 N 名晋级 <span style="font-weight:400;color:var(--text-muted);">（0 关闭）</span></label>
+            <input type="number" min="0" max="16" class="form-input" id="arGroupAdvance" value="${existing && existing.group_advance_count !== undefined ? Number(existing.group_advance_count) : 2}">
           </div>
           <div class="form-group">
             <label class="form-label" for="arCampus">校区 / 场地</label>
@@ -2087,6 +2091,7 @@
         academic_year: `${document.getElementById('arYearStart').value}-${document.getElementById('arYearEnd').value}学年`,
         event_type: document.getElementById('arType').value,
         event_status: document.getElementById('arStatus').value,
+        group_advance_count: Math.max(0, Math.min(16, parseInt(document.getElementById('arGroupAdvance').value || '0', 10) || 0)),
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
         end_date: document.getElementById('arEndDate').value.trim(),

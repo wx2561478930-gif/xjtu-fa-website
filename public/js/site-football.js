@@ -48,17 +48,58 @@
     return `<span class="${isOngoing ? 'badge-status-ongoing' : 'badge-status-finished'}">${isOngoing ? '进行中' : '已结束'}</span>`;
   }
 
+  /* ---------- 定制矢量奖项图标（金靴奖球鞋 / FMVP 金球 / 冠亚季军奖牌） ---------- */
+  function renderMedalIcon(tier = 'gold', size = 18) {
+    const palettes = {
+      gold: { outer: '#d97706', face: '#fde047', rim: '#b45309', text: '#78350f', ribbonL: '#dc2626', ribbonR: '#004e97', num: '1' },
+      silver: { outer: '#64748b', face: '#f1f5f9', rim: '#475569', text: '#1e293b', ribbonL: '#2563eb', ribbonR: '#0284c7', num: '2' },
+      bronze: { outer: '#c2410c', face: '#fdba74', rim: '#9a3412', text: '#7c2d12', ribbonL: '#b45309', ribbonR: '#7c2d12', num: '3' },
+    };
+    const p = palettes[tier] || palettes.gold;
+    return `<svg class="award-svg-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M7.5 2h4l1.5 6.2H9.8L7.5 2z" fill="${p.ribbonL}"/>
+      <path d="M16.5 2h-4l-1.5 6.2h3.2L16.5 2z" fill="${p.ribbonR}"/>
+      <circle cx="12" cy="14.5" r="7.2" fill="${p.outer}" stroke="${p.rim}" stroke-width="1.2"/>
+      <circle cx="12" cy="14.5" r="5.3" fill="${p.face}"/>
+      <text x="12" y="17.2" text-anchor="middle" font-size="8.2" font-weight="900" fill="${p.text}" font-family="Arial, sans-serif">${p.num}</text>
+    </svg>`;
+  }
+
+  function renderGoldenBootIcon(size = 20) {
+    return `<svg class="award-svg-icon" width="${size}" height="${size}" viewBox="0 0 28 24" fill="none" aria-hidden="true">
+      <path d="M5 5.5c0-.8.7-1.5 1.5-1.5h4.2c.6 0 1.2.4 1.4 1l1.1 3.3c.3.9 1.1 1.6 2 1.8l5.8 1.4c2.4.6 4 2.2 4 4.3 0 1.2-.9 2.2-2.2 2.2H5.8C4.8 18 4 17.2 4 16.2V7c0-.8.4-1.5 1-1.5z" fill="#f59e0b" stroke="#92400e" stroke-width="1.3" stroke-linejoin="round"/>
+      <path d="M7 6h2.8l.9 2.9c.4 1.3 1.5 2.3 2.9 2.6l5.4 1.3c1.6.4 2.8 1.2 3 2.3H6.4V6.8C6.4 6.3 6.6 6 7 6z" fill="#fde047"/>
+      <path d="M11.6 9.8l2-1.1M13.4 11.2l2-1M15.4 12.2l1.8-.9" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>
+      <rect x="4.5" y="17.5" width="20" height="2" rx="1" fill="#92400e"/>
+      <rect x="6.5" y="19.5" width="2.1" height="2.6" rx="0.6" fill="#b45309"/>
+      <rect x="11.5" y="19.5" width="2.1" height="2.6" rx="0.6" fill="#b45309"/>
+      <rect x="17" y="19.5" width="2.1" height="2.6" rx="0.6" fill="#b45309"/>
+      <rect x="21.2" y="19.5" width="2.1" height="2.6" rx="0.6" fill="#b45309"/>
+    </svg>`;
+  }
+
+  function renderGoldenBallIcon(size = 20) {
+    return `<svg class="award-svg-icon" width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <circle cx="12" cy="12" r="9.6" fill="#f59e0b" stroke="#92400e" stroke-width="1.3"/>
+      <circle cx="10.6" cy="10.2" r="7.2" fill="#fde047" opacity="0.72"/>
+      <polygon points="12,7.6 15.6,10.2 14.2,14.4 9.8,14.4 8.4,10.2" fill="#b45309"/>
+      <path d="M12 7.6V2.6M15.6 10.2l4.8-1.5M14.2 14.4l3 4.2M9.8 14.4l-3 4.2M8.4 10.2L3.6 8.7" stroke="#92400e" stroke-width="1.2" stroke-linecap="round"/>
+      <path d="M9.6 3.1L12 2.4l2.4.7M19.8 6.8l.9 2.3-.7 2.2M18.9 17.4l-1.9 1.6-2.4.4M5.1 17.4l1.9 1.6 2.4.4M4.2 6.8l-.9 2.3.7 2.2" stroke="#92400e" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+      <circle cx="8.8" cy="7.2" r="1.4" fill="#fef9c3" opacity="0.9"/>
+    </svg>`;
+  }
+
   /* ---------- 0. 首页赛程滚动栏（新闻动态上方，默认定位于最近完赛，向前4完赛/向后4未赛） ---------- */
   function formatTickerTimeHtml(raw) {
     const str = String(raw || '').trim();
-    if (!str) return '<div>时间待定</div>';
+    if (!str) return '<div class="match-ticker-date">时间待定</div>';
     const dMatch = str.match(/(\d{4})[-/.](\d{1,2})[-/.](\d{1,2})/);
     const tMatch = str.match(/(\d{1,2}:\d{2})/);
     if (dMatch) {
       const md = `${dMatch[2].padStart(2, '0')}-${dMatch[3].padStart(2, '0')}`;
-      return `<div>${escapeHtml(md)}</div>${tMatch ? `<div style="font-size:13.5px;color:var(--xjtu-blue-dark);">${escapeHtml(tMatch[1])}</div>` : ''}`;
+      return `<div class="match-ticker-date">${escapeHtml(md)}</div>${tMatch ? `<div class="match-ticker-clock">${escapeHtml(tMatch[1])}</div>` : ''}`;
     }
-    return `<div>${escapeHtml(str)}</div>`;
+    return `<div class="match-ticker-date">${escapeHtml(str)}</div>`;
   }
 
   function renderHomeMatchTicker(ticker) {
@@ -96,6 +137,7 @@
                     <a href="#/archives/${m.archive_id}" class="match-ticker-card ${idx === defaultIdx ? 'is-active' : ''}" data-ticker-idx="${idx}">
                       <div class="match-ticker-top">
                         <div class="match-ticker-archive" title="${escapeHtml(m.archive_title)}">${escapeHtml(m.archive_title || '协会赛事')}</div>
+                        ${!isComp ? '<span class="match-ticker-upcoming-tag">未开始</span>' : ''}
                       </div>
                       <div class="match-ticker-main">
                         <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="${escapeHtml(m.home_team_name)}" title="${escapeHtml(m.home_team_name)}" class="match-ticker-logo" loading="lazy">
@@ -351,7 +393,227 @@
     `;
   }
 
-  /* ---------- 3. 赛事详情页竞赛中心（小组赛积分榜、赛程赛果、射手/助攻/红黄牌榜、参赛球队） ---------- */
+  /* ---------- 2.5 淘汰赛赛程图（自适应 4/8/16 强与单败/双败赛制） ---------- */
+  function buildKnockoutBracketSchema(format, teamCount, hasThirdPlace) {
+    const fmt = format === 'double' ? 'double' : 'single';
+    const cnt = [4, 8, 16].includes(Number(teamCount)) ? Number(teamCount) : 8;
+    const makeSlots = (prefix, count, baseLabel) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-${i + 1}`,
+        label: count === 1 ? baseLabel : `${baseLabel} ${i + 1}`,
+      }));
+
+    if (fmt === 'single') {
+      const rounds = [];
+      if (cnt === 16) rounds.push({ title: '1/8 决赛', slots: makeSlots('S-R16', 8, '1/8 决赛') });
+      if (cnt >= 8) rounds.push({ title: '1/4 决赛', slots: makeSlots('S-QF', 4, '1/4 决赛') });
+      rounds.push({ title: '半决赛', slots: makeSlots('S-SF', 2, '半决赛') });
+      rounds.push({ title: '决赛', slots: [{ id: 'S-F-1', label: '决赛' }] });
+      return {
+        format: 'single',
+        team_count: cnt,
+        sections: [{ key: 'main', title: '', tone: 'main', rounds }],
+        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '季军争夺战' } : null,
+      };
+    }
+
+    const winnersRounds = [];
+    const losersRounds = [];
+    if (cnt === 4) {
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R1', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: [{ id: 'L-R1-1', label: '败者组第 1 轮' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    } else if (cnt === 8) {
+      winnersRounds.push({ title: '胜者组 1/4 决赛', slots: makeSlots('W-R1', 4, '胜者组 1/4 决赛') });
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R2', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: makeSlots('L-R1', 2, '败者组第 1 轮') });
+      losersRounds.push({ title: '败者组第 2 轮', slots: makeSlots('L-R2', 2, '败者组第 2 轮') });
+      losersRounds.push({ title: '败者组半决赛', slots: [{ id: 'L-R3-1', label: '败者组半决赛' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    } else {
+      winnersRounds.push({ title: '胜者组 1/8 决赛', slots: makeSlots('W-R1', 8, '胜者组 1/8 决赛') });
+      winnersRounds.push({ title: '胜者组 1/4 决赛', slots: makeSlots('W-R2', 4, '胜者组 1/4 决赛') });
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R3', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: makeSlots('L-R1', 4, '败者组第 1 轮') });
+      losersRounds.push({ title: '败者组第 2 轮', slots: makeSlots('L-R2', 4, '败者组第 2 轮') });
+      losersRounds.push({ title: '败者组第 3 轮', slots: makeSlots('L-R3', 2, '败者组第 3 轮') });
+      losersRounds.push({ title: '败者组第 4 轮', slots: makeSlots('L-R4', 2, '败者组第 4 轮') });
+      losersRounds.push({ title: '败者组半决赛', slots: [{ id: 'L-R5-1', label: '败者组半决赛' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    }
+
+    return {
+      format: 'double',
+      team_count: cnt,
+      sections: [
+        { key: 'winners', title: '🏆 胜者组', tone: 'winners', rounds: winnersRounds },
+        { key: 'losers', title: '🔥 败者组', tone: 'losers', rounds: losersRounds },
+        {
+          key: 'final',
+          title: '👑 总决赛',
+          tone: 'final',
+          rounds: [
+            {
+              title: '总决赛',
+              slots: [
+                { id: 'GF-1', label: '总决赛' },
+                { id: 'GF-2', label: '总决赛加赛' },
+              ],
+            },
+          ],
+        },
+      ],
+      thirdPlace: null,
+    };
+  }
+
+  function formatKoShortTime(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const m = str.match(/\d{4}[-/.](\d{1,2})[-/.](\d{1,2})(?:\s+(\d{1,2}:\d{2}))?/);
+    if (m) return `${m[1].padStart(2, '0')}-${m[2].padStart(2, '0')}${m[3] ? ` ${m[3]}` : ''}`;
+    return str;
+  }
+
+  function renderKoSlotCard(slotDef, resolvedMap, extraClass = '') {
+    const data = (resolvedMap && resolvedMap[slotDef.id]) || null;
+    const isComp = data && data.status === 'completed';
+    const hasPen =
+      isComp &&
+      data.home_penalty_score !== null &&
+      data.home_penalty_score !== undefined &&
+      data.away_penalty_score !== null &&
+      data.away_penalty_score !== undefined;
+
+    const renderTeamLine = (side) => {
+      const tid = data ? data[`${side}_team_id`] : null;
+      const name = data ? data[`${side}_name`] : '';
+      const logo = data ? data[`${side}_logo`] : '';
+      const score = isComp ? data[`${side}_score`] : null;
+      const pen = hasPen ? data[`${side}_penalty_score`] : null;
+      const isWin = isComp && data.winner === side;
+      const isLose = isComp && data.winner && data.winner !== side;
+
+      const nameInner = name
+        ? tid
+          ? `<a href="#/teams/${tid}" class="ko-team-name">${escapeHtml(name)}</a>`
+          : `<span class="ko-team-name">${escapeHtml(name)}</span>`
+        : '<span class="ko-team-name is-tbd">待定</span>';
+
+      return `
+        <div class="ko-team-row ${isWin ? 'is-winner' : ''} ${isLose ? 'is-loser' : ''}">
+          <div class="ko-team-left">
+            ${logo ? `<img src="${escapeHtml(logo)}" alt="" class="ko-team-logo" loading="lazy">` : '<span class="ko-team-dot"></span>'}
+            ${nameInner}
+          </div>
+          <div class="ko-team-score">
+            ${score !== null && score !== undefined ? `<span>${score}</span>${pen !== null ? `<small>(${pen})</small>` : ''}` : '<span class="ko-score-dash">-</span>'}
+          </div>
+        </div>
+      `;
+    };
+
+    const timeText = data && data.match_time ? formatKoShortTime(data.match_time) : '';
+    return `
+      <div class="ko-match-box ${isComp ? 'is-completed' : ''} ${extraClass}">
+        <div class="ko-match-meta">
+          <span class="ko-match-lbl">${escapeHtml(slotDef.label)}</span>
+          ${timeText ? `<span class="ko-match-time">${escapeHtml(timeText)}</span>` : ''}
+        </div>
+        ${renderTeamLine('home')}
+        ${renderTeamLine('away')}
+      </div>
+    `;
+  }
+
+  function renderKnockoutBracketHtml(knockout) {
+    if (!knockout || !knockout.enabled) return '';
+    const schema = buildKnockoutBracketSchema(knockout.format, knockout.team_count, knockout.has_third_place);
+    const slotsMap = knockout.slots || {};
+    const fmtLabel = schema.format === 'double' ? '双败淘汰' : '单败淘汰';
+
+    const sectionsHtml = schema.sections
+      .map((sec) => {
+        const isFinalSection = sec.key === 'final';
+        const roundsHtml = sec.rounds
+          .map((rd, rIdx) => {
+            const nextRd = sec.rounds[rIdx + 1] || null;
+            const visibleSlots = isFinalSection
+              ? rd.slots.filter((sl) => sl.id === 'GF-1' || (slotsMap[sl.id] && (slotsMap[sl.id].match_id || slotsMap[sl.id].home_name || slotsMap[sl.id].away_name)))
+              : rd.slots;
+
+            let bodyHtml = '';
+            if (nextRd && nextRd.slots.length === Math.floor(visibleSlots.length / 2) && visibleSlots.length >= 2) {
+              // 成对汇聚到下一轮（标准树状连线）
+              const pairs = [];
+              for (let i = 0; i < visibleSlots.length; i += 2) {
+                pairs.push(`
+                  <div class="ko-pair-group">
+                    <div class="ko-slot-wrap">${renderKoSlotCard(visibleSlots[i], slotsMap)}</div>
+                    <div class="ko-slot-wrap">${renderKoSlotCard(visibleSlots[i + 1], slotsMap)}</div>
+                  </div>
+                `);
+              }
+              bodyHtml = pairs.join('');
+            } else if (nextRd && nextRd.slots.length === visibleSlots.length) {
+              // 败者组同场数轮次直连
+              bodyHtml = visibleSlots
+                .map((sl) => `<div class="ko-slot-wrap ko-straight-link">${renderKoSlotCard(sl, slotsMap)}</div>`)
+                .join('');
+            } else {
+              // 末轮（决赛 / 胜者组决赛 / 败者组决赛 / 总决赛）
+              const isChampCol = (schema.format === 'single' && rIdx === sec.rounds.length - 1) || isFinalSection;
+              bodyHtml = visibleSlots
+                .map((sl) => `<div class="ko-slot-wrap">${renderKoSlotCard(sl, slotsMap, isChampCol ? 'is-final-match' : '')}</div>`)
+                .join('');
+              if (schema.format === 'single' && rIdx === sec.rounds.length - 1 && schema.thirdPlace) {
+                bodyHtml += `
+                  <div class="ko-third-place-wrap">
+                    <div class="ko-third-place-title">${renderMedalIcon('bronze', 15)} 季军争夺战</div>
+                    ${renderKoSlotCard(schema.thirdPlace, slotsMap, 'is-third-match')}
+                  </div>
+                `;
+              }
+            }
+
+            return `
+              <div class="ko-round-col ${rIdx > 0 ? 'has-prev' : ''} ${nextRd ? 'has-next' : ''}">
+                <div class="ko-round-title">${escapeHtml(rd.title)}</div>
+                <div class="ko-round-matches">${bodyHtml}</div>
+              </div>
+            `;
+          })
+          .join('');
+
+        return `
+          <div class="ko-zone ko-zone-${sec.tone}">
+            ${sec.title ? `<div class="ko-zone-title">${sec.title}</div>` : ''}
+            <div class="ko-bracket-scroll">
+              <div class="ko-bracket-tree">${roundsHtml}</div>
+            </div>
+          </div>
+        `;
+      })
+      .join('');
+
+    return `
+      <section class="comp-section">
+        <div class="ko-section-head">
+          <h3 class="comp-section-title" style="margin:0;">🏟️ 淘汰赛赛程图</h3>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <span class="badge badge-blue">${fmtLabel}</span>
+            <span class="badge badge-gold">${schema.team_count} 强</span>
+          </div>
+        </div>
+        ${sectionsHtml}
+      </section>
+    `;
+  }
+
+  /* ---------- 3. 赛事详情页竞赛中心（小组赛三色晋级积分榜、淘汰赛赛程图、赛程赛果、数据榜、参赛球队） ---------- */
   function renderArchiveCompetitionSection(comp, archiveId) {
     if (!comp) return '';
     const teams = Array.isArray(comp.teams) ? comp.teams : [];
@@ -361,6 +623,7 @@
     const playerCards = Array.isArray(comp.player_cards) ? comp.player_cards : [];
     const teamCards = Array.isArray(comp.team_cards) ? comp.team_cards : [];
     const groupStandings = Array.isArray(comp.group_standings) ? comp.group_standings : [];
+    const knockout = comp.knockout && comp.knockout.enabled ? comp.knockout : null;
 
     if (
       !teams.length &&
@@ -369,18 +632,35 @@
       !topAssisters.length &&
       !playerCards.length &&
       !teamCards.length &&
-      !groupStandings.length
+      !groupStandings.length &&
+      !knockout
     ) {
       return '';
     }
 
     let html = '';
 
-    // 1. 小组赛积分榜
+    // 1. 小组赛积分榜（确认晋级 / 尚未确认 / 确认淘汰 三色醒目标注）
     if (groupStandings.length) {
+      const advCount = Number(
+        (groupStandings[0] && groupStandings[0].advance_count !== undefined
+          ? groupStandings[0].advance_count
+          : comp.group_advance_count) || 0
+      );
       html += `
         <section class="comp-section">
-          <h3 class="comp-section-title">📊 小组赛积分榜</h3>
+          <div class="standings-section-head">
+            <h3 class="comp-section-title" style="margin:0;">📊 小组赛积分榜</h3>
+            ${
+              advCount > 0
+                ? `<div class="standings-qual-legend">
+                    <span class="st-legend-item is-qualified"><i class="st-legend-dot"></i>确认晋级（前 ${advCount} 名）</span>
+                    <span class="st-legend-item is-undecided"><i class="st-legend-dot"></i>尚未确认</span>
+                    <span class="st-legend-item is-eliminated"><i class="st-legend-dot"></i>确认淘汰</span>
+                  </div>`
+                : ''
+            }
+          </div>
           <div class="standings-grid">
             ${groupStandings
               .map(
@@ -404,10 +684,27 @@
                     </thead>
                     <tbody>
                       ${grp.rows
-                        .map(
-                          (r, idx) => `
-                        <tr>
-                          <td><span class="badge ${idx < 2 ? 'badge-blue' : 'badge-gray'}" style="padding:1px 6px;font-size:11.5px;">${idx + 1}</span></td>
+                        .map((r, idx) => {
+                          const qst = r.qual_status || 'none';
+                          const rowCls =
+                            qst === 'qualified'
+                              ? 'st-row-qualified'
+                              : qst === 'undecided'
+                              ? 'st-row-undecided'
+                              : qst === 'eliminated'
+                              ? 'st-row-eliminated'
+                              : '';
+                          const rankCls =
+                            qst === 'qualified'
+                              ? 'st-rank-qualified'
+                              : qst === 'undecided'
+                              ? 'st-rank-undecided'
+                              : qst === 'eliminated'
+                              ? 'st-rank-eliminated'
+                              : 'st-rank-default';
+                          return `
+                        <tr class="${rowCls}">
+                          <td><span class="st-rank-pill ${rankCls}">${idx + 1}</span></td>
                           <td class="st-team-col">
                             <a href="#/teams/${r.team_id}" style="display:inline-flex;align-items:center;gap:6px;font-weight:700;color:var(--text-primary);">
                               <img src="${escapeHtml(r.team_logo || '/assets/logo-default.svg')}" alt="" style="width:20px;height:20px;object-fit:contain;border-radius:3px;">
@@ -422,8 +719,8 @@
                           <td>${r.goal_diff > 0 ? `+${r.goal_diff}` : r.goal_diff}</td>
                           <td class="standings-pts">${r.points}</td>
                         </tr>
-                      `
-                        )
+                      `;
+                        })
                         .join('')}
                     </tbody>
                   </table>
@@ -435,6 +732,11 @@
           </div>
         </section>
       `;
+    }
+
+    // 1.5 淘汰赛赛程图
+    if (knockout) {
+      html += renderKnockoutBracketHtml(knockout);
     }
 
     // 2. 赛程与赛果（按时间倒序排列，时间越早越靠后，默认展示前 5 场并提供「查看更多」）
@@ -476,7 +778,7 @@
               (s, idx) => `
             <div class="lb-row">
               <div class="lb-row-left">
-                <span class="badge ${idx < 3 ? 'badge-gold' : 'badge-gray'}">${idx + 1}</span>
+                <span class="badge ${idx === 0 ? 'badge-gold' : 'badge-gray'}">${idx + 1}</span>
                 <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
                 ${renderJerseyBadge(s.jersey_number, true)}
                 <span style="font-weight:700;color:var(--text-primary);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${escapeHtml(s.player_name)}</span>
@@ -725,12 +1027,12 @@
                     statCell = `<span style="font-weight:800;">🟥 ${row.red_cards} · 🟨 ${row.yellow_cards}</span>`;
                   }
                   const rankCls =
-                    idx < 3
-                      ? activeBoard.key === 'scorers'
+                    activeBoard.key === 'scorers'
+                      ? idx === 0
                         ? 'badge-gold'
-                        : activeBoard.key === 'assists'
-                        ? 'badge-blue'
                         : 'badge-gray'
+                      : idx < 3 && activeBoard.key === 'assists'
+                      ? 'badge-blue'
                       : 'badge-gray';
                   return `
                     <tr>
@@ -839,7 +1141,7 @@
                   ${officials
                     .map(
                       (o) => `
-                    <div class="roster-player-chip" style="background:#f3f8fe;">
+                    <div class="roster-player-chip official-chip">
                       <img src="${escapeHtml(o.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(o.name)}" class="roster-player-avatar" loading="lazy">
                       <div style="min-width:0;">
                         <div style="font-weight:700;font-size:14.5px;color:var(--xjtu-blue-dark);display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
@@ -886,7 +1188,48 @@
     `;
   }
 
-  /* ---------- 4. 球队一级页面（切换书院/老乡杯零闪烁，一级只显示 Logo 和队名） ---------- */
+  /* ---------- 4. 球队一级页面（左侧球队网格 + 右侧球队积分排行榜） ---------- */
+  function renderTeamRankingsSidebarHtml(rankings) {
+    const list = Array.isArray(rankings) ? rankings : [];
+    return `
+      <div class="sidebar-ranking-card">
+        <div class="sidebar-ranking-head">
+          <h2 class="sidebar-ranking-title">🏆 球队积分排行榜</h2>
+          <div class="sidebar-ranking-sub">按历届赛事名次与战绩随届数衰减计算</div>
+        </div>
+        ${
+          list.length
+            ? `<div class="sidebar-ranking-list">
+                ${list
+                  .map((r, idx) => {
+                    const rankBadge =
+                      idx === 0
+                        ? renderMedalIcon('gold', 20)
+                        : idx === 1
+                        ? renderMedalIcon('silver', 20)
+                        : idx === 2
+                        ? renderMedalIcon('bronze', 20)
+                        : `<span class="badge badge-gray" style="min-width:24px;justify-content:center;">${r.overall_rank || idx + 1}</span>`;
+                    return `
+                      <a href="#/teams/${r.id}" class="sidebar-ranking-row">
+                        <span class="sidebar-rank-pos">${rankBadge}</span>
+                        <img src="${escapeHtml(r.logo_url || '/assets/logo-default.svg')}" alt="" class="sidebar-rank-logo" loading="lazy">
+                        <div class="sidebar-rank-info">
+                          <div class="sidebar-rank-name">${escapeHtml(r.name)}</div>
+                          <div class="sidebar-rank-meta">${escapeHtml(r.category)}</div>
+                        </div>
+                        <div class="sidebar-rank-val">${Number(r.ranking_points || 0).toFixed(1)}<small>分</small></div>
+                      </a>
+                    `;
+                  })
+                  .join('')}
+              </div>`
+            : '<div style="padding:18px;text-align:center;font-size:13px;color:var(--text-muted);">暂无积分排名数据</div>'
+        }
+      </div>
+    `;
+  }
+
   async function renderTeamsPage(mainEl, teamFilter, onReload) {
     const cat = teamFilter.category || '书院足球队';
     const q = teamFilter.q || '';
@@ -915,7 +1258,10 @@
               <button type="submit" class="btn btn-primary btn-sm">筛选</button>
             </form>
           </div>
-          <div id="teamListMount"><div class="loading-box">正在加载球队...</div></div>
+          <div class="teams-page-layout">
+            <div id="teamListMount"><div class="loading-box">正在加载球队...</div></div>
+            <aside class="sidebar-ranking-col" id="teamRankingsMount"></aside>
+          </div>
         </div>
       `;
       const form = document.getElementById('teamSearchForm');
@@ -932,26 +1278,33 @@
     if (q) params.set('q', q);
     const data = await apiFetch(`/api/public/teams?${params.toString()}`);
     const items = Array.isArray(data.items) ? data.items : [];
+    const rankings = Array.isArray(data.rankings) ? data.rankings : [];
 
     const mount = document.getElementById('teamListMount');
-    if (!mount) return;
-    mount.classList.remove('soft-loading');
-    mount.innerHTML = items.length
-      ? `<div class="team-crest-grid">
-          ${items
-            .map(
-              (t) => `
-            <a href="#/teams/${t.id}" class="team-crest-card">
-              <div class="team-crest-logo-wrap">
-                <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy">
-              </div>
-              <h3 class="team-crest-name">${escapeHtml(t.name)}</h3>
-            </a>
-          `
-            )
-            .join('')}
-        </div>`
-      : `<div class="card empty-state"><div class="empty-state-title">暂无${escapeHtml(cat)}</div><p style="margin:0;font-size:13px;">管理员可在后台「球队管理」中添加球队</p></div>`;
+    if (mount) {
+      mount.classList.remove('soft-loading');
+      mount.innerHTML = items.length
+        ? `<div class="team-crest-grid">
+            ${items
+              .map(
+                (t) => `
+              <a href="#/teams/${t.id}" class="team-crest-card">
+                <div class="team-crest-logo-wrap">
+                  <img src="${escapeHtml(t.logo_url || '/assets/logo-default.svg')}" alt="${escapeHtml(t.name)}" class="team-crest-logo" loading="lazy">
+                </div>
+                <h3 class="team-crest-name">${escapeHtml(t.name)}</h3>
+              </a>
+            `
+              )
+              .join('')}
+          </div>`
+        : `<div class="card empty-state"><div class="empty-state-title">暂无${escapeHtml(cat)}</div><p style="margin:0;font-size:13px;">管理员可在后台「球队管理」中添加球队</p></div>`;
+    }
+
+    const rankMount = document.getElementById('teamRankingsMount');
+    if (rankMount) {
+      rankMount.innerHTML = renderTeamRankingsSidebarHtml(rankings);
+    }
   }
 
   /* ---------- 5. 球队详情页 ---------- */
@@ -1014,6 +1367,21 @@
             <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;color:var(--xjtu-blue-dark);">${escapeHtml(t.name)}</h1>
             ${t.intro ? `<p style="margin:0;font-size:14.5px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(t.intro)}</p>` : ''}
           </div>
+          <div class="team-rank-panel">
+            <div class="team-rank-panel-head">球队排名</div>
+            <div class="team-rank-metrics">
+              <div class="team-rank-metric">
+                <div class="team-rank-num">${st.overall_rank ? `第 ${st.overall_rank} 名` : '—'}</div>
+                <div class="team-rank-lbl">总排名${st.total_teams_count ? `（共 ${st.total_teams_count} 队）` : ''}</div>
+              </div>
+              <div class="team-rank-divider"></div>
+              <div class="team-rank-metric">
+                <div class="team-rank-num is-pts">${Number(st.ranking_points || 0).toFixed(1)}<small>分</small></div>
+                <div class="team-rank-lbl">赛事积分</div>
+              </div>
+            </div>
+            ${st.category_rank ? `<div class="team-rank-sub">${escapeHtml(t.category)} 第 ${st.category_rank} 名</div>` : ''}
+          </div>
         </div>
 
         <div class="football-stat-grid">
@@ -1048,9 +1416,9 @@
           ${
             allHonors.length
               ? `<div class="honor-tiers-stack">
-                  ${renderHonorTierGroup('gold', '冠军荣誉', '🥇', goldHonors)}
-                  ${renderHonorTierGroup('silver', '亚军荣誉', '🥈', silverHonors)}
-                  ${renderHonorTierGroup('bronze', '季军荣誉', '🥉', bronzeHonors)}
+                  ${renderHonorTierGroup('gold', '冠军荣誉', renderMedalIcon('gold', 17), goldHonors)}
+                  ${renderHonorTierGroup('silver', '亚军荣誉', renderMedalIcon('silver', 17), silverHonors)}
+                  ${renderHonorTierGroup('bronze', '季军荣誉', renderMedalIcon('bronze', 17), bronzeHonors)}
                   ${renderHonorTierGroup('other', '其他荣誉', '🏅', otherHonors)}
                 </div>`
               : `<p style="margin:0;color:var(--text-muted);font-size:14px;">${st.honors_count > 0 ? `累计荣誉 ${st.honors_count} 项` : '暂无登记荣誉记录'}</p>`
@@ -1155,12 +1523,52 @@
     `;
   }
 
+  function renderCareerScorersSidebarHtml(scorers) {
+    const list = Array.isArray(scorers) ? scorers : [];
+    return `
+      <div class="sidebar-ranking-card">
+        <div class="sidebar-ranking-head">
+          <h2 class="sidebar-ranking-title">⚽ 生涯进球榜</h2>
+          <div class="sidebar-ranking-sub">全站球员历史总进球排行</div>
+        </div>
+        ${
+          list.length
+            ? `<div class="sidebar-ranking-list">
+                ${list
+                  .map(
+                    (s, idx) => `
+                  <a href="#/players/${s.id}" class="sidebar-ranking-row">
+                    <span class="sidebar-rank-pos">
+                      <span class="badge ${idx === 0 ? 'badge-gold' : 'badge-gray'}" style="min-width:24px;justify-content:center;">${idx + 1}</span>
+                    </span>
+                    <img src="${escapeHtml(s.photo_url || '/assets/player-default.svg')}" alt="" class="lb-avatar" loading="lazy">
+                    <div class="sidebar-rank-info">
+                      <div class="sidebar-rank-name" style="display:flex;align-items:center;gap:5px;">
+                        ${renderJerseyBadge(s.jersey_number, true)}
+                        <span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;">${escapeHtml(s.name)}</span>
+                      </div>
+                      <div class="sidebar-rank-meta">${escapeHtml(s.team_name || '西交大足协')}</div>
+                    </div>
+                    <div class="sidebar-rank-val">${s.goals}<small>球</small></div>
+                  </a>
+                `
+                  )
+                  .join('')}
+              </div>`
+            : '<div style="padding:18px;text-align:center;font-size:13px;color:var(--text-muted);">暂无进球记录</div>'
+        }
+      </div>
+    `;
+  }
+
   async function renderPlayersPage(mainEl, playerFilter, onReload) {
+    const activeCat = playerFilter.category || '全部';
     const existingMount = document.getElementById('playerListMount');
+
     if (existingMount) {
       existingMount.classList.add('soft-loading');
-      mainEl.querySelectorAll('[data-player-sort]').forEach((el) => {
-        el.classList.toggle('active', el.getAttribute('data-player-sort') === (playerFilter.sort || 'default'));
+      mainEl.querySelectorAll('[data-player-cat]').forEach((el) => {
+        el.classList.toggle('active', el.getAttribute('data-player-cat') === activeCat);
       });
     } else {
       mainEl.innerHTML = `
@@ -1170,29 +1578,37 @@
           </div>
         </div>
         <div class="container">
-          <div class="filter-toolbar">
-            <div class="filter-pills">
-              <select class="form-select" id="publicPlayerTeamFilter" style="width:185px;">
-                <option value="">全部所属球队</option>
-              </select>
-              ${[
-                { key: 'default', label: '最新注册' },
-                { key: 'goals', label: '进球榜' },
-                { key: 'assists', label: '助攻榜' },
-                { key: 'honors', label: '荣誉榜' },
-              ]
-                .map(
-                  (s) =>
-                    `<button type="button" class="filter-pill ${(playerFilter.sort || 'default') === s.key ? 'active' : ''}" data-player-sort="${s.key}">${s.label}</button>`
-                )
-                .join('')}
+          <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+              <div class="filter-pills">
+                ${[
+                  { key: '全部', label: '全部球员' },
+                  { key: '书院足球队', label: '书院足球队' },
+                  { key: '老乡杯足球队', label: '老乡杯足球队' },
+                ]
+                  .map(
+                    (c) =>
+                      `<button type="button" class="filter-pill ${activeCat === c.key ? 'active' : ''}" data-player-cat="${c.key}">${c.label}</button>`
+                  )
+                  .join('')}
+              </div>
+              <form class="filter-search" id="playerSearchForm">
+                <input type="search" class="form-input" id="playerSearchInput" value="${escapeHtml(playerFilter.q || '')}" placeholder="搜索姓名、学号或班级...">
+                <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+              </form>
             </div>
-            <form class="filter-search" id="playerSearchForm">
-              <input type="search" class="form-input" id="playerSearchInput" value="${escapeHtml(playerFilter.q || '')}" placeholder="搜索姓名、学号或班级...">
-              <button type="submit" class="btn btn-primary btn-sm">筛选</button>
-            </form>
+            <div class="player-subfilter-row">
+              <label for="publicPlayerTeamFilter" style="font-size:13px;font-weight:700;color:var(--text-muted);white-space:nowrap;">所属球队：</label>
+              <select class="form-select" id="publicPlayerTeamFilter" style="width:230px;max-width:100%;">
+                <option value="">全部球队</option>
+              </select>
+            </div>
           </div>
-          <div id="playerListMount"><div class="loading-box">正在加载球员...</div></div>
+
+          <div class="players-page-layout">
+            <div id="playerListMount"><div class="loading-box">正在加载球员...</div></div>
+            <aside class="sidebar-ranking-col" id="careerScorersMount"></aside>
+          </div>
         </div>
       `;
 
@@ -1214,32 +1630,43 @@
     }
 
     const params = new URLSearchParams();
+    if (activeCat && activeCat !== '全部') params.set('category', activeCat);
     if (playerFilter.teamId) params.set('team_id', String(playerFilter.teamId));
-    if (playerFilter.sort && playerFilter.sort !== 'default') params.set('sort', playerFilter.sort);
     if (playerFilter.q) params.set('q', playerFilter.q);
 
     const data = await apiFetch(`/api/public/players?${params.toString()}`);
     const items = Array.isArray(data.items) ? data.items : [];
-    const teams = Array.isArray(data.teams) ? data.teams : [];
+    const allTeams = Array.isArray(data.teams) ? data.teams : [];
+    const careerScorers = Array.isArray(data.career_top_scorers) ? data.career_top_scorers : [];
+
+    const visibleTeams =
+      activeCat && activeCat !== '全部' ? allTeams.filter((t) => t.category === activeCat) : allTeams;
 
     const sel = document.getElementById('publicPlayerTeamFilter');
-    if (sel && sel.options.length <= 1 && teams.length) {
+    if (sel) {
+      const curTeamId = Number(playerFilter.teamId || 0);
       sel.innerHTML =
-        '<option value="">全部所属球队</option>' +
-        teams
+        `<option value="">${activeCat && activeCat !== '全部' ? `全部${escapeHtml(activeCat)}` : '全部球队'}</option>` +
+        visibleTeams
           .map(
             (t) =>
-              `<option value="${t.id}" ${Number(playerFilter.teamId) === t.id ? 'selected' : ''}>${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`
+              `<option value="${t.id}" ${curTeamId === t.id ? 'selected' : ''}>${escapeHtml(t.name)}${activeCat === '全部' ? `（${escapeHtml(t.category)}）` : ''}</option>`
           )
           .join('');
     }
 
     const mount = document.getElementById('playerListMount');
-    if (!mount) return;
-    mount.classList.remove('soft-loading');
-    mount.innerHTML = items.length
-      ? `<div class="player-grid">${items.map(renderPlayerCard).join('')}</div>`
-      : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的球员</div><p style="margin:0;font-size:13px;">管理员可在后台「球员管理」中添加球员信息</p></div>';
+    if (mount) {
+      mount.classList.remove('soft-loading');
+      mount.innerHTML = items.length
+        ? `<div class="player-grid">${items.map(renderPlayerCard).join('')}</div>`
+        : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的球员</div><p style="margin:0;font-size:13px;">管理员可在后台「球员管理」中添加球员信息</p></div>';
+    }
+
+    const scorersMount = document.getElementById('careerScorersMount');
+    if (scorersMount) {
+      scorersMount.innerHTML = renderCareerScorersSidebarHtml(careerScorers);
+    }
   }
 
   /* ---------- 7. 球员详情页（智能返回来源页面） ---------- */
@@ -1363,7 +1790,7 @@
                   ${p.rosters
                     .map(
                       (r) => `
-                    <a href="#/archives/${r.archive_id}" style="display:flex;align-items:center;justify-content:space-between;gap:12px;padding:10px 14px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;color:inherit;flex-wrap:wrap;">
+                    <a href="#/archives/${r.archive_id}" class="player-roster-history-row">
                       <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;">
                         <span class="badge badge-blue">${escapeHtml(r.academic_year)}</span>
                         <strong>${escapeHtml(r.archive_title)}</strong>
@@ -1385,6 +1812,9 @@
     formatDateRange,
     renderJerseyBadge,
     renderArchiveStatusBadge,
+    renderMedalIcon,
+    renderGoldenBootIcon,
+    renderGoldenBallIcon,
     renderHomeMatchTicker,
     bindHomeMatchTicker,
     renderMatchTimelineHtml,

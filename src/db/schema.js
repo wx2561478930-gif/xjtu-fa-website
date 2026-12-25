@@ -66,6 +66,8 @@ CREATE TABLE IF NOT EXISTS archives (
   academic_year TEXT NOT NULL,
   event_type TEXT NOT NULL DEFAULT '新生杯',
   event_status TEXT NOT NULL DEFAULT '已结束',
+  group_advance_count INTEGER NOT NULL DEFAULT 2,
+  knockout_config_json TEXT NOT NULL DEFAULT '{}',
   title TEXT NOT NULL,
   event_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
@@ -274,6 +276,12 @@ function runSchemaMigrations(instance) {
   }
   if (!archCols.has('event_status')) {
     instance.run("ALTER TABLE archives ADD COLUMN event_status TEXT NOT NULL DEFAULT '已结束'");
+  }
+  if (!archCols.has('group_advance_count')) {
+    instance.run('ALTER TABLE archives ADD COLUMN group_advance_count INTEGER NOT NULL DEFAULT 2');
+  }
+  if (!archCols.has('knockout_config_json')) {
+    instance.run("ALTER TABLE archives ADD COLUMN knockout_config_json TEXT NOT NULL DEFAULT '{}'");
   }
   if (!archCols.has('champion_team_id')) {
     instance.run('ALTER TABLE archives ADD COLUMN champion_team_id INTEGER');

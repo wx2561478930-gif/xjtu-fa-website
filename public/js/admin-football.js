@@ -837,7 +837,83 @@
     });
   }
 
-  /* ==================== 4. 赛事竞赛数据中心（参赛名单 / 赛程赛果 / 赛中事件） ==================== */
+  /* ==================== 4. 赛事竞赛数据中心（参赛名单 / 赛程赛果 / 赛中事件 / 淘汰赛对阵图） ==================== */
+  function buildKnockoutBracketSchema(format, teamCount, hasThirdPlace) {
+    const fmt = format === 'double' ? 'double' : 'single';
+    const cnt = [4, 8, 16].includes(Number(teamCount)) ? Number(teamCount) : 8;
+    const makeSlots = (prefix, count, baseLabel) =>
+      Array.from({ length: count }, (_, i) => ({
+        id: `${prefix}-${i + 1}`,
+        label: count === 1 ? baseLabel : `${baseLabel} ${i + 1}`,
+      }));
+
+    if (fmt === 'single') {
+      const rounds = [];
+      if (cnt === 16) rounds.push({ title: '1/8 决赛', slots: makeSlots('S-R16', 8, '1/8 决赛') });
+      if (cnt >= 8) rounds.push({ title: '1/4 决赛', slots: makeSlots('S-QF', 4, '1/4 决赛') });
+      rounds.push({ title: '半决赛', slots: makeSlots('S-SF', 2, '半决赛') });
+      rounds.push({ title: '决赛', slots: [{ id: 'S-F-1', label: '决赛' }] });
+      return {
+        format: 'single',
+        team_count: cnt,
+        sections: [{ key: 'main', title: `单败淘汰赛（${cnt} 强）`, tone: 'main', rounds }],
+        thirdPlace: hasThirdPlace ? { id: 'S-3RD', label: '季军争夺战' } : null,
+      };
+    }
+
+    const winnersRounds = [];
+    const losersRounds = [];
+    if (cnt === 4) {
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R1', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: [{ id: 'L-R1-1', label: '败者组第 1 轮' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    } else if (cnt === 8) {
+      winnersRounds.push({ title: '胜者组 1/4 决赛', slots: makeSlots('W-R1', 4, '胜者组 1/4 决赛') });
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R2', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: makeSlots('L-R1', 2, '败者组第 1 轮') });
+      losersRounds.push({ title: '败者组第 2 轮', slots: makeSlots('L-R2', 2, '败者组第 2 轮') });
+      losersRounds.push({ title: '败者组半决赛', slots: [{ id: 'L-R3-1', label: '败者组半决赛' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    } else {
+      winnersRounds.push({ title: '胜者组 1/8 决赛', slots: makeSlots('W-R1', 8, '胜者组 1/8 决赛') });
+      winnersRounds.push({ title: '胜者组 1/4 决赛', slots: makeSlots('W-R2', 4, '胜者组 1/4 决赛') });
+      winnersRounds.push({ title: '胜者组半决赛', slots: makeSlots('W-R3', 2, '胜者组半决赛') });
+      winnersRounds.push({ title: '胜者组决赛', slots: [{ id: 'W-F-1', label: '胜者组决赛' }] });
+      losersRounds.push({ title: '败者组第 1 轮', slots: makeSlots('L-R1', 4, '败者组第 1 轮') });
+      losersRounds.push({ title: '败者组第 2 轮', slots: makeSlots('L-R2', 4, '败者组第 2 轮') });
+      losersRounds.push({ title: '败者组第 3 轮', slots: makeSlots('L-R3', 2, '败者组第 3 轮') });
+      losersRounds.push({ title: '败者组第 4 轮', slots: makeSlots('L-R4', 2, '败者组第 4 轮') });
+      losersRounds.push({ title: '败者组半决赛', slots: [{ id: 'L-R5-1', label: '败者组半决赛' }] });
+      losersRounds.push({ title: '败者组决赛', slots: [{ id: 'L-F-1', label: '败者组决赛' }] });
+    }
+
+    return {
+      format: 'double',
+      team_count: cnt,
+      sections: [
+        { key: 'winners', title: `胜者组（${cnt} 强双败）`, tone: 'winners', rounds: winnersRounds },
+        { key: 'losers', title: '败者组', tone: 'losers', rounds: losersRounds },
+        {
+          key: 'final',
+          title: '总决赛',
+          tone: 'final',
+          rounds: [
+            {
+              title: '总决赛',
+              slots: [
+                { id: 'GF-1', label: '总决赛' },
+                { id: 'GF-2', label: '总决赛加赛（可选，仅在败者组冠军首胜后触发）' },
+              ],
+            },
+          ],
+        },
+      ],
+      thirdPlace: null,
+    };
+  }
+
   async function renderArchiveCompetitionPanel(archiveId, activeSub = 'matches', expandedTeamIds = new Set()) {
     const [compData, teamsRes, playersRes] = await Promise.all([
       apiFetch(`/api/admin/archives/${archiveId}/competition`),
@@ -848,6 +924,13 @@
     const archive = compData.archive;
     const enrolledTeams = Array.isArray(compData.teams) ? compData.teams : [];
     const matches = Array.isArray(compData.matches) ? compData.matches : [];
+    const knockout = compData.knockout || {
+      enabled: false,
+      format: 'single',
+      team_count: 8,
+      has_third_place: true,
+      raw_slots: {},
+    };
     const allTeams = Array.isArray(teamsRes.items) ? teamsRes.items : [];
     const allPlayers = Array.isArray(playersRes.items) ? playersRes.items : [];
 
@@ -925,6 +1008,47 @@
                 }
               </tbody>
             </table>
+          </div>
+        </div>
+      `;
+    } else if (activeSub === 'bracket') {
+      subBodyHtml = `
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">淘汰赛赛程图配置</h2>
+            <div class="toolbar-inline">
+              <button type="button" class="btn btn-outline btn-sm" id="koAutoMatchBtn">智能关联淘汰赛场次</button>
+              <button type="button" class="btn btn-primary btn-sm" id="koSaveBtn">保存赛程图配置</button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div style="display:flex;align-items:center;gap:14px;flex-wrap:wrap;padding:14px 16px;background:#f8fbff;border:1px solid #d4e3f8;border-radius:var(--radius-md);margin-bottom:16px;">
+              <label class="checkbox-inline" style="font-weight:700;color:var(--xjtu-blue-dark);">
+                <input type="checkbox" id="koEnabledChk" ${knockout.enabled ? 'checked' : ''}> 在前台赛事页展示淘汰赛赛程图
+              </label>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <label class="form-label" for="koFormatSel" style="margin:0;white-space:nowrap;">赛制：</label>
+                <select class="form-select" id="koFormatSel" style="width:140px;">
+                  <option value="single" ${knockout.format !== 'double' ? 'selected' : ''}>单败淘汰</option>
+                  <option value="double" ${knockout.format === 'double' ? 'selected' : ''}>双败淘汰</option>
+                </select>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;">
+                <label class="form-label" for="koTeamCountSel" style="margin:0;white-space:nowrap;">晋级队数：</label>
+                <select class="form-select" id="koTeamCountSel" style="width:118px;">
+                  <option value="4" ${Number(knockout.team_count) === 4 ? 'selected' : ''}>4 强</option>
+                  <option value="8" ${Number(knockout.team_count) === 8 || ![4, 16].includes(Number(knockout.team_count)) ? 'selected' : ''}>8 强</option>
+                  <option value="16" ${Number(knockout.team_count) === 16 ? 'selected' : ''}>16 强</option>
+                </select>
+              </div>
+              <label class="checkbox-inline ${knockout.format === 'double' ? 'hidden' : ''}" id="koThirdWrap">
+                <input type="checkbox" id="koThirdChk" ${knockout.has_third_place !== false ? 'checked' : ''}> 包含季军争夺战
+              </label>
+            </div>
+            <div style="font-size:12.5px;color:var(--text-secondary);margin-bottom:14px;line-height:1.6;">
+              提示：优先为每个对阵槽位直接选择「赛程与赛果」中的对应比赛，前台将自动同步队徽、比分、点球与晋级高亮；若对阵尚未开赛或待定，也可不选比赛，手动指定参赛球队或输入占位文字（如「A组第1」「胜者1」「轮空」）。
+            </div>
+            <div id="koSlotsMount"></div>
           </div>
         </div>
       `;
@@ -1080,6 +1204,7 @@
         <div class="sticky-bar-group">
           <button type="button" class="btn ${activeSub === 'matches' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabMatchesBtn">赛程与赛果（${matches.length}）</button>
           <button type="button" class="btn ${activeSub === 'rosters' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabRostersBtn">参赛球队与名单（${enrolledTeams.length}）</button>
+          <button type="button" class="btn ${activeSub === 'bracket' ? 'btn-primary' : 'btn-outline'} btn-sm" id="compTabBracketBtn">淘汰赛对阵图${knockout.enabled ? ' ✓' : ''}</button>
         </div>
       </div>
 
@@ -1089,6 +1214,7 @@
     document.getElementById('backToArchivesBtn').addEventListener('click', () => ctx.switchTab('archives'));
     document.getElementById('compTabMatchesBtn').addEventListener('click', () => reload('matches'));
     document.getElementById('compTabRostersBtn').addEventListener('click', () => reload('rosters'));
+    document.getElementById('compTabBracketBtn').addEventListener('click', () => reload('bracket'));
 
     if (activeSub === 'matches') {
       document.getElementById('addMatchBtn').addEventListener('click', () =>
@@ -1125,6 +1251,232 @@
             openMatchEventsModal(archiveId, found.id, allPlayers, () => reload('matches'));
           }
         });
+      });
+    } else if (activeSub === 'bracket') {
+      const koDraft = {
+        enabled: Boolean(knockout.enabled),
+        format: knockout.format === 'double' ? 'double' : 'single',
+        team_count: [4, 8, 16].includes(Number(knockout.team_count)) ? Number(knockout.team_count) : 8,
+        has_third_place: knockout.has_third_place !== false,
+        slots: JSON.parse(JSON.stringify(knockout.raw_slots || {})),
+      };
+
+      const koMatchesOrdered = [
+        ...matches.filter((m) => m.stage === '淘汰赛' || /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组)/.test(m.round_name || '')),
+        ...matches.filter((m) => !(m.stage === '淘汰赛' || /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组)/.test(m.round_name || ''))),
+      ];
+
+      function buildMatchSelectOpts(selectedMatchId) {
+        return (
+          '<option value="">— 不绑定比赛（使用下方手动占位/球队）—</option>' +
+          koMatchesOrdered
+            .map((m) => {
+              const isKo = m.stage === '淘汰赛' || /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组)/.test(m.round_name || '');
+              const scoreText = m.status === 'completed' ? ` ${m.home_score ?? 0}:${m.away_score ?? 0}` : ' 未开赛';
+              const label = `${isKo ? '★ ' : ''}${m.round_name ? `[${m.round_name}] ` : ''}${m.home_team_name} vs ${m.away_team_name}${scoreText}${m.match_time ? ` (${m.match_time})` : ''}`;
+              return `<option value="${m.id}" ${Number(selectedMatchId) === m.id ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+            })
+            .join('')
+        );
+      }
+
+      function buildEnrolledTeamOpts(selectedTeamId, placeholderText) {
+        return (
+          `<option value="">${escapeHtml(placeholderText)}</option>` +
+          enrolledTeams
+            .map(
+              (t) =>
+                `<option value="${t.team_id}" ${Number(selectedTeamId) === Number(t.team_id) ? 'selected' : ''}>${escapeHtml(t.name)}${t.group_name ? ` (${escapeHtml(t.group_name)})` : ''}</option>`
+            )
+            .join('')
+        );
+      }
+
+      function renderSlotCard(slot) {
+        const val = koDraft.slots[slot.id] || {};
+        const hasMatch = Boolean(val.match_id);
+        return `
+          <div class="ko-admin-slot" data-ko-slot-card="${slot.id}" style="border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:12px;background:#ffffff;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;">
+              <strong style="font-size:13.5px;color:var(--xjtu-blue-dark);">${escapeHtml(slot.label)}</strong>
+              <span style="font-size:11px;color:var(--text-muted);font-family:monospace;">${escapeHtml(slot.id)}</span>
+            </div>
+            <div>
+              <select class="form-select" data-ko-match="${slot.id}" style="font-size:12.5px;">
+                ${buildMatchSelectOpts(val.match_id)}
+              </select>
+            </div>
+            <div data-ko-manual="${slot.id}" style="display:grid;grid-template-columns:1fr 1fr;gap:6px;${hasMatch ? 'opacity:0.45;pointer-events:none;' : ''}">
+              <select class="form-select" data-ko-home-team="${slot.id}" style="font-size:12px;">
+                ${buildEnrolledTeamOpts(val.home_team_id, '上方球队（可选）')}
+              </select>
+              <select class="form-select" data-ko-away-team="${slot.id}" style="font-size:12px;">
+                ${buildEnrolledTeamOpts(val.away_team_id, '下方球队（可选）')}
+              </select>
+              <input type="text" class="form-input" data-ko-home-lbl="${slot.id}" value="${escapeHtml(val.home_label || '')}" placeholder="上方占位文字（如 A组第1）" style="font-size:12px;padding:6px 8px;">
+              <input type="text" class="form-input" data-ko-away-lbl="${slot.id}" value="${escapeHtml(val.away_label || '')}" placeholder="下方占位文字（如 B组第2）" style="font-size:12px;padding:6px 8px;">
+              <input type="text" class="form-input" data-ko-time="${slot.id}" value="${escapeHtml(val.time_label || '')}" placeholder="时间备注（可选，如 05-20 16:00）" style="grid-column:1/-1;font-size:12px;padding:6px 8px;">
+            </div>
+          </div>
+        `;
+      }
+
+      function renderKoEditor() {
+        const mount = document.getElementById('koSlotsMount');
+        if (!mount) return;
+        const schema = buildKnockoutBracketSchema(koDraft.format, koDraft.team_count, koDraft.has_third_place);
+        const thirdWrap = document.getElementById('koThirdWrap');
+        if (thirdWrap) thirdWrap.classList.toggle('hidden', koDraft.format === 'double');
+
+        let html = schema.sections
+          .map(
+            (sec) => `
+          <div style="margin-bottom:20px;">
+            <h3 style="margin:0 0 12px;font-size:15.5px;font-weight:800;color:var(--xjtu-blue-dark);padding-bottom:6px;border-bottom:2px solid var(--border-color);">${escapeHtml(sec.title)}</h3>
+            ${sec.rounds
+              .map(
+                (rd) => `
+              <div style="margin-bottom:14px;">
+                <div style="font-size:13px;font-weight:700;color:var(--text-secondary);margin-bottom:8px;">${escapeHtml(rd.title)}（${rd.slots.length} 场）</div>
+                <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;">
+                  ${rd.slots.map(renderSlotCard).join('')}
+                </div>
+              </div>
+            `
+              )
+              .join('')}
+          </div>
+        `
+          )
+          .join('');
+
+        if (schema.thirdPlace) {
+          html += `
+            <div style="margin-bottom:16px;">
+              <h3 style="margin:0 0 12px;font-size:15.5px;font-weight:800;color:#b45309;padding-bottom:6px;border-bottom:2px solid var(--border-color);">季军争夺战</h3>
+              <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(310px,1fr));gap:10px;">
+                ${renderSlotCard(schema.thirdPlace)}
+              </div>
+            </div>
+          `;
+        }
+
+        mount.innerHTML = html;
+
+        const updateSlotField = (slotId, field, value) => {
+          if (!koDraft.slots[slotId]) koDraft.slots[slotId] = {};
+          koDraft.slots[slotId][field] = value;
+        };
+
+        mount.querySelectorAll('[data-ko-match]').forEach((sel) => {
+          sel.addEventListener('change', () => {
+            const sid = sel.getAttribute('data-ko-match');
+            const mid = sel.value ? Number(sel.value) : null;
+            updateSlotField(sid, 'match_id', mid);
+            const manualBox = mount.querySelector(`[data-ko-manual="${sid}"]`);
+            if (manualBox) {
+              manualBox.style.opacity = mid ? '0.45' : '1';
+              manualBox.style.pointerEvents = mid ? 'none' : '';
+            }
+          });
+        });
+        mount.querySelectorAll('[data-ko-home-team]').forEach((sel) => {
+          sel.addEventListener('change', () => updateSlotField(sel.getAttribute('data-ko-home-team'), 'home_team_id', sel.value ? Number(sel.value) : null));
+        });
+        mount.querySelectorAll('[data-ko-away-team]').forEach((sel) => {
+          sel.addEventListener('change', () => updateSlotField(sel.getAttribute('data-ko-away-team'), 'away_team_id', sel.value ? Number(sel.value) : null));
+        });
+        mount.querySelectorAll('[data-ko-home-lbl]').forEach((inp) => {
+          inp.addEventListener('input', () => updateSlotField(inp.getAttribute('data-ko-home-lbl'), 'home_label', inp.value));
+        });
+        mount.querySelectorAll('[data-ko-away-lbl]').forEach((inp) => {
+          inp.addEventListener('input', () => updateSlotField(inp.getAttribute('data-ko-away-lbl'), 'away_label', inp.value));
+        });
+        mount.querySelectorAll('[data-ko-time]').forEach((inp) => {
+          inp.addEventListener('input', () => updateSlotField(inp.getAttribute('data-ko-time'), 'time_label', inp.value));
+        });
+      }
+
+      renderKoEditor();
+
+      document.getElementById('koEnabledChk').addEventListener('change', (e) => {
+        koDraft.enabled = e.target.checked;
+      });
+      document.getElementById('koFormatSel').addEventListener('change', (e) => {
+        koDraft.format = e.target.value === 'double' ? 'double' : 'single';
+        renderKoEditor();
+      });
+      document.getElementById('koTeamCountSel').addEventListener('change', (e) => {
+        koDraft.team_count = Number(e.target.value) || 8;
+        renderKoEditor();
+      });
+      document.getElementById('koThirdChk').addEventListener('change', (e) => {
+        koDraft.has_third_place = e.target.checked;
+        renderKoEditor();
+      });
+
+      document.getElementById('koAutoMatchBtn').addEventListener('click', () => {
+        const schema = buildKnockoutBracketSchema(koDraft.format, koDraft.team_count, koDraft.has_third_place);
+        const usedMatchIds = new Set(
+          Object.values(koDraft.slots)
+            .map((s) => Number(s && s.match_id))
+            .filter((n) => n > 0)
+        );
+        const koPool = matches.filter((m) => m.stage === '淘汰赛' || /(淘汰|决赛|半决|1\/[248]|季军|三四名|胜者组|败者组)/.test(m.round_name || ''));
+        const allSlots = [];
+        schema.sections.forEach((sec) => sec.rounds.forEach((rd) => rd.slots.forEach((sl) => allSlots.push({ ...sl, roundTitle: rd.title }))));
+        if (schema.thirdPlace) allSlots.push({ ...schema.thirdPlace, roundTitle: '季军争夺战' });
+
+        let matchedCount = 0;
+        const pickMatch = (predicate) => {
+          const found = koPool.find((m) => !usedMatchIds.has(m.id) && predicate(m));
+          if (found) usedMatchIds.add(found.id);
+          return found || null;
+        };
+
+        allSlots.forEach((sl) => {
+          if (koDraft.slots[sl.id] && koDraft.slots[sl.id].match_id) return;
+          let picked = null;
+          if (sl.id === 'S-3RD') {
+            picked = pickMatch((m) => /(季军|三四名|三、四名)/.test(m.round_name || ''));
+          } else if (sl.id === 'S-F-1' || sl.id === 'GF-1') {
+            picked = pickMatch((m) => /决赛/.test(m.round_name || '') && !/(半决|1\/[48]|四分之一|八分之一|季军|三四名|胜者组|败者组)/.test(m.round_name || ''));
+          } else if (sl.id.startsWith('S-SF-')) {
+            picked = pickMatch((m) => /(半决|1\/2|四强)/.test(m.round_name || ''));
+          } else if (sl.id.startsWith('S-QF-')) {
+            picked = pickMatch((m) => /(1\/4|四分之一|八强)/.test(m.round_name || ''));
+          } else if (sl.id.startsWith('S-R16-')) {
+            picked = pickMatch((m) => /(1\/8|八分之一|十六强)/.test(m.round_name || ''));
+          } else if (sl.id === 'W-F-1') {
+            picked = pickMatch((m) => /胜者组.*决赛/.test(m.round_name || ''));
+          } else if (sl.id === 'L-F-1') {
+            picked = pickMatch((m) => /败者组.*决赛/.test(m.round_name || ''));
+          } else if (sl.id.startsWith('W-')) {
+            picked = pickMatch((m) => /胜者组/.test(m.round_name || ''));
+          } else if (sl.id.startsWith('L-')) {
+            picked = pickMatch((m) => /败者组/.test(m.round_name || ''));
+          }
+          if (picked) {
+            koDraft.slots[sl.id] = { ...(koDraft.slots[sl.id] || {}), match_id: picked.id };
+            matchedCount += 1;
+          }
+        });
+
+        renderKoEditor();
+        showToast(matchedCount > 0 ? `已智能关联 ${matchedCount} 场淘汰赛，请核对后点击保存` : '未找到更多可自动匹配的淘汰赛场次，可手动逐槽选择', matchedCount > 0 ? 'success' : 'info');
+      });
+
+      document.getElementById('koSaveBtn').addEventListener('click', async () => {
+        try {
+          const res = await apiFetch(`/api/admin/archives/${archiveId}/knockout`, {
+            method: 'PUT',
+            body: koDraft,
+          });
+          showToast(res.message || '淘汰赛赛程图已保存', 'success');
+          reload('bracket');
+        } catch (err) {
+          showToast(err.message || '保存失败', 'error');
+        }
       });
     } else {
       const expBtn = document.getElementById('expAllRostersBtn');
@@ -1939,21 +2291,50 @@
     });
   }
 
-  /* ---------- 新增 / 编辑比赛弹窗（年月日 + 时分选择器 + 比赛阶段） ---------- */
+  /* ---------- 新增 / 编辑比赛弹窗（严格仅列出本届参赛球队 + 年月日时分选择器 + 比赛阶段） ---------- */
   function openMatchModal(archiveId, existing, allTeams, enrolledTeams, onSaved) {
     const isEdit = Boolean(existing);
-    const enrolledIds = new Set(enrolledTeams.map((t) => t.team_id));
-    const sortedTeams = [
-      ...allTeams.filter((t) => enrolledIds.has(t.id)),
-      ...allTeams.filter((t) => !enrolledIds.has(t.id)),
-    ];
+    const enrolledList = (Array.isArray(enrolledTeams) ? enrolledTeams : []).map((t) => ({
+      id: Number(t.team_id),
+      name: t.name,
+      category: t.category || '',
+      group_name: t.group_name || '',
+      isLegacy: false,
+    }));
+    const enrolledIds = new Set(enrolledList.map((t) => t.id));
+    const selectableTeams = [...enrolledList];
+
+    // 编辑历史比赛时若原参赛球队后续被移出名单，仅保留该场已选球队以免数据丢失
+    if (isEdit) {
+      [Number(existing.home_team_id || 0), Number(existing.away_team_id || 0)].forEach((tid) => {
+        if (tid && !enrolledIds.has(tid)) {
+          const found = (allTeams || []).find((t) => Number(t.id) === tid);
+          if (found) {
+            enrolledIds.add(tid);
+            selectableTeams.push({
+              id: tid,
+              name: found.name,
+              category: found.category || '',
+              group_name: '',
+              isLegacy: true,
+            });
+          }
+        }
+      });
+    }
+
     const teamOpts = (selectedId) =>
-      sortedTeams
+      selectableTeams
         .map(
           (t) =>
-            `<option value="${t.id}" ${Number(selectedId) === t.id ? 'selected' : ''}>${enrolledIds.has(t.id) ? '★ ' : ''}${escapeHtml(t.name)}（${escapeHtml(t.category)}）</option>`
+            `<option value="${t.id}" ${Number(selectedId) === t.id ? 'selected' : ''}>${escapeHtml(t.name)}${t.group_name ? ` [${escapeHtml(t.group_name)}]` : ''}${t.isLegacy ? '（已移出本届参赛名单）' : ''}</option>`
         )
         .join('');
+
+    const noEnoughEnrolledWarn =
+      enrolledList.length < 2
+        ? `<div style="padding:10px 12px;margin-bottom:14px;border-radius:var(--radius-sm);background:#fffbeb;border:1px solid #f59e0b;color:#92400e;font-size:13px;font-weight:600;">当前本届赛事仅添加了 ${enrolledList.length} 支参赛球队。请先在「参赛球队与名单」中添加参赛球队，再排期比赛。</div>`
+        : '';
 
     const initCompleted = existing && existing.status === 'completed';
     const rawTime = String(existing ? existing.match_time || '' : '').trim();
@@ -1968,6 +2349,7 @@
     ctx.openModal({
       title: isEdit ? '编辑比赛赛程 / 赛果' : '新增比赛',
       bodyHtml: `
+        ${noEnoughEnrolledWarn}
         <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="mtStage">比赛阶段</label>

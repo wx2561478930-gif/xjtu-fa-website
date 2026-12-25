@@ -12,7 +12,7 @@
     resourceFilter: { category: '全部', q: '', page: 1 },
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     teamFilter: { category: '书院足球队', q: '' },
-    playerFilter: { teamId: 0, sort: 'default', q: '' },
+    playerFilter: { category: '全部', teamId: 0, q: '' },
     lastRouteSection: '',
     currentHash: '',
     prevHash: '',
@@ -698,11 +698,11 @@
           <h2>联络方式</h2>
           <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px;">
             <div style="background:var(--bg-page);padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-color);">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">办公与活动地点</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">活动地点</div>
               <div style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(s.contact_address || '西安交通大学')}</div>
             </div>
             <div style="background:var(--bg-page);padding:14px 16px;border-radius:var(--radius-md);border:1px solid var(--border-color);">
-              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">官方联系邮箱</div>
+              <div style="font-size:12px;color:var(--text-muted);margin-bottom:4px;">联系邮箱</div>
               <div style="font-weight:700;color:var(--xjtu-blue-dark);">${escapeHtml(s.contact_email || '待补充')}</div>
             </div>
             ${
@@ -1377,7 +1377,7 @@
                   ${
                     a.champion
                       ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
-                          <div class="honor-medal-rank">冠军</div>
+                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('gold', 18)}<span>冠军</span></div>
                           <div class="honor-medal-team">${
                             a.champion_team_id
                               ? `<a href="#/teams/${a.champion_team_id}">${escapeHtml(a.champion)}</a>`
@@ -1389,7 +1389,7 @@
                   ${
                     a.runner_up
                       ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
-                          <div class="honor-medal-rank">亚军</div>
+                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('silver', 18)}<span>亚军</span></div>
                           <div class="honor-medal-team">${
                             a.runner_up_team_id
                               ? `<a href="#/teams/${a.runner_up_team_id}">${escapeHtml(a.runner_up)}</a>`
@@ -1401,7 +1401,7 @@
                   ${
                     a.third_place
                       ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
-                          <div class="honor-medal-rank">季军</div>
+                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('bronze', 18)}<span>季军</span></div>
                           <div class="honor-medal-team">${
                             a.third_place_team_id
                               ? `<a href="#/teams/${a.third_place_team_id}">${escapeHtml(a.third_place)}</a>`
@@ -1416,8 +1416,8 @@
                     ? `<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(175px,1fr));gap:10px;margin-top:8px;">
                         ${
                           gb
-                            ? `<div class="honor-medal-card" style="border-top:3px solid #004e97;">
-                                <div class="honor-medal-rank">🥇 金靴奖</div>
+                            ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
+                                <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBootIcon(20)}<span>金靴奖</span></div>
                                 <div class="honor-medal-team">
                                   <a href="#/players/${gb.player_id}">${escapeHtml(gb.player_name)}</a>
                                   ${gb.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${gb.team_id ? `<a href="#/teams/${gb.team_id}">${escapeHtml(gb.team_name)}</a>` : escapeHtml(gb.team_name)})</span>` : ''}
@@ -1427,8 +1427,8 @@
                         }
                         ${
                           fmvp
-                            ? `<div class="honor-medal-card" style="border-top:3px solid #15803d;">
-                                <div class="honor-medal-rank">🌟 FMVP</div>
+                            ? `<div class="honor-medal-card" style="border-top:3px solid #ca8a04;">
+                                <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderGoldenBallIcon(20)}<span>FMVP</span></div>
                                 <div class="honor-medal-team">
                                   <a href="#/players/${fmvp.player_id}">${escapeHtml(fmvp.player_name)}</a>
                                   ${fmvp.team_name ? `<span style="font-size:12px;color:var(--text-muted);font-weight:600;margin-left:4px;">(${fmvp.team_id ? `<a href="#/teams/${fmvp.team_id}">${escapeHtml(fmvp.team_name)}</a>` : escapeHtml(fmvp.team_name)})</span>` : ''}
@@ -1449,8 +1449,8 @@
 
         ${
           a.external_media_url
-            ? `<div style="margin-top:20px;padding:14px 16px;background:var(--pitch-green-soft);border:1px solid #bbf7d0;border-radius:var(--radius-md);display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-                <div style="font-size:13.5px;font-weight:700;color:#14532d;">${escapeHtml(a.external_media_label || '查看全套高清原图 / 视频集锦（外部链接）')}</div>
+            ? `<div class="archive-ext-media-box">
+                <div class="archive-ext-media-title">${escapeHtml(a.external_media_label || '查看全套高清原图 / 视频集锦（外部链接）')}</div>
                 <a href="${escapeHtml(a.external_media_url)}" target="_blank" rel="noopener noreferrer" class="btn btn-green btn-sm">前往查看 →</a>
               </div>`
             : ''
@@ -1778,9 +1778,10 @@
       return;
     }
 
-    const playerSortBtn = e.target.closest('[data-player-sort]');
-    if (playerSortBtn) {
-      state.playerFilter.sort = playerSortBtn.getAttribute('data-player-sort');
+    const playerCatBtn = e.target.closest('[data-player-cat]');
+    if (playerCatBtn) {
+      state.playerFilter.category = playerCatBtn.getAttribute('data-player-cat');
+      state.playerFilter.teamId = 0;
       renderPlayers();
       return;
     }

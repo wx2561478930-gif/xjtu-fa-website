@@ -524,22 +524,82 @@ router.delete('/players/:id', (req, res) => {
   return res.json({ ok: true, message: '球员已删除' });
 });
 
-/* ==================== 4. 赛事竞赛中心（参赛球队、球队官员、球员名单、赛程赛果、赛中事件） ==================== */
+/* ==================== 4. 赛事竞赛中心（参赛球队、球队官员、球员名单、赛程赛果、淘汰赛对阵图、赛中事件） ==================== */
 router.get('/archives/:id/competition', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
-  const archive = db.get('SELECT id, title, academic_year, event_date, end_date, champion_team_id FROM archives WHERE id = ?', [archiveId]);
-  if (!archive) return res.status(404).json({ error: '赛事记录不存在' });
+  const archive = db.get(
+    'SELECT id, title, academic_year, event_date, end_date, event_status, group_advance_count, champion_team_id FROM archives WHERE id = ?',
+    [archiveId]
+  );
+  if (!archive) return res.status(404).json({ error: '赛事不存在' });
 
   const comp = getArchiveCompetitionData(archiveId, { includePrivateContact: true });
   return res.json({
     archive: {
       ...archive,
       id: Number(archive.id),
+      group_advance_count: Number(archive.group_advance_count ?? 2),
       champion_team_id: archive.champion_team_id ? Number(archive.champion_team_id) : null,
     },
     ...comp,
   });
+});
+
+// 保存赛事淘汰赛赛程图配置（支持单败/双败、4/8/16 强、季军赛、绑定赛程或预设对阵）
+router.put('/archives/:id/knockout', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
+  const archive = db.get('SELECT id, title FROM archives WHERE id = ?', [archiveId]);
+  if (!archive) return res.status(404).json({ error: '赛事不存在' });
+
+  const body = req.body || {};
+  const enabled = Boolean(body.enabled);
+  const format = body.format === 'double' ? 'double' : 'single';
+  const teamCount = [4, 8, 16].includes(Number(body.team_count)) ? Number(body.team_count) : 8;
+  const hasThirdPlace = body.has_third_place !== undefined ? Boolean(body.has_third_place) : true;
+  const rawSlots = body.slots && typeof body.slots === 'object' ? body.slots : {};
+
+  const cleanSlots = {};
+  for (const [slotId, val] of Object.entries(rawSlots).slice(0, 64)) {
+    if (!slotId || !/^[A-Za-z0-9_-]{2,24}$/.test(slotId) || !val || typeof val !== 'object') continue;
+    const matchId = parsePositiveId(val.match_id);
+    const homeTeamId = parsePositiveId(val.home_team_id);
+    const awayTeamId = parsePositiveId(val.away_team_id);
+    const homeLabel = String(val.home_label || '').trim().slice(0, 40);
+    const awayLabel = String(val.away_label || '').trim().slice(0, 40);
+    const timeLabel = String(val.time_label || '').trim().slice(0, 40);
+    if (matchId || homeTeamId || awayTeamId || homeLabel || awayLabel || timeLabel) {
+      cleanSlots[slotId] = {
+        match_id: matchId,
+        home_team_id: homeTeamId,
+        away_team_id: awayTeamId,
+        home_label: homeLabel,
+        away_label: awayLabel,
+        time_label: timeLabel,
+      };
+    }
+  }
+
+  const configObj = {
+    enabled,
+    format,
+    team_count: teamCount,
+    has_third_place: hasThirdPlace,
+    slots: cleanSlots,
+  };
+
+  db.run(
+    'UPDATE archives SET knockout_config_json = ?, updated_at = ? WHERE id = ?',
+    [JSON.stringify(configObj), db.nowIso(), archiveId]
+  );
+
+  db.recordAudit(
+    req.user,
+    'UPDATE_KNOCKOUT_BRACKET',
+    `更新赛事《${archive.title}》淘汰赛对阵图（${enabled ? `${format === 'double' ? '双败' : '单败'}·${teamCount}强` : '已关闭'}）`
+  );
+  return res.json({ ok: true, knockout: configObj, message: '淘汰赛赛程图配置已保存' });
 });
 
 // 一键导出赛事秩序册（Word .docx，每支球队占一页，含队徽、队名、球员照片/学号/班级/号码、比赛官员照片与联系方式）

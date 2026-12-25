@@ -3306,74 +3306,85 @@ a.honor-pill-other:hover {
 }
 
 .match-ticker-main {
-  display: grid;
-  grid-template-columns: 48px minmax(0, 1fr) 48px;
+  display: flex;
   align-items: center;
-  gap: 8px;
+  justify-content: center;
+  gap: 12px;
+  padding: 2px 4px;
 }
 
 .match-ticker-logo {
-  width: 46px;
-  height: 46px;
+  width: 48px;
+  height: 48px;
   object-fit: contain;
   border-radius: 8px;
   background: #ffffff;
   border: 1px solid var(--border-color);
   padding: 3px;
-  margin: 0 auto;
+  flex-shrink: 0;
 }
 
 .match-ticker-center {
   text-align: center;
-  min-width: 0;
+  min-width: 78px;
 }
 
 .match-ticker-score {
-  font-size: 20px;
+  font-size: 25px;
   font-weight: 900;
   color: var(--xjtu-blue-dark);
   letter-spacing: 1px;
-  line-height: 1.2;
+  line-height: 1.15;
   white-space: nowrap;
 }
 
 .match-ticker-pen {
-  font-size: 11px;
+  font-size: 11.5px;
   color: var(--text-muted);
-  margin-top: 1px;
+  margin-top: 2px;
 }
 
 .match-ticker-time {
-  font-size: 12.5px;
-  font-weight: 800;
+  line-height: 1.25;
+}
+
+.match-ticker-date {
+  font-size: 16px;
+  font-weight: 900;
   color: var(--xjtu-blue);
-  line-height: 1.35;
+  white-space: nowrap;
 }
 
-.match-ticker-state {
-  display: inline-block;
-  margin-top: 3px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  font-size: 10.5px;
-  font-weight: 700;
-}
-
-.match-ticker-state.is-done {
-  background: #e6f0fa;
+.match-ticker-clock {
+  font-size: 15px;
+  font-weight: 800;
   color: var(--xjtu-blue-dark);
+  margin-top: 1px;
+  white-space: nowrap;
 }
 
-.match-ticker-state.is-up {
-  background: #dcfce7;
-  color: #15803d;
+.match-ticker-upcoming-tag {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(135deg, #16a34a 0%, #15803d 100%);
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 800;
+  line-height: 1.2;
+  white-space: nowrap;
+  flex-shrink: 0;
 }
 
 .match-ticker-top {
   border-bottom: 1px dashed var(--border-color);
   padding-bottom: 6px;
-  text-align: center;
-  font-size: 11.5px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font-size: 12px;
   line-height: 1.35;
 }
 
@@ -3542,15 +3553,23 @@ a.honor-pill-other:hover {
     padding: 10px 11px 9px;
   }
   .match-ticker-logo {
-    width: 38px;
-    height: 38px;
+    width: 40px;
+    height: 40px;
   }
   .match-ticker-main {
-    grid-template-columns: 40px minmax(0, 1fr) 40px;
-    gap: 6px;
+    gap: 8px;
+  }
+  .match-ticker-center {
+    min-width: 68px;
   }
   .match-ticker-score {
-    font-size: 17px;
+    font-size: 21px;
+  }
+  .match-ticker-date {
+    font-size: 14.5px;
+  }
+  .match-ticker-clock {
+    font-size: 13.5px;
   }
   .lb-full-table th,
   .lb-full-table td {
@@ -3559,7 +3578,571 @@ a.honor-pill-other:hover {
   }
 }
 
-/* ================= 夜间模式（Dark Mode）官网全组件适配 ================= */
+/* ================= 奖项矢量图标、外链条、官员/球员历史卡片 ================= */
+.award-svg-icon {
+  display: inline-block;
+  vertical-align: -3px;
+  flex-shrink: 0;
+}
+
+.honor-rank-with-icon {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.official-chip {
+  background: #f3f8fe;
+}
+
+.player-roster-history-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #fafcff;
+  color: inherit;
+  flex-wrap: wrap;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.player-roster-history-row:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  color: inherit;
+}
+
+.archive-ext-media-box {
+  margin-top: 20px;
+  padding: 14px 16px;
+  background: var(--pitch-green-soft);
+  border: 1px solid #bbf7d0;
+  border-radius: var(--radius-md);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.archive-ext-media-title {
+  font-size: 13.5px;
+  font-weight: 700;
+  color: #14532d;
+}
+
+/* ================= 球队页与球员页右侧排行榜双栏布局 ================= */
+.teams-page-layout,
+.players-page-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 336px;
+  gap: 22px;
+  align-items: start;
+}
+
+.player-subfilter-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  padding-top: 10px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.sidebar-ranking-col {
+  min-width: 0;
+  position: sticky;
+  top: 78px;
+}
+
+.sidebar-ranking-card {
+  background: #ffffff;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  box-shadow: var(--shadow-sm);
+}
+
+.sidebar-ranking-head {
+  padding: 15px 18px 12px;
+  background: linear-gradient(135deg, #f2f7fc 0%, #eaf3fd 100%);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.sidebar-ranking-title {
+  margin: 0;
+  font-size: 16.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+}
+
+.sidebar-ranking-sub {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.sidebar-ranking-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 680px;
+  overflow-y: auto;
+}
+
+.sidebar-ranking-row {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 10px 14px;
+  border-bottom: 1px dashed var(--border-color);
+  color: inherit;
+  text-decoration: none;
+  transition: background var(--transition);
+}
+
+.sidebar-ranking-row:last-child {
+  border-bottom: none;
+}
+
+.sidebar-ranking-row:hover {
+  background: var(--xjtu-blue-tint);
+  color: inherit;
+}
+
+.sidebar-rank-pos {
+  width: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.sidebar-rank-logo {
+  width: 28px;
+  height: 28px;
+  object-fit: contain;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  padding: 2px;
+  flex-shrink: 0;
+}
+
+.sidebar-rank-info {
+  min-width: 0;
+  flex: 1;
+}
+
+.sidebar-rank-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-rank-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sidebar-rank-val {
+  font-size: 15px;
+  font-weight: 900;
+  color: var(--xjtu-blue);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.sidebar-rank-val small {
+  font-size: 11px;
+  font-weight: 700;
+  margin-left: 2px;
+  color: var(--text-muted);
+}
+
+@media (max-width: 1024px) {
+  .teams-page-layout,
+  .players-page-layout {
+    grid-template-columns: 1fr;
+    gap: 18px;
+  }
+  .sidebar-ranking-col {
+    position: static;
+  }
+  .sidebar-ranking-list {
+    max-height: none;
+  }
+}
+
+/* ================= 球队详情页横栏右侧「球队排名」卡片 ================= */
+.team-rank-panel {
+  margin-left: auto;
+  min-width: 224px;
+  background: #ffffff;
+  border: 1.5px solid #bfd7f5;
+  border-radius: var(--radius-md);
+  padding: 13px 16px;
+  box-shadow: var(--shadow-xs);
+  text-align: center;
+  flex-shrink: 0;
+}
+
+.team-rank-panel-head {
+  font-size: 12px;
+  font-weight: 800;
+  color: var(--xjtu-blue);
+  letter-spacing: 0.6px;
+  margin-bottom: 8px;
+  text-transform: uppercase;
+}
+
+.team-rank-metrics {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 14px;
+}
+
+.team-rank-metric {
+  min-width: 80px;
+}
+
+.team-rank-divider {
+  width: 1px;
+  height: 36px;
+  background: var(--border-color);
+}
+
+.team-rank-num {
+  font-size: 20px;
+  font-weight: 900;
+  color: var(--xjtu-blue-dark);
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.team-rank-num.is-pts {
+  color: #b45309;
+}
+
+.team-rank-num small {
+  font-size: 12px;
+  font-weight: 700;
+  margin-left: 2px;
+}
+
+.team-rank-lbl {
+  font-size: 11.5px;
+  color: var(--text-muted);
+  margin-top: 3px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.team-rank-sub {
+  margin-top: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--border-color);
+  font-size: 11.5px;
+  font-weight: 700;
+  color: var(--text-secondary);
+}
+
+@media (max-width: 720px) {
+  .team-rank-panel {
+    margin-left: 0;
+    width: 100%;
+  }
+}
+
+/* ================= 淘汰赛可视化赛程图（单败 / 双败，4/8/16强） ================= */
+.ko-section-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-bottom: 14px;
+}
+
+.ko-zone {
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #fafcff;
+  padding: 14px 12px 16px;
+  margin-bottom: 14px;
+}
+
+.ko-zone:last-child {
+  margin-bottom: 0;
+}
+
+.ko-zone-winners {
+  border-top: 3px solid var(--xjtu-blue);
+}
+
+.ko-zone-losers {
+  border-top: 3px solid #ea580c;
+}
+
+.ko-zone-final {
+  border-top: 3px solid #d97706;
+  background: linear-gradient(135deg, #fffdf5 0%, #f8fbff 100%);
+}
+
+.ko-zone-title {
+  font-size: 14px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  margin-bottom: 10px;
+  padding-left: 4px;
+}
+
+.ko-bracket-scroll {
+  overflow-x: auto;
+  padding-bottom: 6px;
+}
+
+.ko-bracket-tree {
+  display: flex;
+  align-items: stretch;
+  gap: 28px;
+  min-width: max-content;
+  padding: 4px 6px;
+}
+
+.ko-round-col {
+  width: 204px;
+  flex-shrink: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.ko-round-title {
+  text-align: center;
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  background: #e6f0fa;
+  border-radius: 999px;
+  padding: 5px 10px;
+  margin-bottom: 12px;
+}
+
+.ko-round-matches {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 12px;
+}
+
+.ko-pair-group {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-around;
+  gap: 10px;
+  flex: 1;
+  padding: 4px 0;
+}
+
+.ko-pair-group::before {
+  content: "";
+  position: absolute;
+  right: -14px;
+  top: 25%;
+  bottom: 25%;
+  width: 14px;
+  border-top: 2px solid #94b8de;
+  border-right: 2px solid #94b8de;
+  border-bottom: 2px solid #94b8de;
+  border-radius: 0 6px 6px 0;
+  pointer-events: none;
+}
+
+.ko-pair-group::after {
+  content: "";
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  width: 14px;
+  height: 2px;
+  background: #94b8de;
+  pointer-events: none;
+}
+
+.ko-slot-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.ko-slot-wrap.ko-straight-link::after {
+  content: "";
+  position: absolute;
+  right: -28px;
+  top: 50%;
+  width: 28px;
+  height: 2px;
+  background: #94b8de;
+  pointer-events: none;
+}
+
+.ko-match-box {
+  width: 100%;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: #ffffff;
+  overflow: hidden;
+  box-shadow: var(--shadow-xs);
+}
+
+.ko-match-box.is-final-match {
+  border-color: #d97706;
+  box-shadow: 0 3px 12px rgba(217, 119, 6, 0.18);
+}
+
+.ko-match-box.is-third-match {
+  border-color: #c2410c;
+}
+
+.ko-match-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 4px 8px;
+  background: #f2f7fc;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 11px;
+  color: var(--text-muted);
+}
+
+.ko-match-lbl {
+  font-weight: 700;
+  color: var(--xjtu-blue-dark);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ko-match-time {
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.ko-team-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 8px;
+  border-bottom: 1px solid var(--border-color);
+  font-size: 12.5px;
+}
+
+.ko-team-row:last-child {
+  border-bottom: none;
+}
+
+.ko-team-row.is-winner {
+  background: rgba(0, 78, 151, 0.08);
+  font-weight: 800;
+}
+
+.ko-team-row.is-loser {
+  opacity: 0.68;
+}
+
+.ko-team-left {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1;
+}
+
+.ko-team-logo {
+  width: 18px;
+  height: 18px;
+  object-fit: contain;
+  border-radius: 3px;
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.ko-team-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--border-strong);
+  margin: 0 5px;
+  flex-shrink: 0;
+}
+
+.ko-team-name {
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+a.ko-team-name:hover {
+  color: var(--xjtu-blue);
+}
+
+.ko-team-name.is-tbd {
+  color: var(--text-muted);
+  font-style: italic;
+}
+
+.ko-team-score {
+  font-weight: 900;
+  font-size: 13px;
+  color: var(--xjtu-blue-dark);
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.ko-team-score small {
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--text-muted);
+  margin-left: 2px;
+}
+
+.ko-score-dash {
+  color: var(--text-muted);
+  font-weight: 600;
+}
+
+.ko-third-place-wrap {
+  margin-top: 16px;
+  padding-top: 12px;
+  border-top: 1px dashed var(--border-color);
+}
+
+.ko-third-place-title {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 800;
+  color: #9a3412;
+  margin-bottom: 6px;
+}
+
+/* ================= 夜间模式（Dark Mode）官网全组件彻底适配 ================= */
 [data-theme="dark"] .top-accent-bar {
   background: #071426;
   border-bottom: 1px solid #1b3152;
@@ -3581,9 +4164,11 @@ a.honor-pill-other:hover {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.45);
 }
 
+[data-theme="dark"] .mobile-menu-btn,
 [data-theme="dark"] .mobile-drawer {
   background: #0f1b30;
-  border-top-color: #1f3354;
+  border-color: #273b59;
+  color: #e8eef8;
 }
 
 [data-theme="dark"] .header-search {
@@ -3604,6 +4189,7 @@ a.honor-pill-other:hover {
 [data-theme="dark"] .news-card,
 [data-theme="dark"] .notice-card,
 [data-theme="dark"] .resource-card,
+[data-theme="dark"] .archive-card,
 [data-theme="dark"] .archive-row-card,
 [data-theme="dark"] .archive-comp-col .comp-section,
 [data-theme="dark"] .match-card,
@@ -3612,14 +4198,31 @@ a.honor-pill-other:hover {
 [data-theme="dark"] .player-card,
 [data-theme="dark"] .football-stat-box,
 [data-theme="dark"] .about-sidebar,
-[data-theme="dark"] .about-main-card,
+[data-theme="dark"] .about-card,
 [data-theme="dark"] .dept-card,
 [data-theme="dark"] .identity-file-card,
-[data-theme="dark"] .join-us-section,
+[data-theme="dark"] .gallery-item,
+[data-theme="dark"] .leadership-table-wrap,
 [data-theme="dark"] .filter-toolbar,
-[data-theme="dark"] .term-accordion {
+[data-theme="dark"] .term-accordion,
+[data-theme="dark"] .term-accordion-body,
+[data-theme="dark"] .sidebar-ranking-card,
+[data-theme="dark"] .ko-match-box {
   background: #131e31;
   border-color: #243550;
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .notice-card.pinned {
+  background: linear-gradient(90deg, rgba(217, 119, 6, 0.16) 0%, #131e31 32%);
+  border-color: #243550;
+  border-left-color: #fbbf24;
+}
+
+[data-theme="dark"] .recruit-banner,
+[data-theme="dark"] .identity-box {
+  background: linear-gradient(135deg, #132036 0%, #182945 100%);
+  border-color: #294166;
   color: var(--text-primary);
 }
 
@@ -3639,6 +4242,8 @@ a.honor-pill-other:hover {
 [data-theme="dark"] .lb-card,
 [data-theme="dark"] .archive-team-crest-card,
 [data-theme="dark"] .roster-player-chip,
+[data-theme="dark"] .official-chip,
+[data-theme="dark"] .player-roster-history-row,
 [data-theme="dark"] .honor-summary-box,
 [data-theme="dark"] .honor-medal-card,
 [data-theme="dark"] .match-event-row,
@@ -3646,11 +4251,46 @@ a.honor-pill-other:hover {
 [data-theme="dark"] .qr-card,
 [data-theme="dark"] .term-accordion summary,
 [data-theme="dark"] .team-crest-logo-wrap,
+[data-theme="dark"] .identity-file-preview,
 [data-theme="dark"] .leader-row,
-[data-theme="dark"] .lb-full-table th {
+[data-theme="dark"] .lb-full-table th,
+[data-theme="dark"] .sidebar-ranking-head,
+[data-theme="dark"] .ko-zone,
+[data-theme="dark"] .ko-match-meta,
+[data-theme="dark"] .team-rank-panel {
   background: #18263d;
   border-color: #273b59;
   color: var(--text-primary);
+}
+
+[data-theme="dark"] .leader-row:nth-child(even) {
+  background: #142034;
+}
+
+[data-theme="dark"] .leader-role {
+  background: rgba(77, 163, 255, 0.18);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .leader-person-name {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .roster-player-chip:hover,
+[data-theme="dark"] .archive-team-crest-card:hover,
+[data-theme="dark"] .player-roster-history-row:hover,
+[data-theme="dark"] .sidebar-ranking-row:hover {
+  background: #203352;
+  border-color: #4da3ff;
+}
+
+[data-theme="dark"] .archive-ext-media-box {
+  background: rgba(22, 163, 74, 0.16);
+  border-color: #166534;
+}
+
+[data-theme="dark"] .archive-ext-media-title {
+  color: #86efac;
 }
 
 [data-theme="dark"] .team-hero-card,
@@ -3659,18 +4299,141 @@ a.honor-pill-other:hover {
   border-color: #2c4770;
 }
 
+[data-theme="dark"] .team-rank-num.is-pts {
+  color: #fde047;
+}
+
 [data-theme="dark"] .filter-pill,
-[data-theme="dark"] .team-cat-tab {
+[data-theme="dark"] .team-cat-tab,
+[data-theme="dark"] .identity-subtab {
   background: #16243a;
   border-color: #2d4466;
   color: #cbd5e1;
 }
 
 [data-theme="dark"] .filter-pill.active,
-[data-theme="dark"] .team-cat-tab.active {
+[data-theme="dark"] .team-cat-tab.active,
+[data-theme="dark"] .identity-subtab.active {
   background: #005bb0;
   border-color: #3b82f6;
   color: #ffffff;
+}
+
+[data-theme="dark"] .ko-zone-final {
+  background: linear-gradient(135deg, rgba(161, 98, 7, 0.16) 0%, #18263d 100%);
+}
+
+[data-theme="dark"] .ko-round-title {
+  background: rgba(77, 163, 255, 0.2);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .ko-team-row.is-winner {
+  background: rgba(77, 163, 255, 0.18);
+}
+
+[data-theme="dark"] .ko-pair-group::before {
+  border-color: #3b5984;
+}
+
+[data-theme="dark"] .ko-pair-group::after,
+[data-theme="dark"] .ko-slot-wrap.ko-straight-link::after {
+  background: #3b5984;
+}
+
+[data-theme="dark"] .ko-third-place-title {
+  color: #fdba74;
+}
+
+[data-theme="dark"] .podium-gold {
+  background: rgba(234, 179, 8, 0.22);
+  color: #fde047;
+}
+
+[data-theme="dark"] .podium-silver {
+  background: rgba(148, 163, 184, 0.24);
+  color: #e2e8f0;
+}
+
+[data-theme="dark"] .podium-bronze {
+  background: rgba(234, 88, 12, 0.24);
+  color: #fdba74;
+}
+
+[data-theme="dark"] .outcome-win {
+  background: rgba(34, 197, 94, 0.22);
+  color: #86efac;
+}
+
+[data-theme="dark"] .outcome-draw {
+  background: rgba(245, 158, 11, 0.24);
+  color: #fcd34d;
+}
+
+[data-theme="dark"] .outcome-loss {
+  background: rgba(239, 68, 68, 0.24);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .outcome-scheduled {
+  background: #1e2e47;
+  color: #cbd5e1;
+}
+
+[data-theme="dark"] .file-type-pill.ext-pdf {
+  background: rgba(239, 68, 68, 0.2);
+  color: #fca5a5;
+}
+
+[data-theme="dark"] .file-type-pill.ext-doc,
+[data-theme="dark"] .file-type-pill.ext-docx {
+  background: rgba(77, 163, 255, 0.2);
+  color: #93c5fd;
+}
+
+[data-theme="dark"] .file-type-pill.ext-xls,
+[data-theme="dark"] .file-type-pill.ext-xlsx,
+[data-theme="dark"] .file-type-pill.ext-csv {
+  background: rgba(34, 197, 94, 0.2);
+  color: #86efac;
+}
+
+[data-theme="dark"] .file-type-pill.ext-zip,
+[data-theme="dark"] .file-type-pill.ext-rar,
+[data-theme="dark"] .file-type-pill.ext-7z {
+  background: rgba(168, 85, 247, 0.22);
+  color: #d8b4fe;
+}
+
+[data-theme="dark"] .file-type-pill.ext-link {
+  background: rgba(56, 189, 248, 0.2);
+  color: #7dd3fc;
+}
+
+/* 夜间模式比赛卡片、榜单、正文字体明亮度强化 */
+[data-theme="dark"] .match-team-side,
+[data-theme="dark"] .match-score-num,
+[data-theme="dark"] .match-event-row,
+[data-theme="dark"] .lb-full-table td,
+[data-theme="dark"] .notice-title,
+[data-theme="dark"] .news-card-title,
+[data-theme="dark"] .resource-title,
+[data-theme="dark"] .honor-medal-team {
+  color: #f1f5f9;
+}
+
+[data-theme="dark"] .match-events-details summary {
+  color: #7cc0ff;
+}
+
+[data-theme="dark"] .match-team-logo,
+[data-theme="dark"] .team-hero-logo,
+[data-theme="dark"] .archive-team-crest-logo,
+[data-theme="dark"] .match-ticker-logo,
+[data-theme="dark"] .sidebar-rank-logo,
+[data-theme="dark"] .ko-team-logo {
+  background: #f1f5f9;
+  border-color: #354c70;
 }
 
 [data-theme="dark"] .honor-tier-gold {
