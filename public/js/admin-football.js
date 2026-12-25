@@ -34,11 +34,16 @@
     );
   }
 
+  function renderTelstarBallSvg(color, size = 18) {
+    const s = Number(size) || 18;
+    return `<svg class="ev-svg-icon" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9.8" fill="#ffffff" stroke="${color}" stroke-width="1.5"/><polygon points="12,7.8 15.99,10.7 14.47,15.4 9.53,15.4 8.01,10.7" fill="${color}"/><path d="M12 7.8V5M15.99 10.7l2.67-.86M14.47 15.4l1.64 2.26M9.53 15.4l-1.64 2.26M8.01 10.7l-2.67-.86" stroke="${color}" stroke-width="1.35" stroke-linecap="round"/><path d="M9 2.77A9.7 9.7 0 0 1 15 2.77L12 5.05Z M19.85 6.3A9.7 9.7 0 0 1 21.7 12L18.62 9.82Z M19.85 17.7A9.7 9.7 0 0 1 15 21.23L16.1 17.64Z M9 21.23A9.7 9.7 0 0 1 4.15 17.7L7.9 17.64Z M2.3 12A9.7 9.7 0 0 1 4.15 6.3L5.38 9.82Z" fill="${color}"/></svg>`;
+  }
+
   function renderEventSvgIcon(type, size = 18) {
     const s = Number(size) || 18;
     const cls = 'ev-svg-icon';
     if (type === 'goal') {
-      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#46d35a"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+      return renderTelstarBallSvg('#16a34a', s);
     }
     if (type === 'assist') {
       return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M4.2 17.5c-.9-.4-1.3-1.4-.9-2.3l3.9-9.1c.3-.7 1.1-1 1.8-.6l2.4 1.4 1.2-2.6c.4-.8 1.4-1.1 2.1-.6l4.6 3.2c.9.6 1 1.9.3 2.7l-7.2 7.8c-.7.8-1.9 1-2.9.6l-5.3-.5z" fill="#f5a623"/><path d="M12.2 7.8l2.5 1.7M10.7 10.3l2.5 1.7" stroke="#ffffff" stroke-width="1.4" stroke-linecap="round"/><path d="M14.2 17.6h3.6M13.2 20.6h6.8" stroke="#f5a623" stroke-width="2" stroke-linecap="round"/></svg>`;
@@ -50,13 +55,13 @@
       return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><polygon points="12,20 21,5 3,5" fill="#ef4444"/></svg>`;
     }
     if (type === 'penalty_goal') {
-      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6.2" fill="#46d35a"/><polygon points="12,11.6 14.6,13.5 13.6,16.5 10.4,16.5 9.4,13.5" fill="#ffffff"/><path d="M12 8.8v2.8M17.5 12.8l-2.9.7M15.8 19l-2.2-2.5M8.2 19l2.2-2.5M6.5 12.8l2.9.7" stroke="#ffffff" stroke-width="1.2" stroke-linecap="round"/></svg>`;
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="5.9" fill="#ffffff" stroke="#16a34a" stroke-width="1.3"/><polygon points="12,11.9 14.4,13.6 13.5,16.4 10.5,16.4 9.6,13.6" fill="#16a34a"/><path d="M12 11.9V9.1M14.4 13.6l2.5-.8M13.5 16.4l1.5 2M10.5 16.4l-1.5 2M9.6 13.6l-2.5-.8" stroke="#16a34a" stroke-width="1.05" stroke-linecap="round"/></svg>`;
     }
     if (type === 'penalty_miss') {
-      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="6" fill="#46d35a" opacity="0.88"/><polygon points="12,11.9 14.4,13.6 13.5,16.4 10.5,16.4 9.6,13.6" fill="#ffffff"/><path d="M6.8 9.2l10.4 10.6M17.2 9.2L6.8 19.8" stroke="#ef4444" stroke-width="2.7" stroke-linecap="round"/></svg>`;
+      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16.5V5.5h18v11" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="12" cy="14.5" r="5.9" fill="#ffffff" stroke="#16a34a" stroke-width="1.25"/><polygon points="12,11.9 14.4,13.6 13.5,16.4 10.5,16.4 9.6,13.6" fill="#16a34a" opacity="0.88"/><path d="M6.8 9.2l10.4 10.6M17.2 9.2L6.8 19.8" stroke="#ef4444" stroke-width="2.7" stroke-linecap="round"/></svg>`;
     }
     if (type === 'own_goal') {
-      return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="10.2" fill="#9ca3af"/><polygon points="12,7.3 16.3,10.5 14.7,15.5 9.3,15.5 7.7,10.5" fill="#ffffff"/><path d="M12 2.2v5.1M21.2 9.2l-4.9 1.3M18.3 19.6l-3.6-4.1M5.7 19.6l3.6-4.1M2.8 9.2l4.9 1.3" stroke="#ffffff" stroke-width="1.65" stroke-linecap="round"/><path d="M8.7 2.8c1-.5 2.1-.8 3.3-.8s2.3.3 3.3.8l-1.4 1.6h-3.8zM21.5 11.4c.2 1.1.1 2.2-.2 3.3l-1.9-1.1v-3zM2.5 11.4c-.2 1.1-.1 2.2.2 3.3l1.9-1.1v-3zM14.7 21.4c-1.7.6-3.7.6-5.4 0l1.1-1.9h3.2z" fill="#ffffff" opacity="0.92"/></svg>`;
+      return renderTelstarBallSvg('#6b7280', s);
     }
     if (type === 'yellow_card') {
       return `<svg class="${cls}" width="${s}" height="${s}" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="3" width="12" height="18" rx="2.2" fill="#f5a623"/></svg>`;

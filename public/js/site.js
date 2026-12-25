@@ -500,7 +500,6 @@
       <section class="section-block">
         <div class="recruit-banner">
           <div>
-            <span class="badge badge-green" style="margin-bottom:10px;">加入我们</span>
             <h2 class="recruit-title">${escapeHtml(s.recruit_title || '加入我们')}</h2>
             <p class="recruit-desc">${escapeHtml(s.recruit_desc || '')}</p>
             ${linkBtn}

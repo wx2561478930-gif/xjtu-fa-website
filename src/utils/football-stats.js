@@ -998,7 +998,7 @@ function getAllPlayerStatsMap() {
      INNER JOIN archives a ON a.id = r.archive_id
      LEFT JOIN teams t ON t.id = r.team_id
      WHERE r.team_id = a.champion_team_id OR r.team_id = a.runner_up_team_id OR r.team_id = a.third_place_team_id
-     ORDER BY a.academic_year DESC, a.event_date DESC`
+     ORDER BY a.event_date ASC, a.academic_year ASC, a.id ASC`
   );
   for (const row of playerPodiumRows) {
     const st = map.get(Number(row.player_id));
@@ -1013,8 +1013,10 @@ function getAllPlayerStatsMap() {
       st.auto_honors_list.push({
         archive_id: Number(row.archive_id),
         kind: 'team',
+        rank,
         title: `${row.title} ${rank}${row.team_name ? `（${row.team_name}）` : ''}`,
         year: yr,
+        event_date: row.event_date || '',
       });
     }
   }
@@ -1024,7 +1026,7 @@ function getAllPlayerStatsMap() {
     `SELECT id, title, academic_year, event_date, golden_boot_player_id, fmvp_player_id
      FROM archives
      WHERE golden_boot_player_id IS NOT NULL OR fmvp_player_id IS NOT NULL
-     ORDER BY academic_year DESC, event_date DESC`
+     ORDER BY event_date ASC, academic_year ASC, id ASC`
   );
   for (const a of personalAwardArchives) {
     const yr = a.academic_year || (a.event_date || '').slice(0, 4);
@@ -1036,6 +1038,7 @@ function getAllPlayerStatsMap() {
           kind: 'personal',
           title: `${a.title} 金靴奖`,
           year: yr,
+          event_date: a.event_date || '',
         });
       }
     }
@@ -1047,12 +1050,24 @@ function getAllPlayerStatsMap() {
           kind: 'personal',
           title: `${a.title} FMVP`,
           year: yr,
+          event_date: a.event_date || '',
         });
       }
     }
   }
 
+  const getHonorSortKey = (h) => {
+    const ed = String((h && h.event_date) || '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(ed)) return ed.slice(0, 10);
+    const ym = String((h && h.year) || '').match(/(\d{4})/);
+    if (ym) return `${ym[1]}-00-00`;
+    return '9999-99-99';
+  };
+
   for (const st of map.values()) {
+    st.auto_honors_list.sort(
+      (a, b) => getHonorSortKey(a).localeCompare(getHonorSortKey(b)) || Number(a.archive_id || 0) - Number(b.archive_id || 0)
+    );
     st.goals = st.base_goals + st.match_goals;
     st.assists = st.base_assists + st.match_assists;
     st.honors_count = st.base_honors + st.manual_honors_list.length + st.auto_honors_list.length;
@@ -1687,8 +1702,24 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   const assisterMap = new Map();
   const playerCardMap = new Map();
   const teamCardMap = new Map();
+  const matchById = new Map(matches.map((m) => [Number(m.id), m]));
+
+  const makeMatchBrief = (m) => ({
+    match_id: Number(m.id),
+    match_no: m.match_no || '',
+    stage: m.stage || '',
+    round_name: m.round_name || '',
+    match_time: m.match_time || '',
+    home_team_id: Number(m.home_team_id || 0),
+    home_team_name: m.home_team_name || '主队',
+    away_team_id: Number(m.away_team_id || 0),
+    away_team_name: m.away_team_name || '客队',
+    home_score: m.home_score !== null && m.home_score !== undefined ? Number(m.home_score) : 0,
+    away_score: m.away_score !== null && m.away_score !== undefined ? Number(m.away_score) : 0,
+  });
 
   const completedCardEvents = [];
+  const rawCardsByMatchPlayer = new Map();
   for (const m of matches) {
     if (m.status !== 'completed') continue;
     for (const ev of m.events) {
@@ -1703,9 +1734,27 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           team_name: ev.team_name,
           goals: 0,
           penalties: 0,
+          _matchMap: new Map(),
         };
         cur.goals += 1;
         if (ev.event_type === 'penalty_goal') cur.penalties += 1;
+        const mid = Number(m.id);
+        let sm = cur._matchMap.get(mid);
+        if (!sm) {
+          sm = {
+            ...makeMatchBrief(m),
+            goals_count: 0,
+            penalty_count: 0,
+            details: [],
+          };
+          cur._matchMap.set(mid, sm);
+        }
+        sm.goals_count += 1;
+        if (ev.event_type === 'penalty_goal') sm.penalty_count += 1;
+        sm.details.push({
+          minute_label: ev.minute_label || formatMinuteLabel(ev.minute, ev.extra_minute, ev.is_halftime),
+          is_penalty: ev.event_type === 'penalty_goal',
+        });
         scorerMap.set(ev.player_id, cur);
 
         if (ev.related_player_id) {
@@ -1737,6 +1786,9 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         assisterMap.set(ev.player_id, ac);
       } else if (ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card') {
         completedCardEvents.push(ev);
+        const mpKey = `${Number(m.id)}:${Number(ev.player_id || 0)}`;
+        if (!rawCardsByMatchPlayer.has(mpKey)) rawCardsByMatchPlayer.set(mpKey, []);
+        rawCardsByMatchPlayer.get(mpKey).push(ev);
       }
     }
   }
@@ -1744,6 +1796,27 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   for (const c of aggregateNormalizedCards(completedCardEvents)) {
     if (c.yellow <= 0 && c.red <= 0) continue;
     const ev = c.sample || {};
+    const m = matchById.get(Number(c.match_id));
+    const rawList = rawCardsByMatchPlayer.get(`${Number(c.match_id)}:${Number(c.player_id || 0)}`) || (ev.event_type ? [ev] : []);
+    const cardDetails = [];
+    if (c.second_yellow_red > 0) {
+      let remYellow = c.yellow;
+      for (const re of rawList) {
+        const minLbl = re.minute_label || formatMinuteLabel(re.minute, re.extra_minute, re.is_halftime);
+        if (re.event_type === 'second_yellow_red' || re.event_type === 'red_card') {
+          cardDetails.push({ event_type: re.event_type, minute_label: minLbl });
+        } else if (re.event_type === 'yellow_card' && remYellow > 0) {
+          cardDetails.push({ event_type: 'yellow_card', minute_label: minLbl });
+          remYellow -= 1;
+        }
+      }
+    } else {
+      for (const re of rawList) {
+        const minLbl = re.minute_label || formatMinuteLabel(re.minute, re.extra_minute, re.is_halftime);
+        cardDetails.push({ event_type: re.event_type, minute_label: minLbl });
+      }
+    }
+
     if (c.player_id) {
       const pc = playerCardMap.get(c.player_id) || {
         player_id: c.player_id,
@@ -1755,9 +1828,26 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         team_name: ev.team_name || '',
         yellow_cards: 0,
         red_cards: 0,
+        _matchMap: new Map(),
       };
       pc.yellow_cards += c.yellow;
       pc.red_cards += c.red;
+      if (m) {
+        const mid = Number(m.id);
+        let pm = pc._matchMap.get(mid);
+        if (!pm) {
+          pm = {
+            ...makeMatchBrief(m),
+            yellow_cards: 0,
+            red_cards: 0,
+            details: [],
+          };
+          pc._matchMap.set(mid, pm);
+        }
+        pm.yellow_cards += c.yellow;
+        pm.red_cards += c.red;
+        pm.details.push(...cardDetails);
+      }
       playerCardMap.set(c.player_id, pc);
     }
     if (c.team_id) {
@@ -1768,21 +1858,54 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         team_logo: tInfo ? tInfo.logo_url : '',
         yellow_cards: 0,
         red_cards: 0,
+        _matchMap: new Map(),
       };
       tc.yellow_cards += c.yellow;
       tc.red_cards += c.red;
+      if (m) {
+        const mid = Number(m.id);
+        let tm = tc._matchMap.get(mid);
+        if (!tm) {
+          tm = {
+            ...makeMatchBrief(m),
+            yellow_cards: 0,
+            red_cards: 0,
+            players: [],
+          };
+          tc._matchMap.set(mid, tm);
+        }
+        tm.yellow_cards += c.yellow;
+        tm.red_cards += c.red;
+        tm.players.push({
+          player_id: c.player_id || 0,
+          player_name: ev.player_name || '',
+          jersey_number: c.player_id ? getPlayerJersey(c.player_id, ev.player_jersey) : '',
+          is_special_athlete: c.player_id ? getPlayerSpecial(c.player_id) : false,
+          yellow_cards: c.yellow,
+          red_cards: c.red,
+          details: cardDetails,
+        });
+      }
       teamCardMap.set(c.team_id, tc);
     }
   }
 
+  const finalizeMatchMap = (mp) =>
+    Array.from(mp.values()).sort(
+      (a, b) => String(a.match_time || '').localeCompare(String(b.match_time || '')) || Number(a.match_id) - Number(b.match_id)
+    );
+
   const topScorers = Array.from(scorerMap.values())
-    .sort((a, b) => b.goals - a.goals || a.penalties - b.penalties);
+    .sort((a, b) => b.goals - a.goals || a.penalties - b.penalties)
+    .map(({ _matchMap, ...rest }) => ({ ...rest, matches: finalizeMatchMap(_matchMap) }));
   const topAssisters = Array.from(assisterMap.values())
     .sort((a, b) => b.assists - a.assists);
   const playerCards = Array.from(playerCardMap.values())
-    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards);
+    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards)
+    .map(({ _matchMap, ...rest }) => ({ ...rest, matches: finalizeMatchMap(_matchMap) }));
   const teamCards = Array.from(teamCardMap.values())
-    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards);
+    .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards)
+    .map(({ _matchMap, ...rest }) => ({ ...rest, matches: finalizeMatchMap(_matchMap) }));
 
   // 读取赛事配置（小组前 N 名晋级、赛事状态、淘汰赛赛程图配置、冠亚季军）
   const archMetaRow = db.get(
