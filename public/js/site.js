@@ -1475,6 +1475,8 @@
       </div>
     `;
 
+    window.SiteFootball.bindArchiveCompetitionEvents(a.competition);
+
     const shareBtn = document.getElementById('copyArchiveShareBtn');
     if (shareBtn) {
       shareBtn.addEventListener('click', async () => {

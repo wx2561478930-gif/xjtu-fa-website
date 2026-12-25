@@ -11,6 +11,31 @@
     return s || e || '待定';
   }
 
+  function normalizeMatchTimeKey(raw) {
+    const str = String(raw || '').trim();
+    if (!str) return '';
+    const dMatch = str.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+    if (!dMatch) return str;
+    const datePart = `${dMatch[1]}-${dMatch[2].padStart(2, '0')}-${dMatch[3].padStart(2, '0')}`;
+    const tMatch = str.match(/(\d{1,2}):(\d{2})/);
+    const timePart = tMatch ? `${tMatch[1].padStart(2, '0')}:${tMatch[2]}` : '00:00';
+    return `${datePart} ${timePart}`;
+  }
+
+  function sortMatchesDesc(list) {
+    return [...(Array.isArray(list) ? list : [])].sort((a, b) => {
+      const ka = normalizeMatchTimeKey(a && a.match_time);
+      const kb = normalizeMatchTimeKey(b && b.match_time);
+      if (ka && kb && ka !== kb) return kb.localeCompare(ka);
+      if (ka && !kb) return -1;
+      if (!ka && kb) return 1;
+      return Number((b && b.id) || 0) - Number((a && a.id) || 0);
+    });
+  }
+
+  const INITIAL_MATCHES_VISIBLE = 5;
+  const LOAD_MORE_MATCHES_STEP = 6;
+
   function getEventIcon(type) {
     if (type === 'goal') return '⚽';
     if (type === 'penalty_goal') return '🎯';
@@ -231,13 +256,13 @@
                       <tr>
                         <th>#</th>
                         <th class="st-team-col">球队</th>
-                        <th>赛</th>
+                        <th>轮次</th>
                         <th>胜</th>
                         <th>平</th>
                         <th>负</th>
                         <th>进/失</th>
-                        <th>净</th>
-                        <th>分</th>
+                        <th>净胜球</th>
+                        <th>积分</th>
                       </tr>
                     </thead>
                     <tbody>
@@ -275,14 +300,24 @@
       `;
     }
 
-    // 2. 赛程与赛果
+    // 2. 赛程与赛果（按时间倒序排列，时间越早越靠后，默认展示前 5 场并提供「查看更多」）
     if (matches.length) {
+      const sortedMatches = sortMatchesDesc(matches);
+      const initialMatches = sortedMatches.slice(0, INITIAL_MATCHES_VISIBLE);
+      const remain = sortedMatches.length - initialMatches.length;
       html += `
         <section class="comp-section">
-          <h3 class="comp-section-title">📅 赛程与赛果（共 ${matches.length} 场）</h3>
-          <div class="match-card-list">
-            ${matches.map((m) => renderMatchCard(m, false, false)).join('')}
+          <h3 class="comp-section-title">📅 赛程与赛果（共 ${sortedMatches.length} 场）</h3>
+          <div class="match-card-list" id="archiveMatchListMount">
+            ${initialMatches.map((m) => renderMatchCard(m, false, false)).join('')}
           </div>
+          ${
+            remain > 0
+              ? `<div style="text-align:center;margin-top:14px;" id="archiveMatchesMoreWrap">
+                  <button type="button" class="btn btn-outline" id="loadMoreArchiveMatchesBtn">查看更多（还有 ${remain} 场）</button>
+                </div>`
+              : ''
+          }
         </section>
       `;
     }
@@ -445,6 +480,31 @@
     return html;
   }
 
+  function bindArchiveCompetitionEvents(comp) {
+    if (!comp || !Array.isArray(comp.matches) || comp.matches.length <= INITIAL_MATCHES_VISIBLE) return;
+    const btn = document.getElementById('loadMoreArchiveMatchesBtn');
+    const mount = document.getElementById('archiveMatchListMount');
+    const wrap = document.getElementById('archiveMatchesMoreWrap');
+    if (!btn || !mount) return;
+
+    const sortedMatches = sortMatchesDesc(comp.matches);
+    let shown = INITIAL_MATCHES_VISIBLE;
+
+    btn.addEventListener('click', () => {
+      const nextSlice = sortedMatches.slice(shown, shown + LOAD_MORE_MATCHES_STEP);
+      if (nextSlice.length) {
+        mount.insertAdjacentHTML('beforeend', nextSlice.map((m) => renderMatchCard(m, false, false)).join(''));
+        shown += nextSlice.length;
+      }
+      const remain = sortedMatches.length - shown;
+      if (remain > 0) {
+        btn.textContent = `查看更多（还有 ${remain} 场）`;
+      } else if (wrap) {
+        wrap.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);">已展示全部 ${sortedMatches.length} 场赛程与赛果</span>`;
+      }
+    });
+  }
+
   /* ---------- 4. 队伍一级页面（切换书院/老乡杯零闪烁，一级只显示 Logo 和队名） ---------- */
   async function renderTeamsPage(mainEl, teamFilter, onReload) {
     const cat = teamFilter.category || '书院足球队';
@@ -589,11 +649,24 @@
 
         <article class="detail-card" style="margin-bottom:20px;">
           <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">📅 近期比赛</h2>
-          ${
-            t.recent_matches && t.recent_matches.length
-              ? `<div class="match-card-list">${t.recent_matches.map((m) => renderMatchCard(m, true, true)).join('')}</div>`
-              : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无关联赛程或赛果记录</p>'
-          }
+          ${(() => {
+            const sortedRecent = sortMatchesDesc(t.recent_matches || []);
+            if (!sortedRecent.length) {
+              return '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无关联赛程或赛果记录</p>';
+            }
+            const initSlice = sortedRecent.slice(0, INITIAL_MATCHES_VISIBLE);
+            const remain = sortedRecent.length - initSlice.length;
+            return `
+              <div class="match-card-list" id="teamMatchListMount">${initSlice.map((m) => renderMatchCard(m, true, true)).join('')}</div>
+              ${
+                remain > 0
+                  ? `<div style="text-align:center;margin-top:14px;" id="teamMatchesMoreWrap">
+                      <button type="button" class="btn btn-outline" id="loadMoreTeamMatchesBtn">查看更多（还有 ${remain} 场）</button>
+                    </div>`
+                  : ''
+              }
+            `;
+          })()}
         </article>
 
         <article class="detail-card">
@@ -624,6 +697,27 @@
         </article>
       </div>
     `;
+
+    const sortedRecent = sortMatchesDesc(t.recent_matches || []);
+    const moreBtn = document.getElementById('loadMoreTeamMatchesBtn');
+    const teamMount = document.getElementById('teamMatchListMount');
+    const moreWrap = document.getElementById('teamMatchesMoreWrap');
+    if (moreBtn && teamMount && sortedRecent.length > INITIAL_MATCHES_VISIBLE) {
+      let shown = INITIAL_MATCHES_VISIBLE;
+      moreBtn.addEventListener('click', () => {
+        const nextSlice = sortedRecent.slice(shown, shown + LOAD_MORE_MATCHES_STEP);
+        if (nextSlice.length) {
+          teamMount.insertAdjacentHTML('beforeend', nextSlice.map((m) => renderMatchCard(m, true, true)).join(''));
+          shown += nextSlice.length;
+        }
+        const remain = sortedRecent.length - shown;
+        if (remain > 0) {
+          moreBtn.textContent = `查看更多（还有 ${remain} 场）`;
+        } else if (moreWrap) {
+          moreWrap.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);">已展示全部 ${sortedRecent.length} 场比赛</span>`;
+        }
+      });
+    }
   }
 
   /* ---------- 6. 球员列表页（筛选切换零闪烁） ---------- */
@@ -897,6 +991,7 @@
     renderArchiveRowCard,
     renderMatchCard,
     renderArchiveCompetitionSection,
+    bindArchiveCompetitionEvents,
     renderTeamsPage,
     renderTeamDetailPage,
     renderPlayerCard,

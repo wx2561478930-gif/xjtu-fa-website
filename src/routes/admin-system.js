@@ -173,11 +173,18 @@ router.put('/settings', (req, res) => {
 });
 
 // ================= 管理员与干事账号管理 =================
+const VALID_USER_ROLES = new Set(['superadmin', 'admin', 'match_admin']);
+const USER_ROLE_LABELS = {
+  superadmin: '超级管理员',
+  admin: '普通干事',
+  match_admin: '赛事管理',
+};
+
 router.get('/users', (_req, res) => {
   const rows = db.all(
     `SELECT id, username, display_name, department, role, must_change_password, is_active, created_at, last_login_at
      FROM users
-     ORDER BY CASE role WHEN 'superadmin' THEN 0 ELSE 1 END, id ASC`
+     ORDER BY CASE role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, id ASC`
   );
   res.json({
     items: rows.map((u) => ({
@@ -194,7 +201,7 @@ router.post('/users', (req, res) => {
   const username = String(body.username || '').trim();
   const displayName = String(body.display_name || '').trim();
   const department = String(body.department || '').trim();
-  const role = body.role === 'superadmin' ? 'superadmin' : 'admin';
+  const role = VALID_USER_ROLES.has(body.role) ? body.role : 'admin';
   const password = String(body.password || '');
 
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) {
@@ -226,7 +233,7 @@ router.post('/users', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（${role === 'superadmin' ? '超级管理员' : '普通干事'}）`);
+  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（${USER_ROLE_LABELS[role] || role}）`);
   return res.status(201).json({ id: result.lastInsertRowid, message: '管理员账号创建成功' });
 });
 
@@ -236,11 +243,26 @@ router.put('/users/:id', (req, res) => {
   if (!existing) return res.status(404).json({ error: '账号不存在' });
 
   const body = req.body || {};
+  const nextUsername =
+    body.username !== undefined ? String(body.username).trim() : String(existing.username);
   const displayName = String(body.display_name || existing.display_name).trim();
   const department = String(body.department !== undefined ? body.department : existing.department).trim();
-  const role = body.role === 'superadmin' || body.role === 'admin' ? body.role : existing.role;
+  const role = VALID_USER_ROLES.has(body.role) ? body.role : existing.role;
   const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : Number(existing.is_active);
   const newPassword = body.password ? String(body.password) : '';
+
+  if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(nextUsername)) {
+    return res.status(400).json({ error: '用户名需为 3~32 位字母、数字、下划线或点号' });
+  }
+  if (!displayName) {
+    return res.status(400).json({ error: '显示名称不能为空' });
+  }
+  if (nextUsername !== existing.username) {
+    const dup = db.get('SELECT id FROM users WHERE username = ? AND id != ?', [nextUsername, id]);
+    if (dup) {
+      return res.status(409).json({ error: '该用户名已被其他账号使用，请换一个' });
+    }
+  }
 
   // 防止锁死后台：禁止将自己停用或降权
   if (id === req.user.id && (isActive === 0 || role !== 'superadmin')) {
@@ -262,18 +284,35 @@ router.put('/users/:id', (req, res) => {
       return res.status(400).json({ error: '重置密码长度需在 6~64 位之间' });
     }
     db.run(
-      `UPDATE users SET display_name = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
-      [displayName.slice(0, 40), department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
+      `UPDATE users SET username = ?, display_name = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
+      [nextUsername, displayName.slice(0, 40), department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
     );
   } else {
     db.run(
-      `UPDATE users SET display_name = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
-      [displayName.slice(0, 40), department.slice(0, 40), role, isActive, id]
+      `UPDATE users SET username = ?, display_name = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
+      [nextUsername, displayName.slice(0, 40), department.slice(0, 40), role, isActive, id]
     );
   }
 
-  db.recordAudit(req.user, 'UPDATE_USER', `更新账号 ${existing.username}（状态：${isActive ? '启用' : '停用'}，角色：${role}）`);
-  return res.json({ ok: true, message: '账号信息已更新' });
+  const renameNote = nextUsername !== existing.username ? `，用户名：${existing.username} → ${nextUsername}` : '';
+  const actorUser = id === req.user.id ? { ...req.user, username: nextUsername, display_name: displayName.slice(0, 40) } : req.user;
+  db.recordAudit(
+    actorUser,
+    'UPDATE_USER',
+    `更新账号 ${nextUsername}（状态：${isActive ? '启用' : '停用'}，角色：${USER_ROLE_LABELS[role] || role}${renameNote}）`
+  );
+  return res.json({
+    ok: true,
+    user: {
+      id,
+      username: nextUsername,
+      display_name: displayName.slice(0, 40),
+      department: department.slice(0, 40),
+      role,
+      is_active: isActive === 1,
+    },
+    message: '账号信息已更新',
+  });
 });
 
 router.delete('/users/:id', (req, res) => {

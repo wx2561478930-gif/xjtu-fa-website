@@ -155,9 +155,9 @@
 }
 
 .header-extra-logo-img {
-  height: 54px;
+  height: 74px;
   width: auto;
-  max-width: 180px;
+  max-width: 240px;
   object-fit: contain;
   display: block;
 }
@@ -341,7 +341,7 @@
     max-width: calc(100vw - 110px);
   }
   .header-extra-logo-img {
-    height: 40px;
+    height: 56px;
   }
   .main-nav,
   .header-search {

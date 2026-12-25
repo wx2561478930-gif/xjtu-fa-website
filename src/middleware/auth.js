@@ -137,6 +137,21 @@ function requireSuperAdmin(req, res, next) {
   return next();
 }
 
+function requireRoles(...allowedRoles) {
+  const allowed = new Set(allowedRoles);
+  return (req, res, next) => {
+    const user = req.user || resolveUserFromRequest(req);
+    if (!user) {
+      return res.status(401).json({ error: '登录已失效或未登录，请重新登录管理后台' });
+    }
+    req.user = user;
+    if (!allowed.has(user.role)) {
+      return res.status(403).json({ error: '当前账号权限不足，无法执行此操作' });
+    }
+    return next();
+  };
+}
+
 function getClientIp(req) {
   return req.ip || (req.socket && req.socket.remoteAddress) || 'unknown';
 }
@@ -181,6 +196,7 @@ module.exports = {
   resolveUserFromRequest,
   requireAuth,
   requireSuperAdmin,
+  requireRoles,
   checkLoginRateLimit,
   recordLoginFailure,
   clearLoginFailure,

@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../db/database');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRoles } = require('../middleware/auth');
 const { sanitizeUrl } = require('../utils/sanitize');
 const {
   getAllTeamStatsMap,
@@ -12,6 +12,7 @@ const {
 
 const router = express.Router();
 router.use(requireAuth);
+const requireGeneralContent = requireRoles('superadmin', 'admin');
 
 const VALID_TEAM_CATEGORIES = new Set(['书院足球队', '老乡杯足球队']);
 const VALID_CAREER_STATUS = new Set(['现役', '退役']);
@@ -49,6 +50,7 @@ function parsePositiveId(val) {
 }
 
 /* ==================== 1. 新闻与公告独立发布人管理 ==================== */
+router.use('/publishers', requireGeneralContent);
 router.get('/publishers', (_req, res) => {
   const rows = db.all('SELECT id, name, sort_order, created_at FROM publishers ORDER BY sort_order ASC, id ASC');
   res.json({
@@ -538,7 +540,7 @@ router.get('/archives/:id/competition', (req, res) => {
   });
 });
 
-// 添加参赛球队
+// 添加参赛球队（单队）
 router.post('/archives/:id/teams', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   const teamId = parsePositiveId(req.body && req.body.team_id);
@@ -557,8 +559,89 @@ router.post('/archives/:id/teams', (req, res) => {
     [archiveId, teamId, groupName, db.nowIso()]
   );
 
-  db.recordAudit(req.user, 'ENROLL_TEAM', `赛事《${arch.title}》添加参赛队「${team.name}」`);
+  db.recordAudit(req.user, 'ENROLL_TEAM', `赛事《${arch.title}》添加参赛队「${team.name}」${groupName ? `（${groupName}）` : ''}`);
   return res.status(201).json({ ok: true, message: `已添加参赛队「${team.name}」` });
+});
+
+// 批量添加参赛球队并设置小组分组
+router.post('/archives/:id/teams/batch', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
+  const arch = db.get('SELECT id, title FROM archives WHERE id = ?', [archiveId]);
+  if (!arch) return res.status(404).json({ error: '赛事不存在' });
+
+  const body = req.body || {};
+  let items = [];
+  if (Array.isArray(body.items)) {
+    items = body.items
+      .map((it) => ({
+        team_id: parsePositiveId(it && it.team_id),
+        group_name: String((it && it.group_name) || '').trim().slice(0, 30),
+      }))
+      .filter((it) => Boolean(it.team_id));
+  } else if (Array.isArray(body.team_ids)) {
+    const sharedGroup = String(body.group_name || '').trim().slice(0, 30);
+    items = body.team_ids
+      .map((tid) => ({
+        team_id: parsePositiveId(tid),
+        group_name: sharedGroup,
+      }))
+      .filter((it) => Boolean(it.team_id));
+  }
+
+  // 按 team_id 去重（保留最后一条分组设置）
+  const dedupMap = new Map();
+  for (const it of items) dedupMap.set(it.team_id, it.group_name);
+  if (dedupMap.size === 0) {
+    return res.status(400).json({ error: '请至少勾选一支参赛球队' });
+  }
+
+  const now = db.nowIso();
+  let count = 0;
+  db.transaction(() => {
+    for (const [tid, gName] of dedupMap.entries()) {
+      const t = db.get('SELECT id FROM teams WHERE id = ?', [tid]);
+      if (!t) continue;
+      db.run(
+        `INSERT INTO archive_teams (archive_id, team_id, group_name, created_at)
+         VALUES (?, ?, ?, ?)
+         ON CONFLICT(archive_id, team_id) DO UPDATE SET group_name = excluded.group_name`,
+        [archiveId, tid, gName, now],
+        { persist: false }
+      );
+      count += 1;
+    }
+  });
+
+  db.recordAudit(req.user, 'ENROLL_TEAM_BATCH', `赛事《${arch.title}》批量添加 ${count} 支参赛球队`);
+  return res.status(201).json({ ok: true, count, message: `已批量添加 ${count} 支参赛球队` });
+});
+
+// 修改已参赛球队的小组分组（支持未分组球队设置分组或更改已有分组）
+router.put('/archives/:id/teams/:teamId', (req, res) => {
+  const archiveId = parsePositiveId(req.params.id);
+  const teamId = parsePositiveId(req.params.teamId);
+  if (!archiveId || !teamId) return res.status(400).json({ error: '无效参数' });
+
+  const arch = db.get('SELECT id, title FROM archives WHERE id = ?', [archiveId]);
+  if (!arch) return res.status(404).json({ error: '赛事不存在' });
+  const team = db.get('SELECT id, name FROM teams WHERE id = ?', [teamId]);
+  if (!team) return res.status(404).json({ error: '球队不存在' });
+
+  const groupName = String((req.body && req.body.group_name) || '').trim().slice(0, 30);
+  db.run(
+    `INSERT INTO archive_teams (archive_id, team_id, group_name, created_at)
+     VALUES (?, ?, ?, ?)
+     ON CONFLICT(archive_id, team_id) DO UPDATE SET group_name = excluded.group_name`,
+    [archiveId, teamId, groupName, db.nowIso()]
+  );
+
+  db.recordAudit(
+    req.user,
+    'UPDATE_ENROLLED_TEAM_GROUP',
+    `赛事《${arch.title}》调整参赛队「${team.name}」分组为「${groupName || '未分组'}」`
+  );
+  return res.json({ ok: true, group_name: groupName, message: groupName ? `已将「${team.name}」分组更新为 ${groupName}` : `已清除「${team.name}」的分组` });
 });
 
 router.delete('/archives/:id/teams/:teamId', (req, res) => {

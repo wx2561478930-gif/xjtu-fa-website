@@ -3,12 +3,15 @@ const fs = require('fs');
 const path = require('path');
 const config = require('../config');
 const db = require('../db/database');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRoles } = require('../middleware/auth');
 const { uploadImage, uploadFile } = require('../middleware/upload');
 const { sanitizeRichHtml, sanitizeUrl, stripHtmlToText } = require('../utils/sanitize');
 
 const router = express.Router();
 router.use(requireAuth);
+
+// 仅超管与普通干事可维护新闻、公告、资料下载及文档上传；「赛事管理」(match_admin) 仅限赛事记录、队伍管理与球员管理
+const requireGeneralContent = requireRoles('superadmin', 'admin');
 
 function safeJsonParse(raw, fallback) {
   try {
@@ -83,7 +86,7 @@ function tryCleanupUnreferencedUpload(fileUrl) {
 }
 
 // 仪表盘统计
-router.get('/dashboard', (_req, res) => {
+router.get('/dashboard', (req, res) => {
   const publishedNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 1') || {}).cnt || 0);
   const carouselNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 1 AND is_carousel = 1') || {}).cnt || 0);
   const draftNews = Number((db.get('SELECT COUNT(*) AS cnt FROM news WHERE is_published = 0') || {}).cnt || 0);
@@ -101,10 +104,19 @@ router.get('/dashboard', (_req, res) => {
   const uploadsSize =
     getDirSizeBytes(config.UPLOAD_IMAGES_DIR) + getDirSizeBytes(config.UPLOAD_FILES_DIR);
 
-  const recentLogs = db.all(
-    `SELECT id, username, display_name, action, target, created_at
-     FROM audit_logs ORDER BY id DESC LIMIT 10`
-  );
+  const isMatchOnly = req.user && req.user.role === 'match_admin';
+  const recentLogs = isMatchOnly
+    ? db.all(
+        `SELECT id, username, display_name, action, target, created_at
+         FROM audit_logs
+         WHERE user_id = ? OR action LIKE '%ARCHIVE%' OR action LIKE '%TEAM%' OR action LIKE '%PLAYER%' OR action LIKE '%MATCH%'
+         ORDER BY id DESC LIMIT 10`,
+        [req.user.id]
+      )
+    : db.all(
+        `SELECT id, username, display_name, action, target, created_at
+         FROM audit_logs ORDER BY id DESC LIMIT 10`
+      );
 
   res.json({
     stats: {
@@ -142,7 +154,7 @@ router.post('/upload/image', uploadImage.single('file'), (req, res) => {
 });
 
 // 上传文档资料或公告附件
-router.post('/upload/file', uploadFile.single('file'), (req, res) => {
+router.post('/upload/file', requireGeneralContent, uploadFile.single('file'), (req, res) => {
   if (!req.file) {
     return res.status(400).json({ error: '请选择要上传的文件' });
   }
@@ -159,6 +171,7 @@ router.post('/upload/file', uploadFile.single('file'), (req, res) => {
 });
 
 // ================= 新闻动态 CRUD =================
+router.use('/news', requireGeneralContent);
 router.get('/news', (req, res) => {
   const q = String(req.query.q || '').trim();
   const category = String(req.query.category || '').trim();
@@ -355,6 +368,7 @@ router.delete('/news/:id', (req, res) => {
 });
 
 // ================= 通知公告 CRUD =================
+router.use('/notices', requireGeneralContent);
 router.get('/notices', (req, res) => {
   const q = String(req.query.q || '').trim();
   const category = String(req.query.category || '').trim();
@@ -504,6 +518,7 @@ router.delete('/notices/:id', (req, res) => {
 });
 
 // ================= 资料下载 CRUD =================
+router.use('/resources', requireGeneralContent);
 router.get('/resources', (req, res) => {
   const q = String(req.query.q || '').trim();
   const category = String(req.query.category || '').trim();

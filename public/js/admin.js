@@ -214,22 +214,35 @@
     loginView.classList.remove('hidden');
   }
 
+  function getRoleDisplayName(role) {
+    if (role === 'superadmin') return '超级管理员';
+    if (role === 'match_admin') return '赛事管理';
+    return '普通干事';
+  }
+
+  function updateSidebarUserDisplay() {
+    const user = state.user;
+    if (!user) return;
+    document.getElementById('currentUserName').textContent = `${user.display_name} (${user.username})`;
+    document.getElementById('currentUserRole').textContent =
+      `${getRoleDisplayName(user.role)}${user.department ? ` · ${user.department}` : ''}`;
+  }
+
   function enterDashboard(user) {
     state.user = user;
     loginView.classList.add('hidden');
     adminShell.classList.remove('hidden');
 
-    document.getElementById('currentUserName').textContent = `${user.display_name} (${user.username})`;
-    document.getElementById('currentUserRole').textContent =
-      user.role === 'superadmin'
-        ? `超级管理员${user.department ? ` · ${user.department}` : ''}`
-        : `普通干事${user.department ? ` · ${user.department}` : ''}`;
-
+    updateSidebarUserDisplay();
     pwdWarningBanner.classList.toggle('hidden', !user.must_change_password);
 
     const isSuper = user.role === 'superadmin';
+    const isGeneralAdmin = user.role === 'superadmin' || user.role === 'admin';
     document.querySelectorAll('.superadmin-only').forEach((el) => {
       el.classList.toggle('hidden', !isSuper);
+    });
+    document.querySelectorAll('.general-admin-only').forEach((el) => {
+      el.classList.toggle('hidden', !isGeneralAdmin);
     });
 
     switchTab('dashboard');
@@ -341,6 +354,15 @@
   });
 
   async function switchTab(tab) {
+    const role = state.user ? state.user.role : '';
+    const matchAllowedTabs = new Set(['dashboard', 'archives', 'teams', 'players']);
+    const superOnlyTabs = new Set(['settings', 'leadership', 'identity', 'menu_labels', 'users', 'backup', 'logs']);
+    if (role === 'match_admin' && !matchAllowedTabs.has(tab)) {
+      tab = 'archives';
+    } else if (role !== 'superadmin' && superOnlyTabs.has(tab)) {
+      tab = 'dashboard';
+    }
+
     state.activeTab = tab;
     adminPageTitle.textContent = state.navLabels[tab] || DEFAULT_TAB_TITLES[tab] || '管理后台';
     document.querySelectorAll('.sidebar-item[data-tab]').forEach((el) => {
@@ -378,6 +400,86 @@
   async function renderDashboard() {
     const data = await apiFetch('/api/admin/dashboard');
     const st = data.stats;
+    const isMatchAdmin = state.user && state.user.role === 'match_admin';
+
+    if (isMatchAdmin) {
+      adminContent.innerHTML = `
+        <div class="stat-cards-grid">
+          <div class="stat-card">
+            <div class="stat-card-label">赛事记录</div>
+            <div class="stat-card-value">${st.totalArchives || 0}</div>
+            <div class="stat-card-sub">已录入赛事档案</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-label">注册球队</div>
+            <div class="stat-card-value">${st.totalTeams || 0}</div>
+            <div class="stat-card-sub">书院队与老乡杯队</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-label">注册球员</div>
+            <div class="stat-card-value">${st.totalPlayers || 0}</div>
+            <div class="stat-card-sub">含现役与退役球员</div>
+          </div>
+          <div class="stat-card">
+            <div class="stat-card-label">比赛场次</div>
+            <div class="stat-card-value">${st.totalMatches || 0}</div>
+            <div class="stat-card-sub">赛事赛程与赛果</div>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">快捷操作</h2>
+          </div>
+          <div class="panel-body" style="display:flex;gap:10px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-primary" id="dashNewArchiveBtn">+ 录入赛事</button>
+            <button type="button" class="btn btn-outline" id="dashGoTeamsBtn">前往队伍管理</button>
+            <button type="button" class="btn btn-outline" id="dashGoPlayersBtn">前往球员管理</button>
+          </div>
+        </div>
+
+        <div class="panel-card">
+          <div class="panel-header">
+            <h2 class="panel-title">最近操作记录</h2>
+          </div>
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>时间</th>
+                  <th>操作人</th>
+                  <th>动作</th>
+                  <th>内容摘要</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  data.recentLogs.length
+                    ? data.recentLogs
+                        .map(
+                          (log) => `
+                      <tr>
+                        <td style="white-space:nowrap;">${formatDateTime(log.created_at)}</td>
+                        <td>${escapeHtml(log.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(log.username)})</span></td>
+                        <td><span class="badge badge-blue">${escapeHtml(log.action)}</span></td>
+                        <td>${escapeHtml(log.target)}</td>
+                      </tr>
+                    `
+                        )
+                        .join('')
+                    : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);">暂无操作记录</td></tr>'
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      `;
+
+      document.getElementById('dashNewArchiveBtn').addEventListener('click', () => openArchiveModal(null));
+      document.getElementById('dashGoTeamsBtn').addEventListener('click', () => switchTab('teams'));
+      document.getElementById('dashGoPlayersBtn').addEventListener('click', () => switchTab('players'));
+      return;
+    }
 
     adminContent.innerHTML = `
       <div class="stat-cards-grid">
@@ -3467,7 +3569,13 @@
                   <td><strong>${escapeHtml(u.username)}</strong>${u.id === state.user.id ? ' <span class="badge badge-gold">当前</span>' : ''}</td>
                   <td>${escapeHtml(u.display_name)}</td>
                   <td>${escapeHtml(u.department || '—')}</td>
-                  <td>${u.role === 'superadmin' ? '<span class="badge badge-blue">超级管理员</span>' : '<span class="badge badge-gray">普通干事</span>'}</td>
+                  <td>${
+                    u.role === 'superadmin'
+                      ? '<span class="badge badge-blue">超级管理员</span>'
+                      : u.role === 'match_admin'
+                      ? '<span class="badge badge-green">赛事管理</span>'
+                      : '<span class="badge badge-gray">普通干事</span>'
+                  }</td>
                   <td>${u.is_active ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-red">已停用</span>'}</td>
                   <td style="white-space:nowrap;">${u.last_login_at ? formatDateTime(u.last_login_at) : '从未登录'}</td>
                   <td>
@@ -3520,14 +3628,10 @@
       title: isEdit ? `编辑账号：${existing.username}` : '新增管理员 / 干事',
       size: 'sm',
       bodyHtml: `
-        ${
-          !isEdit
-            ? `<div class="form-group">
-                <label class="form-label" for="uUsername">用户名 *</label>
-                <input type="text" class="form-input" id="uUsername" placeholder="3~32位英文/数字/下划线">
-              </div>`
-            : ''
-        }
+        <div class="form-group">
+          <label class="form-label" for="uUsername">用户名 *</label>
+          <input type="text" class="form-input" id="uUsername" value="${escapeHtml(existing ? existing.username : '')}" placeholder="3~32位英文/数字/下划线">
+        </div>
         <div class="form-group">
           <label class="form-label" for="uDisplay">显示名称 *</label>
           <input type="text" class="form-input" id="uDisplay" value="${escapeHtml(existing ? existing.display_name : '')}" placeholder="如：竞赛部-李同学">
@@ -3539,8 +3643,9 @@
         <div class="form-group">
           <label class="form-label" for="uRole">角色</label>
           <select class="form-select" id="uRole">
-            <option value="admin" ${!existing || existing.role === 'admin' ? 'selected' : ''}>普通干事（内容维护）</option>
-            <option value="superadmin" ${existing && existing.role === 'superadmin' ? 'selected' : ''}>超级管理员（全部权限）</option>
+            <option value="admin" ${!existing || existing.role === 'admin' ? 'selected' : ''}>普通干事</option>
+            <option value="match_admin" ${existing && existing.role === 'match_admin' ? 'selected' : ''}>赛事管理</option>
+            <option value="superadmin" ${existing && existing.role === 'superadmin' ? 'selected' : ''}>超级管理员</option>
           </select>
         </div>
         ${
@@ -3566,21 +3671,26 @@
     document.getElementById('uCancelBtn').addEventListener('click', closeModal);
     document.getElementById('uSaveBtn').addEventListener('click', async () => {
       const payload = {
+        username: document.getElementById('uUsername').value.trim(),
         display_name: document.getElementById('uDisplay').value.trim(),
         department: document.getElementById('uDept').value.trim(),
         role: document.getElementById('uRole').value,
       };
       const pwd = document.getElementById('uPassword').value;
       if (pwd) payload.password = pwd;
-      if (!isEdit) {
-        payload.username = document.getElementById('uUsername').value.trim();
-      } else {
+      if (isEdit) {
         payload.is_active = document.getElementById('uActive').checked;
       }
 
       try {
         if (isEdit) {
-          await apiFetch(`/api/admin/system/users/${existing.id}`, { method: 'PUT', body: payload });
+          const res = await apiFetch(`/api/admin/system/users/${existing.id}`, { method: 'PUT', body: payload });
+          if (existing.id === state.user.id && res && res.user) {
+            state.user.username = res.user.username;
+            state.user.display_name = res.user.display_name;
+            state.user.department = res.user.department;
+            updateSidebarUserDisplay();
+          }
           showToast('账号信息已更新', 'success');
         } else {
           await apiFetch('/api/admin/system/users', { method: 'POST', body: payload });

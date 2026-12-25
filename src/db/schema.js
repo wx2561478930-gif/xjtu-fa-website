@@ -10,7 +10,7 @@ CREATE TABLE IF NOT EXISTS users (
   username TEXT NOT NULL UNIQUE,
   display_name TEXT NOT NULL,
   department TEXT NOT NULL DEFAULT '',
-  role TEXT NOT NULL CHECK(role IN ('superadmin', 'admin')),
+  role TEXT NOT NULL CHECK(role IN ('superadmin', 'admin', 'match_admin')),
   password_hash TEXT NOT NULL,
   must_change_password INTEGER NOT NULL DEFAULT 0,
   is_active INTEGER NOT NULL DEFAULT 1,
@@ -285,6 +285,57 @@ function runSchemaMigrations(instance) {
   const matchCols = getTableColumns(instance, 'matches');
   if (!matchCols.has('stage')) {
     instance.run("ALTER TABLE matches ADD COLUMN stage TEXT NOT NULL DEFAULT ''");
+  }
+
+  // 迁移 users 表的角色 CHECK 约束以支持新增的「赛事管理」(match_admin) 角色
+  const userSqlStmt = instance.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = 'users'");
+  let usersCreateSql = '';
+  try {
+    if (userSqlStmt.step()) {
+      const row = userSqlStmt.getAsObject();
+      usersCreateSql = String((row && row.sql) || '');
+    }
+  } finally {
+    userSqlStmt.free();
+  }
+  if (usersCreateSql && !usersCreateSql.includes("'match_admin'")) {
+    instance.run('BEGIN TRANSACTION');
+    try {
+      instance.run(`
+        CREATE TABLE users_migrated_v211 (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          username TEXT NOT NULL UNIQUE,
+          display_name TEXT NOT NULL,
+          department TEXT NOT NULL DEFAULT '',
+          role TEXT NOT NULL CHECK(role IN ('superadmin', 'admin', 'match_admin')),
+          password_hash TEXT NOT NULL,
+          must_change_password INTEGER NOT NULL DEFAULT 0,
+          is_active INTEGER NOT NULL DEFAULT 1,
+          created_at TEXT NOT NULL,
+          last_login_at TEXT
+        )
+      `);
+      instance.run(`
+        INSERT INTO users_migrated_v211 (
+          id, username, display_name, department, role,
+          password_hash, must_change_password, is_active, created_at, last_login_at
+        )
+        SELECT
+          id, username, display_name, department, role,
+          password_hash, must_change_password, is_active, created_at, last_login_at
+        FROM users
+      `);
+      instance.run('DROP TABLE users');
+      instance.run('ALTER TABLE users_migrated_v211 RENAME TO users');
+      instance.run('COMMIT');
+    } catch (err) {
+      try {
+        instance.run('ROLLBACK');
+      } catch (_) {
+        // 忽略回滚异常
+      }
+      throw err;
+    }
   }
 }
 
