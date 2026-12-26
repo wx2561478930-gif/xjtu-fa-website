@@ -10,7 +10,7 @@ const { sanitizeRichHtml, sanitizeUrl, stripHtmlToText } = require('../utils/san
 const router = express.Router();
 router.use(requireAuth);
 
-// 仅超管与普通干事可维护新闻、公告、资料下载及文档上传；「赛事管理」(match_admin) 仅限赛事记录、球队管理与球员管理
+// 仅高级管理员与中级管理员可维护新闻、公告、资料下载及文档上传；「赛务管理员」(match_admin) 仅限赛事管理、球队管理与球员管理
 const requireGeneralContent = requireRoles('superadmin', 'admin');
 
 function safeJsonParse(raw, fallback) {
@@ -107,15 +107,24 @@ router.get('/dashboard', (req, res) => {
   const isMatchOnly = req.user && req.user.role === 'match_admin';
   const recentLogs = isMatchOnly
     ? db.all(
-        `SELECT id, username, display_name, action, target, created_at
-         FROM audit_logs
-         WHERE user_id = ? OR action LIKE '%ARCHIVE%' OR action LIKE '%TEAM%' OR action LIKE '%PLAYER%' OR action LIKE '%MATCH%'
-         ORDER BY id DESC LIMIT 10`,
+        `SELECT l.id, l.user_id,
+                COALESCE(u.username, l.username) AS username,
+                COALESCE(NULLIF(u.account_uid, ''), l.account_uid, '') AS account_uid,
+                l.action, l.target, l.created_at
+         FROM audit_logs l
+         LEFT JOIN users u ON u.id = l.user_id
+         WHERE l.user_id = ? OR l.action LIKE '%ARCHIVE%' OR l.action LIKE '%TEAM%' OR l.action LIKE '%PLAYER%' OR l.action LIKE '%MATCH%'
+         ORDER BY l.id DESC LIMIT 10`,
         [req.user.id]
       )
     : db.all(
-        `SELECT id, username, display_name, action, target, created_at
-         FROM audit_logs ORDER BY id DESC LIMIT 10`
+        `SELECT l.id, l.user_id,
+                COALESCE(u.username, l.username) AS username,
+                COALESCE(NULLIF(u.account_uid, ''), l.account_uid, '') AS account_uid,
+                l.action, l.target, l.created_at
+         FROM audit_logs l
+         LEFT JOIN users u ON u.id = l.user_id
+         ORDER BY l.id DESC LIMIT 10`
       );
 
   res.json({
@@ -262,7 +271,7 @@ router.post('/news', (req, res) => {
   const isCarousel = body.is_carousel ? 1 : 0;
   const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
   const isPublished = body.is_published === false ? 0 : 1;
-  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.display_name;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.username || '西交大足协';
   const now = db.nowIso();
   const publishedAt = body.published_at ? String(body.published_at) : now;
 
@@ -309,7 +318,7 @@ router.put('/news/:id', (req, res) => {
   const isCarousel = body.is_carousel ? 1 : 0;
   const carouselOrder = parseInt(body.carousel_order || '0', 10) || 0;
   const isPublished = body.is_published === false ? 0 : 1;
-  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.display_name;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.username || '西交大足协';
   const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
   const now = db.nowIso();
 
@@ -430,7 +439,7 @@ router.post('/notices', (req, res) => {
   const isPinned = body.is_pinned ? 1 : 0;
   const isPublished = body.is_published === false ? 0 : 1;
   const attachments = sanitizeAttachmentsList(body.attachments);
-  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.display_name;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || req.user.username || '西交大足协';
   const now = db.nowIso();
   const publishedAt = body.published_at ? String(body.published_at) : now;
 
@@ -475,7 +484,7 @@ router.put('/notices/:id', (req, res) => {
   const isPinned = body.is_pinned ? 1 : 0;
   const isPublished = body.is_published === false ? 0 : 1;
   const attachments = sanitizeAttachmentsList(body.attachments);
-  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.display_name;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || existing.author_name || req.user.username || '西交大足协';
   const publishedAt = body.published_at ? String(body.published_at) : existing.published_at;
   const now = db.nowIso();
 

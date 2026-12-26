@@ -2614,6 +2614,15 @@
       : new Date().toISOString().slice(0, 10);
     const initClock = clockMatch ? `${clockMatch[1].padStart(2, '0')}:${clockMatch[2]}` : isEdit ? '' : '12:30';
     const initStage = existing && existing.stage ? existing.stage : '小组赛';
+    const MATCH_VENUE_PRESETS = [
+      '兴庆校区-东南足球场',
+      '兴庆校区-西南足球场',
+      '创新港校区-1号巨构东侧足球场',
+    ];
+    const existingVenue = String(existing ? existing.venue || '' : '').trim();
+    const isPresetVenue = MATCH_VENUE_PRESETS.includes(existingVenue);
+    const isOtherVenue = Boolean(existingVenue && !isPresetVenue);
+    const initVenueSel = isPresetVenue ? existingVenue : isOtherVenue ? '其他' : '';
 
     ctx.openModal({
       title: isEdit ? '编辑比赛赛程' : '新增比赛',
@@ -2640,8 +2649,15 @@
             <input type="text" class="form-input" id="mtRound" value="${escapeHtml(existing ? existing.round_name : '')}" placeholder="如：第1轮 / 半决赛 / 三四名决赛 / 总决赛">
           </div>
           <div class="form-group">
-            <label class="form-label" for="mtVenue">场地</label>
-            <input type="text" class="form-input" id="mtVenue" value="${escapeHtml(existing ? existing.venue : '')}" placeholder="如：东南田径场">
+            <label class="form-label" for="mtVenueSelect">场地</label>
+            <select class="form-select" id="mtVenueSelect">
+              <option value="" ${!initVenueSel ? 'selected' : ''}>请选择场地...</option>
+              ${MATCH_VENUE_PRESETS.map(
+                (v) => `<option value="${escapeHtml(v)}" ${initVenueSel === v ? 'selected' : ''}>${escapeHtml(v)}</option>`
+              ).join('')}
+              <option value="其他" ${initVenueSel === '其他' ? 'selected' : ''}>其他</option>
+            </select>
+            <input type="text" class="form-input ${isOtherVenue ? '' : 'hidden'}" id="mtVenueCustom" style="margin-top:8px;" value="${escapeHtml(isOtherVenue ? existingVenue : '')}" placeholder="请输入自定义场地名称">
           </div>
         </div>
 
@@ -2802,6 +2818,14 @@
       });
     }
 
+    const venueSel = document.getElementById('mtVenueSelect');
+    const venueCustom = document.getElementById('mtVenueCustom');
+    venueSel.addEventListener('change', () => {
+      const showCustom = venueSel.value === '其他';
+      venueCustom.classList.toggle('hidden', !showCustom);
+      if (showCustom) venueCustom.focus();
+    });
+
     const statusSel = document.getElementById('mtStatus');
     statusSel.addEventListener('change', () => {
       document.getElementById('mtScoreBox').classList.toggle('hidden', statusSel.value !== 'completed');
@@ -2813,12 +2837,18 @@
       const dStr = document.getElementById('mtDate').value.trim();
       const cStr = document.getElementById('mtClock').value.trim();
       const matchTime = dStr ? (cStr ? `${dStr} ${cStr}` : dStr) : cStr;
+      const venueVal = venueSel.value === '其他' ? venueCustom.value.trim() : venueSel.value.trim();
+      if (venueSel.value === '其他' && !venueVal) {
+        showToast('请手动填写场地名称', 'warning');
+        venueCustom.focus();
+        return;
+      }
       const payload = {
         match_no: document.getElementById('mtMatchNo').value.trim(),
         stage: document.getElementById('mtStage').value,
         round_name: document.getElementById('mtRound').value.trim(),
         match_time: matchTime,
-        venue: document.getElementById('mtVenue').value.trim(),
+        venue: venueVal,
         home_team_id: Number(homeTeamSel.value || 0),
         away_team_id: Number(awayTeamSel.value || 0),
         status: st,

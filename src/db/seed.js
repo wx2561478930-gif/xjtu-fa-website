@@ -54,7 +54,7 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   leadership: '协会领导管理',
   identity: '协会标识管理',
   menu_labels: '页面名称设置',
-  users: '干事账号与换届',
+  users: '管理员账号管理',
   backup: '整站备份与恢复',
   logs: '操作留痕日志',
 };
@@ -72,7 +72,7 @@ const DEFAULT_LEADERSHIP_TERMS = [
   {
     term: '第26届',
     year_range: '2025-2026学年',
-    note: '（本条为示范数据，超级管理员可在后台「协会领导管理」中修改届次、职位与姓名，并添加历届名单）',
+    note: '（本条为示范数据，高级管理员可在后台「协会领导管理」中修改届次、职位与姓名，并添加历届名单）',
     members: [
       { role: '会长', name: '待更新' },
       { role: '副会长', name: '待更新' },
@@ -130,7 +130,7 @@ const DEFAULT_SETTINGS = {
     '立足交大校园，服务全校足球爱好者。致力于组织高水平校内足球赛事、培养校园裁判与管理骨干、传承百年交大体育精神与绿茵文化。',
   about_intro: `<p><strong>西安交通大学学生足球协会（XJTUFA）</strong>是由西安交通大学热爱足球运动的在校学生自愿组成的全校性体育类学生社团，接受校团委与体育中心指导。</p>
 <p>协会以“推广校园足球运动、丰富校园体育文化、提升学生身体素质、凝聚团队拼搏精神”为宗旨，面向兴庆校区、雁塔校区及中国西部科技创新港全体本科生与研究生开展常态化赛事组织、裁判培训与足球交流活动。</p>
-<p><em>（提示：本段为系统默认示范文案，超级管理员登录后台「协会与站点设置」即可随时修改并替换会徽与名称图片。）</em></p>`,
+<p><em>（提示：本段为系统默认示范文案，高级管理员登录后台「协会与站点设置」即可随时修改并替换会徽与名称图片。）</em></p>`,
   about_history: `<p>多年来，协会依托学校深厚的体育传统，逐步形成了覆盖全学年的校内多层次足球赛事体系：</p>
 <ul>
 <li><strong>秋季学期：</strong>举办面向新生的「新生杯」足球赛，以及院际/校际友谊交流赛，帮助刚入学的足球爱好者迅速融入校园球队；</li>
@@ -318,9 +318,9 @@ function seedNewsDemoIfNeeded() {
     return;
   }
 
-  const adminUser = db.get("SELECT id, display_name FROM users WHERE role = 'superadmin' ORDER BY id ASC LIMIT 1");
+  const adminUser = db.get("SELECT id, username FROM users WHERE role = 'superadmin' ORDER BY id ASC LIMIT 1");
   const authorId = adminUser ? Number(adminUser.id) : null;
-  const authorName = adminUser ? adminUser.display_name : config.INIT_ADMIN_NAME;
+  const authorName = '西安交通大学学生足球协会';
 
   const demoNews = [
     {
@@ -432,13 +432,12 @@ function seedInitialDataIfNeeded() {
   const isDefaultPassword = config.INIT_ADMIN_PASSWORD === 'XjtuFA@2026';
 
   db.transaction(() => {
-    // 1. 初始化超级管理员账号
+    // 1. 初始化高级管理员账号（唯一 ID 留空，首次登录后台时自行绑定）
     const adminRes = db.run(
-      `INSERT INTO users (username, display_name, department, role, password_hash, must_change_password, is_active, created_at)
-       VALUES (?, ?, ?, 'superadmin', ?, ?, 1, ?)`,
+      `INSERT INTO users (username, account_uid, display_name, department, role, password_hash, must_change_password, is_active, created_at)
+       VALUES (?, NULL, '', ?, 'superadmin', ?, ?, 1, ?)`,
       [
         config.INIT_ADMIN_USERNAME,
-        config.INIT_ADMIN_NAME,
         '主席团',
         hashPassword(config.INIT_ADMIN_PASSWORD),
         isDefaultPassword ? 1 : 0,
@@ -713,7 +712,7 @@ function seedInitialDataIfNeeded() {
 
   seedNewsDemoIfNeeded();
 
-  console.log(`[Init] 已初始化默认超级管理员账号: ${config.INIT_ADMIN_USERNAME}`);
+  console.log(`[Init] 已初始化默认高级管理员账号: ${config.INIT_ADMIN_USERNAME}`);
   if (isDefaultPassword) {
     console.log('[Init] 当前使用的是默认初始密码，请首次登录后台后立即修改！');
   }

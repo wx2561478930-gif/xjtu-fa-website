@@ -96,17 +96,19 @@ function resolveUserFromRequest(req) {
   if (!payload) return null;
 
   const user = db.get(
-    `SELECT id, username, display_name, department, role, must_change_password, is_active, created_at, last_login_at
+    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, department, role, must_change_password, is_active, created_at, last_login_at
      FROM users WHERE id = ?`,
     [payload.uid]
   );
   if (!user || Number(user.is_active) !== 1) {
     return null;
   }
+  const accountUid = String(user.account_uid || '').trim();
   return {
     id: Number(user.id),
     username: user.username,
-    display_name: user.display_name,
+    account_uid: accountUid,
+    needs_account_uid: !accountUid,
     department: user.department || '',
     role: user.role,
     must_change_password: Number(user.must_change_password) === 1,
@@ -132,7 +134,7 @@ function requireSuperAdmin(req, res, next) {
   }
   req.user = user;
   if (user.role !== 'superadmin') {
-    return res.status(403).json({ error: '仅超级管理员可执行此操作' });
+    return res.status(403).json({ error: '仅高级管理员可执行此操作' });
   }
   return next();
 }

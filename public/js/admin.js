@@ -25,7 +25,7 @@
     leadership: '协会领导管理',
     identity: '协会标识管理',
     menu_labels: '页面名称设置',
-    users: '干事账号与换届',
+    users: '管理员账号管理',
     backup: '整站备份与恢复',
     logs: '操作留痕日志',
   };
@@ -134,27 +134,34 @@
   }
 
   /* ==================== 弹窗辅助 ==================== */
+  const modalCloseBtn = document.getElementById('modalCloseBtn');
   let currentModalOnClose = null;
+  let currentModalClosable = true;
 
-  function openModal({ title, bodyHtml, footerHtml, size = 'normal', onClose = null }) {
+  function openModal({ title, bodyHtml, footerHtml, size = 'normal', onClose = null, closable = true }) {
     currentModalOnClose = typeof onClose === 'function' ? onClose : null;
+    currentModalClosable = closable !== false;
     modalTitle.textContent = title;
     modalBody.innerHTML = bodyHtml;
     modalFooter.innerHTML = footerHtml || '';
     modalDialog.classList.toggle('modal-sm', size === 'sm');
+    if (modalCloseBtn) modalCloseBtn.classList.toggle('hidden', !currentModalClosable);
     modalBackdrop.classList.remove('hidden');
   }
 
-  function closeModal() {
+  function closeModal(force = false) {
+    if (force !== true && !currentModalClosable) return;
     const cb = currentModalOnClose;
     currentModalOnClose = null;
+    currentModalClosable = true;
+    if (modalCloseBtn) modalCloseBtn.classList.remove('hidden');
     modalBackdrop.classList.add('hidden');
     modalBody.innerHTML = '';
     modalFooter.innerHTML = '';
     if (cb) cb();
   }
 
-  document.getElementById('modalCloseBtn').addEventListener('click', closeModal);
+  modalCloseBtn.addEventListener('click', () => closeModal(false));
   // 点击弹窗外部空白区域不关闭弹窗，防止误触丢失未保存内容；仅通过 ×、取消或保存按钮关闭
 
   function closeMobileSidebar() {
@@ -215,17 +222,100 @@
   }
 
   function getRoleDisplayName(role) {
-    if (role === 'superadmin') return '超级管理员';
-    if (role === 'match_admin') return '赛事管理';
-    return '普通干事';
+    if (role === 'superadmin') return '高级管理员';
+    if (role === 'match_admin') return '赛务管理员';
+    return '中级管理员';
   }
 
   function updateSidebarUserDisplay() {
     const user = state.user;
     if (!user) return;
-    document.getElementById('currentUserName').textContent = `${user.display_name} (${user.username})`;
+    document.getElementById('currentUserName').textContent = user.username;
+    const uidEl = document.getElementById('currentUserUid');
+    if (uidEl) {
+      uidEl.textContent = user.account_uid ? `ID: ${user.account_uid}` : '未绑定唯一 ID';
+    }
     document.getElementById('currentUserRole').textContent =
       `${getRoleDisplayName(user.role)}${user.department ? ` · ${user.department}` : ''}`;
+  }
+
+  function openBindAccountUidModal() {
+    const user = state.user;
+    if (!user) return;
+    openModal({
+      title: '首次登录 · 设置永久唯一 ID',
+      size: 'sm',
+      closable: false,
+      bodyHtml: `
+        <div style="padding:10px 12px;margin-bottom:14px;border-radius:var(--radius-sm);background:#fff7ed;border:1px solid #fdba74;color:#9a3412;font-size:13px;line-height:1.6;">
+          <strong>重要提示：</strong>唯一 ID 与当前账号 <strong>${escapeHtml(user.username)}</strong> 永久一一绑定，后续更改用户名不会改变唯一 ID 及操作日志归属；<strong>一经填写永久不可更改</strong>，请仔细核对后再提交。
+        </div>
+        <form id="bindUidForm">
+          <div class="form-group" style="margin-bottom:0;">
+            <label class="form-label" for="bindAccountUidInput">您的唯一 ID *</label>
+            <input type="text" class="form-input" id="bindAccountUidInput" maxlength="32" autocomplete="off" placeholder="2~32位字母、数字、下划线、短横线或点号" required>
+          </div>
+        </form>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="bindUidLogoutBtn">退出登录</button>
+        <button type="button" class="btn btn-primary" id="bindUidSaveBtn">确认永久绑定</button>
+      `,
+    });
+
+    const inputEl = document.getElementById('bindAccountUidInput');
+    const saveBtn = document.getElementById('bindUidSaveBtn');
+    const logoutBtn = document.getElementById('bindUidLogoutBtn');
+    const formEl = document.getElementById('bindUidForm');
+
+    if (inputEl) inputEl.focus();
+
+    async function submitBindUid() {
+      const uid = inputEl.value.trim();
+      if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(uid)) {
+        showToast('唯一 ID 需为 2~32 位字母、数字、下划线、短横线或点号', 'warning');
+        inputEl.focus();
+        return;
+      }
+      if (!window.confirm(`确定将当前账号的唯一 ID 永久绑定为「${uid}」吗？\n\n绑定后永久不可修改，请确认无误。`)) {
+        return;
+      }
+      saveBtn.disabled = true;
+      saveBtn.textContent = '正在绑定...';
+      try {
+        const res = await apiFetch('/api/auth/account-uid', {
+          method: 'POST',
+          body: { account_uid: uid },
+        });
+        state.user.account_uid = res.account_uid || uid;
+        state.user.needs_account_uid = false;
+        updateSidebarUserDisplay();
+        closeModal(true);
+        showToast(res.message || '唯一 ID 绑定成功', 'success');
+        switchTab('dashboard');
+      } catch (err) {
+        showToast(err.message || '绑定失败', 'error');
+      } finally {
+        saveBtn.disabled = false;
+        saveBtn.textContent = '确认永久绑定';
+      }
+    }
+
+    formEl.addEventListener('submit', (e) => {
+      e.preventDefault();
+      submitBindUid();
+    });
+    saveBtn.addEventListener('click', submitBindUid);
+    logoutBtn.addEventListener('click', async () => {
+      try {
+        await apiFetch('/api/auth/logout', { method: 'POST' });
+      } catch (_) {
+        // 忽略
+      }
+      closeModal(true);
+      showToast('已安全退出登录', 'info');
+      showLoginView();
+    });
   }
 
   function enterDashboard(user) {
@@ -244,6 +334,13 @@
     document.querySelectorAll('.general-admin-only').forEach((el) => {
       el.classList.toggle('hidden', !isGeneralAdmin);
     });
+
+    if (user.needs_account_uid || !user.account_uid) {
+      adminContent.innerHTML =
+        '<div style="text-align:center;padding:80px 20px;color:var(--text-muted);">请先完成唯一 ID 绑定后进入管理后台...</div>';
+      openBindAccountUidModal();
+      return;
+    }
 
     switchTab('dashboard');
   }
@@ -266,7 +363,7 @@
       });
       document.getElementById('loginPassword').value = '';
       if (res.adminNavLabels) applyAdminNavLabels(res.adminNavLabels);
-      showToast(`欢迎回来，${res.user.display_name}`, 'success');
+      showToast(`欢迎回来，${res.user.username}`, 'success');
       enterDashboard(res.user);
     } catch (err) {
       errEl.textContent = err.message || '登录失败';
@@ -289,6 +386,10 @@
 
   /* ==================== 修改个人密码 ==================== */
   function openChangePasswordModal() {
+    if (state.user && (state.user.needs_account_uid || !state.user.account_uid)) {
+      openBindAccountUidModal();
+      return;
+    }
     openModal({
       title: '修改登录密码',
       size: 'sm',
@@ -354,6 +455,10 @@
   });
 
   async function switchTab(tab) {
+    if (state.user && (state.user.needs_account_uid || !state.user.account_uid)) {
+      openBindAccountUidModal();
+      return;
+    }
     const role = state.user ? state.user.role : '';
     const matchAllowedTabs = new Set(['dashboard', 'archives', 'teams', 'players']);
     const superOnlyTabs = new Set(['settings', 'leadership', 'identity', 'menu_labels', 'users', 'backup', 'logs']);
@@ -447,7 +552,7 @@
               <thead>
                 <tr>
                   <th>时间</th>
-                  <th>操作人</th>
+                  <th>操作账号</th>
                   <th>动作</th>
                   <th>内容摘要</th>
                 </tr>
@@ -460,7 +565,7 @@
                           (log) => `
                       <tr>
                         <td style="white-space:nowrap;">${formatDateTime(log.created_at)}</td>
-                        <td>${escapeHtml(log.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(log.username)})</span></td>
+                        <td><strong>${escapeHtml(log.username)}</strong>${log.account_uid ? ` <span class="badge badge-gray" style="font-family:monospace;">${escapeHtml(log.account_uid)}</span>` : ''}</td>
                         <td><span class="badge badge-blue">${escapeHtml(log.action)}</span></td>
                         <td>${escapeHtml(log.target)}</td>
                       </tr>
@@ -527,7 +632,7 @@
             <thead>
               <tr>
                 <th>时间</th>
-                <th>操作人</th>
+                <th>操作账号</th>
                 <th>动作</th>
                 <th>内容摘要</th>
               </tr>
@@ -540,7 +645,7 @@
                         (log) => `
                     <tr>
                       <td style="white-space:nowrap;">${formatDateTime(log.created_at)}</td>
-                      <td>${escapeHtml(log.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(log.username)})</span></td>
+                      <td><strong>${escapeHtml(log.username)}</strong>${log.account_uid ? ` <span class="badge badge-gray" style="font-family:monospace;">${escapeHtml(log.account_uid)}</span>` : ''}</td>
                       <td><span class="badge badge-blue">${escapeHtml(log.action)}</span></td>
                       <td>${escapeHtml(log.target)}</td>
                     </tr>
@@ -2152,7 +2257,7 @@
     });
   }
 
-  /* ==================== 5. 协会与站点设置（超管） ==================== */
+  /* ==================== 5. 协会与站点设置（高级管理员） ==================== */
   async function renderSettingsPanel() {
     const data = await apiFetch('/api/admin/system/settings');
     const s = data.settings || {};
@@ -3598,7 +3703,7 @@
     renderIdentityUI();
   }
 
-  /* ==================== 5.5 后台一级页面名称设置（超管） ==================== */
+  /* ==================== 5.5 后台一级页面名称设置（高级管理员） ==================== */
   async function renderMenuLabelsPanel() {
     const data = await apiFetch('/api/admin/system/nav-labels');
     const labels = data.labels || { ...DEFAULT_TAB_TITLES };
@@ -3682,7 +3787,7 @@
     });
   }
 
-  /* ==================== 6. 管理员与干事账号（超管） ==================== */
+  /* ==================== 6. 管理员账号与权限（高级管理员） ==================== */
   async function renderUsersPanel() {
     const data = await apiFetch('/api/admin/system/users');
     state.users = data.items || [];
@@ -3690,7 +3795,7 @@
     adminContent.innerHTML = `
       <div class="panel-card">
         <div class="panel-header">
-          <h2 class="panel-title">管理员与干事账号（${state.users.length}）</h2>
+          <h2 class="panel-title">管理员账号（${state.users.length}）</h2>
           <button type="button" class="btn btn-primary" id="addUserBtn">+ 新增账号</button>
         </div>
 
@@ -3698,12 +3803,12 @@
           <table class="admin-table">
             <thead>
               <tr>
+                <th style="text-align:center;">唯一 ID</th>
                 <th>用户名</th>
-                <th>显示名称</th>
-                <th>所属部门</th>
-                <th>角色</th>
-                <th>状态</th>
-                <th>最近登录</th>
+                <th style="text-align:center;">所属部门</th>
+                <th style="text-align:center;">权限</th>
+                <th style="text-align:center;">状态</th>
+                <th style="text-align:center;">最近登录</th>
                 <th style="text-align:center;">操作</th>
               </tr>
             </thead>
@@ -3712,18 +3817,22 @@
                 .map(
                   (u) => `
                 <tr>
-                  <td><strong>${escapeHtml(u.username)}</strong>${u.id === state.user.id ? ' <span class="badge badge-gold">当前</span>' : ''}</td>
-                  <td>${escapeHtml(u.display_name)}</td>
-                  <td>${escapeHtml(u.department || '—')}</td>
-                  <td>${
-                    u.role === 'superadmin'
-                      ? '<span class="badge badge-blue">超级管理员</span>'
-                      : u.role === 'match_admin'
-                      ? '<span class="badge badge-green">赛事管理</span>'
-                      : '<span class="badge badge-gray">普通干事</span>'
+                  <td style="text-align:center;white-space:nowrap;">${
+                    u.account_uid
+                      ? `<span class="badge badge-gray" style="font-family:monospace;">${escapeHtml(u.account_uid)}</span>`
+                      : '<span style="color:var(--text-muted);font-size:12.5px;">待首次登录设置</span>'
                   }</td>
-                  <td>${u.is_active ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-red">已停用</span>'}</td>
-                  <td style="white-space:nowrap;">${u.last_login_at ? formatDateTime(u.last_login_at) : '从未登录'}</td>
+                  <td><strong>${escapeHtml(u.username)}</strong>${u.id === state.user.id ? ' <span class="badge badge-gold">当前</span>' : ''}</td>
+                  <td style="text-align:center;">${escapeHtml(u.department || '—')}</td>
+                  <td style="text-align:center;">${
+                    u.role === 'superadmin'
+                      ? '<span class="badge badge-blue">高级管理员</span>'
+                      : u.role === 'match_admin'
+                      ? '<span class="badge badge-green">赛务管理员</span>'
+                      : '<span class="badge badge-gray">中级管理员</span>'
+                  }</td>
+                  <td style="text-align:center;">${u.is_active ? '<span class="badge badge-green">启用</span>' : '<span class="badge badge-red">已停用</span>'}</td>
+                  <td style="white-space:nowrap;text-align:center;">${u.last_login_at ? formatDateTime(u.last_login_at) : '从未登录'}</td>
                   <td style="text-align:center;">
                     <div class="table-actions">
                       <button type="button" class="btn btn-outline btn-sm" data-edit-user="${u.id}">编辑</button>
@@ -3755,7 +3864,7 @@
     adminContent.querySelectorAll('[data-del-user]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const id = btn.getAttribute('data-del-user');
-        if (!window.confirm('确定要永久删除该账号吗？（离任干事建议选择停用）')) return;
+        if (!window.confirm('确定要永久删除该账号吗？（离任成员建议选择停用）')) return;
         try {
           await apiFetch(`/api/admin/system/users/${id}`, { method: 'DELETE' });
           showToast('账号已删除', 'success');
@@ -3771,27 +3880,37 @@
     const isEdit = Boolean(existing);
 
     openModal({
-      title: isEdit ? `编辑账号：${existing.username}` : '新增管理员 / 干事',
+      title: isEdit ? `编辑账号：${existing.username}` : '新增管理员账号',
       size: 'sm',
       bodyHtml: `
+        ${
+          isEdit
+            ? `<div class="form-group">
+                <label class="form-label">唯一 ID（永久不可更改）</label>
+                <div style="padding:8px 12px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#f8fafc;font-size:13.5px;color:var(--text-secondary);">
+                  ${
+                    existing.account_uid
+                      ? `<strong style="font-family:monospace;color:var(--text-primary);">${escapeHtml(existing.account_uid)}</strong>`
+                      : '<span style="color:var(--text-muted);">尚未设置（首次登录后台时由本人填写）</span>'
+                  }
+                </div>
+              </div>`
+            : ''
+        }
         <div class="form-group">
           <label class="form-label" for="uUsername">用户名 *</label>
           <input type="text" class="form-input" id="uUsername" value="${escapeHtml(existing ? existing.username : '')}" placeholder="3~32位英文/数字/下划线">
-        </div>
-        <div class="form-group">
-          <label class="form-label" for="uDisplay">显示名称 *</label>
-          <input type="text" class="form-input" id="uDisplay" value="${escapeHtml(existing ? existing.display_name : '')}" placeholder="如：竞赛部-李同学">
         </div>
         <div class="form-group">
           <label class="form-label" for="uDept">所属部门</label>
           <input type="text" class="form-input" id="uDept" value="${escapeHtml(existing ? existing.department : '')}" placeholder="如：主席团、竞赛部、宣传部">
         </div>
         <div class="form-group">
-          <label class="form-label" for="uRole">角色</label>
+          <label class="form-label" for="uRole">权限</label>
           <select class="form-select" id="uRole">
-            <option value="admin" ${!existing || existing.role === 'admin' ? 'selected' : ''}>普通干事</option>
-            <option value="match_admin" ${existing && existing.role === 'match_admin' ? 'selected' : ''}>赛事管理</option>
-            <option value="superadmin" ${existing && existing.role === 'superadmin' ? 'selected' : ''}>超级管理员</option>
+            <option value="superadmin" ${existing && existing.role === 'superadmin' ? 'selected' : ''}>高级管理员</option>
+            <option value="admin" ${!existing || existing.role === 'admin' ? 'selected' : ''}>中级管理员</option>
+            <option value="match_admin" ${existing && existing.role === 'match_admin' ? 'selected' : ''}>赛务管理员</option>
           </select>
         </div>
         ${
@@ -3818,7 +3937,6 @@
     document.getElementById('uSaveBtn').addEventListener('click', async () => {
       const payload = {
         username: document.getElementById('uUsername').value.trim(),
-        display_name: document.getElementById('uDisplay').value.trim(),
         department: document.getElementById('uDept').value.trim(),
         role: document.getElementById('uRole').value,
       };
@@ -3833,7 +3951,6 @@
           const res = await apiFetch(`/api/admin/system/users/${existing.id}`, { method: 'PUT', body: payload });
           if (existing.id === state.user.id && res && res.user) {
             state.user.username = res.user.username;
-            state.user.display_name = res.user.display_name;
             state.user.department = res.user.department;
             updateSidebarUserDisplay();
           }
@@ -3850,7 +3967,7 @@
     });
   }
 
-  /* ==================== 7. 整站备份与恢复（超管） ==================== */
+  /* ==================== 7. 整站备份与恢复（高级管理员） ==================== */
   function renderBackupPanel() {
     adminContent.innerHTML = `
       <div class="backup-grid">
@@ -3909,11 +4026,11 @@
     });
   }
 
-  /* ==================== 8. 操作留痕日志（超管：每账号保留 1000 条、按账号/类型筛选、删除日志） ==================== */
-  async function renderLogsPanel(action = '全部', username = '全部', page = 1) {
+  /* ==================== 8. 操作留痕日志（高级管理员：每账号保留 1000 条、按账号/类型筛选、删除日志） ==================== */
+  async function renderLogsPanel(action = '全部', account = '全部', page = 1) {
     const params = new URLSearchParams({ pageSize: '100', page: String(page) });
     if (action && action !== '全部') params.set('action', action);
-    if (username && username !== '全部') params.set('username', username);
+    if (account && account !== '全部') params.set('account', account);
     const data = await apiFetch(`/api/admin/system/logs?${params.toString()}`);
     const logs = Array.isArray(data.items) ? data.items : [];
     const actions = ['全部', ...(data.actions || [])];
@@ -3929,12 +4046,12 @@
         <div class="panel-header">
           <div class="toolbar-inline">
             <h2 class="panel-title">操作日志（共 ${total} 条）</h2>
-            <select class="form-select" id="adminLogUserFilter" style="width:190px;">
-              <option value="全部" ${username === '全部' ? 'selected' : ''}>全部账号</option>
+            <select class="form-select" id="adminLogUserFilter" style="width:220px;">
+              <option value="全部" ${account === '全部' ? 'selected' : ''}>全部账号</option>
               ${accounts
                 .map(
                   (acc) =>
-                    `<option value="${escapeHtml(acc.username)}" ${acc.username === username ? 'selected' : ''}>${escapeHtml(acc.display_name)} (${escapeHtml(acc.username)}) · ${acc.count}</option>`
+                    `<option value="${escapeHtml(acc.filter_key)}" ${acc.filter_key === account ? 'selected' : ''}>${escapeHtml(acc.username)}${acc.account_uid ? ` [ID: ${escapeHtml(acc.account_uid)}]` : ''} · ${acc.count}</option>`
                 )
                 .join('')}
             </select>
@@ -3975,7 +4092,7 @@
                     <tr>
                       ${isSuper ? `<td style="text-align:center;"><input type="checkbox" data-log-chk="${l.id}"></td>` : ''}
                       <td style="white-space:nowrap;text-align:center;">${formatDateTime(l.created_at)}</td>
-                      <td style="white-space:nowrap;text-align:center;">${escapeHtml(l.display_name)} <span style="color:var(--text-muted);">(${escapeHtml(l.username)})</span></td>
+                      <td style="white-space:nowrap;text-align:center;"><strong>${escapeHtml(l.username)}</strong>${l.account_uid ? ` <span class="badge badge-gray" style="font-family:monospace;">${escapeHtml(l.account_uid)}</span>` : ''}</td>
                       <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(l.action)}</span></td>
                       <td>${escapeHtml(l.target)}</td>
                       ${
@@ -4089,15 +4206,15 @@
       if (clearBtn) {
         clearBtn.addEventListener('click', async () => {
           const curAct = document.getElementById('adminLogActionFilter').value;
-          const curUser = document.getElementById('adminLogUserFilter').value;
+          const curAcc = document.getElementById('adminLogUserFilter').value;
           const scopeDesc =
-            curAct === '全部' && curUser === '全部'
+            curAct === '全部' && curAcc === '全部'
               ? `全部 ${total} 条操作日志`
               : `当前筛选下的 ${total} 条操作日志`;
           if (!window.confirm(`确定要永久清空${scopeDesc}吗？此操作不可恢复。`)) return;
           try {
-            const body = { action: curAct, username: curUser };
-            if (curAct === '全部' && curUser === '全部') body.clear_all = true;
+            const body = { action: curAct, account: curAcc };
+            if (curAct === '全部' && curAcc === '全部') body.clear_all = true;
             const res = await apiFetch('/api/admin/system/logs', { method: 'DELETE', body });
             showToast(res.message || '日志已清空', 'success');
             reloadLogs(1);

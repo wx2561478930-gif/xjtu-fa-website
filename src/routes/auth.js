@@ -64,17 +64,19 @@ router.post('/login', (req, res) => {
   }
 
   if (Number(userRow.is_active) !== 1) {
-    return res.status(403).json({ error: '该账号已被停用，请联系超级管理员' });
+    return res.status(403).json({ error: '该账号已被停用，请联系高级管理员' });
   }
 
   clearLoginFailure(req);
   const now = db.nowIso();
   db.run('UPDATE users SET last_login_at = ? WHERE id = ?', [now, userRow.id]);
 
+  const accountUid = String(userRow.account_uid || '').trim();
   const safeUser = {
     id: Number(userRow.id),
     username: userRow.username,
-    display_name: userRow.display_name,
+    account_uid: accountUid,
+    needs_account_uid: !accountUid,
     department: userRow.department || '',
     role: userRow.role,
     must_change_password: Number(userRow.must_change_password) === 1,
@@ -86,6 +88,50 @@ router.post('/login', (req, res) => {
   db.recordAudit(safeUser, 'LOGIN', '登录管理后台');
 
   return res.json({ authenticated: true, user: safeUser, adminNavLabels: getAdminNavLabels() });
+});
+
+// 首次登录（或未绑定 ID 的现有账号）设置永久唯一 ID（一经绑定永久不可更改）
+router.post('/account-uid', requireAuth, (req, res) => {
+  const accountUid = String((req.body && req.body.account_uid) || '').trim();
+  if (!/^[a-zA-Z0-9_.-]{2,32}$/.test(accountUid)) {
+    return res.status(400).json({ error: '唯一 ID 需为 2~32 位字母、数字、下划线、短横线或点号' });
+  }
+
+  const userRow = db.get('SELECT id, username, account_uid FROM users WHERE id = ?', [req.user.id]);
+  if (!userRow) {
+    return res.status(404).json({ error: '账号不存在' });
+  }
+  if (String(userRow.account_uid || '').trim()) {
+    return res.status(403).json({ error: '您的唯一 ID 已绑定，永久不可更改' });
+  }
+
+  const dup = db.get(
+    'SELECT id FROM users WHERE LOWER(account_uid) = LOWER(?) AND id != ?',
+    [accountUid, req.user.id]
+  );
+  if (dup) {
+    return res.status(409).json({ error: '该唯一 ID 已被其他账号占用，请更换一个' });
+  }
+
+  db.transaction(() => {
+    db.run('UPDATE users SET account_uid = ? WHERE id = ?', [accountUid, req.user.id], { persist: false });
+    // 将该账号既有历史日志一并补全最新绑定的唯一 ID
+    db.run('UPDATE audit_logs SET account_uid = ? WHERE user_id = ?', [accountUid, req.user.id], { persist: false });
+  });
+
+  const updatedUser = {
+    ...req.user,
+    account_uid: accountUid,
+    needs_account_uid: false,
+  };
+  db.recordAudit(updatedUser, 'BIND_ACCOUNT_UID', `绑定永久唯一 ID：${accountUid}`);
+
+  return res.json({
+    ok: true,
+    account_uid: accountUid,
+    user: updatedUser,
+    message: '唯一 ID 绑定成功（永久生效，不可更改）',
+  });
 });
 
 // 退出登录

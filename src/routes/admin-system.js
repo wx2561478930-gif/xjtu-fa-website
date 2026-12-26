@@ -173,17 +173,17 @@ router.put('/settings', (req, res) => {
   return res.json({ ok: true, message: '协会与站点设置已保存' });
 });
 
-// ================= 管理员与干事账号管理 =================
+// ================= 管理员账号与权限管理 =================
 const VALID_USER_ROLES = new Set(['superadmin', 'admin', 'match_admin']);
 const USER_ROLE_LABELS = {
-  superadmin: '超级管理员',
-  admin: '普通干事',
-  match_admin: '赛事管理',
+  superadmin: '高级管理员',
+  admin: '中级管理员',
+  match_admin: '赛务管理员',
 };
 
 router.get('/users', (_req, res) => {
   const rows = db.all(
-    `SELECT id, username, display_name, department, role, must_change_password, is_active, created_at, last_login_at
+    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, department, role, must_change_password, is_active, created_at, last_login_at
      FROM users
      ORDER BY CASE role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, id ASC`
   );
@@ -191,6 +191,7 @@ router.get('/users', (_req, res) => {
     items: rows.map((u) => ({
       ...u,
       id: Number(u.id),
+      account_uid: String(u.account_uid || '').trim(),
       must_change_password: Number(u.must_change_password) === 1,
       is_active: Number(u.is_active) === 1,
     })),
@@ -200,16 +201,12 @@ router.get('/users', (_req, res) => {
 router.post('/users', (req, res) => {
   const body = req.body || {};
   const username = String(body.username || '').trim();
-  const displayName = String(body.display_name || '').trim();
   const department = String(body.department || '').trim();
   const role = VALID_USER_ROLES.has(body.role) ? body.role : 'admin';
   const password = String(body.password || '');
 
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(username)) {
     return res.status(400).json({ error: '用户名需为 3~32 位字母、数字、下划线或点号' });
-  }
-  if (!displayName) {
-    return res.status(400).json({ error: '请填写显示名称（如 竞赛部-王同学）' });
   }
   if (password.length < 6 || password.length > 64) {
     return res.status(400).json({ error: '初始密码长度需在 6~64 位之间' });
@@ -221,12 +218,12 @@ router.post('/users', (req, res) => {
   }
 
   const now = db.nowIso();
+  // 新增账号时不设置唯一 ID（account_uid 为 NULL），由该账号首次登录后台时自行绑定且永久不可更改
   const result = db.run(
-    `INSERT INTO users (username, display_name, department, role, password_hash, must_change_password, is_active, created_at)
-     VALUES (?, ?, ?, ?, ?, 1, 1, ?)`,
+    `INSERT INTO users (username, account_uid, display_name, department, role, password_hash, must_change_password, is_active, created_at)
+     VALUES (?, NULL, '', ?, ?, ?, 1, 1, ?)`,
     [
       username,
-      displayName.slice(0, 40),
       department.slice(0, 40),
       role,
       hashPassword(password),
@@ -234,7 +231,7 @@ router.post('/users', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（${USER_ROLE_LABELS[role] || role}）`);
+  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（权限：${USER_ROLE_LABELS[role] || role}）`);
   return res.status(201).json({ id: result.lastInsertRowid, message: '管理员账号创建成功' });
 });
 
@@ -246,7 +243,6 @@ router.put('/users/:id', (req, res) => {
   const body = req.body || {};
   const nextUsername =
     body.username !== undefined ? String(body.username).trim() : String(existing.username);
-  const displayName = String(body.display_name || existing.display_name).trim();
   const department = String(body.department !== undefined ? body.department : existing.department).trim();
   const role = VALID_USER_ROLES.has(body.role) ? body.role : existing.role;
   const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : Number(existing.is_active);
@@ -254,9 +250,6 @@ router.put('/users/:id', (req, res) => {
 
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(nextUsername)) {
     return res.status(400).json({ error: '用户名需为 3~32 位字母、数字、下划线或点号' });
-  }
-  if (!displayName) {
-    return res.status(400).json({ error: '显示名称不能为空' });
   }
   if (nextUsername !== existing.username) {
     const dup = db.get('SELECT id FROM users WHERE username = ? AND id != ?', [nextUsername, id]);
@@ -267,47 +260,48 @@ router.put('/users/:id', (req, res) => {
 
   // 防止锁死后台：禁止将自己停用或降权
   if (id === req.user.id && (isActive === 0 || role !== 'superadmin')) {
-    return res.status(400).json({ error: '为防止后台锁死，不能停用或降权当前登录的超级管理员账号' });
+    return res.status(400).json({ error: '为防止后台锁死，不能停用或降权当前登录的高级管理员账号' });
   }
 
-  // 检查至少保留 1 个活跃超管
+  // 检查至少保留 1 个活跃高级管理员
   if (existing.role === 'superadmin' && (role !== 'superadmin' || isActive === 0)) {
     const activeSuperAdmins = Number(
       (db.get("SELECT COUNT(*) AS cnt FROM users WHERE role = 'superadmin' AND is_active = 1 AND id != ?", [id]) || {}).cnt || 0
     );
     if (activeSuperAdmins < 1) {
-      return res.status(400).json({ error: '系统至少需要保留一位启用的超级管理员' });
+      return res.status(400).json({ error: '系统至少需要保留一位启用的高级管理员' });
     }
   }
 
+  // account_uid 永久不可修改，更改用户名不影响 account_uid 及日志归属（audit_logs 通过 user_id 关联）
   if (newPassword) {
     if (newPassword.length < 6 || newPassword.length > 64) {
       return res.status(400).json({ error: '重置密码长度需在 6~64 位之间' });
     }
     db.run(
-      `UPDATE users SET username = ?, display_name = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
-      [nextUsername, displayName.slice(0, 40), department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
+      `UPDATE users SET username = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
+      [nextUsername, department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
     );
   } else {
     db.run(
-      `UPDATE users SET username = ?, display_name = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
-      [nextUsername, displayName.slice(0, 40), department.slice(0, 40), role, isActive, id]
+      `UPDATE users SET username = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
+      [nextUsername, department.slice(0, 40), role, isActive, id]
     );
   }
 
   const renameNote = nextUsername !== existing.username ? `，用户名：${existing.username} → ${nextUsername}` : '';
-  const actorUser = id === req.user.id ? { ...req.user, username: nextUsername, display_name: displayName.slice(0, 40) } : req.user;
+  const actorUser = id === req.user.id ? { ...req.user, username: nextUsername } : req.user;
   db.recordAudit(
     actorUser,
     'UPDATE_USER',
-    `更新账号 ${nextUsername}（状态：${isActive ? '启用' : '停用'}，角色：${USER_ROLE_LABELS[role] || role}${renameNote}）`
+    `更新账号 ${nextUsername}（状态：${isActive ? '启用' : '停用'}，权限：${USER_ROLE_LABELS[role] || role}${renameNote}）`
   );
   return res.json({
     ok: true,
     user: {
       id,
       username: nextUsername,
-      display_name: displayName.slice(0, 40),
+      account_uid: String(existing.account_uid || '').trim(),
       department: department.slice(0, 40),
       role,
       is_active: isActive === 1,
@@ -329,7 +323,7 @@ router.delete('/users/:id', (req, res) => {
       (db.get("SELECT COUNT(*) AS cnt FROM users WHERE role = 'superadmin' AND is_active = 1 AND id != ?", [id]) || {}).cnt || 0
     );
     if (activeSuperAdmins < 1) {
-      return res.status(400).json({ error: '至少需要保留一位超级管理员' });
+      return res.status(400).json({ error: '至少需要保留一位高级管理员' });
     }
   }
 
@@ -512,58 +506,115 @@ router.put('/nav-labels', (req, res) => {
   return res.json({ ok: true, labels: cleaned, message: '后台页面显示名称已保存并即时生效' });
 });
 
-// ================= 操作留痕日志（每个账号保留 1000 条，支持按操作类型/账号筛选，仅超管可删除） =================
+// ================= 操作留痕日志（每个账号保留 1000 条，按账号/操作类型筛选，仅高级管理员可删除） =================
 router.get('/logs', (req, res) => {
   const pageSize = Math.min(200, Math.max(10, parseInt(req.query.pageSize || req.query.limit || '100', 10) || 100));
   const page = Math.max(1, parseInt(req.query.page || '1', 10) || 1);
   const action = String(req.query.action || '').trim();
+  const account = String(req.query.account || '').trim();
   const username = String(req.query.username || '').trim();
   const where = [];
   const params = [];
 
   if (action && action !== '全部') {
-    where.push('action = ?');
+    where.push('l.action = ?');
     params.push(action);
   }
-  if (username && username !== '全部') {
-    where.push('username = ?');
+  if (account && account !== '全部') {
+    if (account.startsWith('uid:')) {
+      const uidNum = parseInt(account.slice(4), 10);
+      if (Number.isInteger(uidNum) && uidNum > 0) {
+        where.push('l.user_id = ?');
+        params.push(uidNum);
+      }
+    } else if (account.startsWith('uname:')) {
+      where.push('l.user_id IS NULL AND l.username = ?');
+      params.push(account.slice(6));
+    } else {
+      where.push("(COALESCE(u.username, l.username) = ? OR COALESCE(NULLIF(u.account_uid, ''), l.account_uid) = ?)");
+      params.push(account, account);
+    }
+  } else if (username && username !== '全部') {
+    where.push('COALESCE(u.username, l.username) = ?');
     params.push(username);
   }
+
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-  const totalRow = db.get(`SELECT COUNT(*) AS cnt FROM audit_logs ${whereSql}`, params);
+  const totalRow = db.get(
+    `SELECT COUNT(*) AS cnt FROM audit_logs l LEFT JOIN users u ON u.id = l.user_id ${whereSql}`,
+    params
+  );
   const total = totalRow ? Number(totalRow.cnt || 0) : 0;
   const totalPages = Math.max(1, Math.ceil(total / pageSize));
   const safePage = Math.min(page, totalPages);
   const offset = (safePage - 1) * pageSize;
 
   const rows = db.all(
-    `SELECT id, user_id, username, display_name, action, target, created_at
-     FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+    `SELECT l.id, l.user_id,
+            COALESCE(u.username, l.username) AS username,
+            COALESCE(NULLIF(u.account_uid, ''), l.account_uid, '') AS account_uid,
+            l.action, l.target, l.created_at
+     FROM audit_logs l
+     LEFT JOIN users u ON u.id = l.user_id
+     ${whereSql}
+     ORDER BY l.id DESC LIMIT ? OFFSET ?`,
     [...params, pageSize, offset]
   );
+
   const actionRows = db.all('SELECT DISTINCT action FROM audit_logs ORDER BY action ASC');
-  const logAccRows = db.all(
-    `SELECT username, MAX(display_name) AS display_name, COUNT(*) AS cnt
-     FROM audit_logs GROUP BY username ORDER BY username ASC`
+  const userRows = db.all("SELECT id, username, COALESCE(account_uid, '') AS account_uid FROM users ORDER BY id ASC");
+  const logByUserIdRows = db.all(
+    `SELECT user_id, MAX(username) AS username, MAX(account_uid) AS account_uid, COUNT(*) AS cnt
+     FROM audit_logs
+     WHERE user_id IS NOT NULL
+     GROUP BY user_id`
   );
-  const userRows = db.all('SELECT username, display_name FROM users ORDER BY username ASC');
+  const logOrphanRows = db.all(
+    `SELECT username, MAX(account_uid) AS account_uid, COUNT(*) AS cnt
+     FROM audit_logs
+     WHERE user_id IS NULL
+     GROUP BY username`
+  );
+
   const accMap = new Map();
   for (const u of userRows) {
-    accMap.set(u.username, { username: u.username, display_name: u.display_name || u.username, count: 0 });
+    const uidNum = Number(u.id);
+    const key = `uid:${uidNum}`;
+    accMap.set(key, {
+      filter_key: key,
+      user_id: uidNum,
+      username: u.username,
+      account_uid: String(u.account_uid || '').trim(),
+      count: 0,
+    });
   }
-  for (const r of logAccRows) {
-    const existing = accMap.get(r.username);
+  for (const r of logByUserIdRows) {
+    const uidNum = Number(r.user_id);
+    const key = `uid:${uidNum}`;
+    const existing = accMap.get(key);
     if (existing) {
       existing.count = Number(r.cnt || 0);
-      if (!existing.display_name && r.display_name) existing.display_name = r.display_name;
     } else {
-      accMap.set(r.username, {
+      accMap.set(key, {
+        filter_key: key,
+        user_id: uidNum,
         username: r.username,
-        display_name: r.display_name || r.username,
+        account_uid: String(r.account_uid || '').trim(),
         count: Number(r.cnt || 0),
       });
     }
   }
+  for (const r of logOrphanRows) {
+    const key = `uname:${r.username}`;
+    accMap.set(key, {
+      filter_key: key,
+      user_id: null,
+      username: r.username,
+      account_uid: String(r.account_uid || '').trim(),
+      count: Number(r.cnt || 0),
+    });
+  }
+
   const accounts = Array.from(accMap.values()).sort((a, b) => a.username.localeCompare(b.username));
 
   res.json({
@@ -578,7 +629,7 @@ router.get('/logs', (req, res) => {
   });
 });
 
-// 仅超级管理员可删除单条日志
+// 仅高级管理员可删除单条日志
 router.delete('/logs/:id', requireSuperAdmin, (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {
@@ -591,7 +642,7 @@ router.delete('/logs/:id', requireSuperAdmin, (req, res) => {
   return res.json({ ok: true, deleted: 1, message: '日志已删除' });
 });
 
-// 仅超级管理员可批量删除或清空筛选日志
+// 仅高级管理员可批量删除或清空筛选日志
 router.delete('/logs', requireSuperAdmin, (req, res) => {
   const body = req.body || {};
   if (Array.isArray(body.ids) && body.ids.length > 0) {
@@ -605,6 +656,7 @@ router.delete('/logs', requireSuperAdmin, (req, res) => {
   }
 
   const action = String(body.action || '').trim();
+  const account = String(body.account || '').trim();
   const username = String(body.username || '').trim();
   const where = [];
   const params = [];
@@ -612,9 +664,23 @@ router.delete('/logs', requireSuperAdmin, (req, res) => {
     where.push('action = ?');
     params.push(action);
   }
-  if (username && username !== '全部') {
-    where.push('username = ?');
-    params.push(username);
+  if (account && account !== '全部') {
+    if (account.startsWith('uid:')) {
+      const uidNum = parseInt(account.slice(4), 10);
+      if (Number.isInteger(uidNum) && uidNum > 0) {
+        where.push('user_id = ?');
+        params.push(uidNum);
+      }
+    } else if (account.startsWith('uname:')) {
+      where.push('user_id IS NULL AND username = ?');
+      params.push(account.slice(6));
+    } else {
+      where.push('(username = ? OR account_uid = ? OR user_id IN (SELECT id FROM users WHERE username = ? OR account_uid = ?))');
+      params.push(account, account, account, account);
+    }
+  } else if (username && username !== '全部') {
+    where.push('(username = ? OR user_id IN (SELECT id FROM users WHERE username = ?))');
+    params.push(username, username);
   }
   if (!where.length && !body.clear_all) {
     return res.status(400).json({ error: '请指定要删除的日志条件' });

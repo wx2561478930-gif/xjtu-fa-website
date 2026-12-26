@@ -8,7 +8,8 @@ CREATE TABLE IF NOT EXISTS site_settings (
 CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
-  display_name TEXT NOT NULL,
+  account_uid TEXT,
+  display_name TEXT NOT NULL DEFAULT '',
   department TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK(role IN ('superadmin', 'admin', 'match_admin')),
   password_hash TEXT NOT NULL,
@@ -240,7 +241,8 @@ CREATE TABLE IF NOT EXISTS audit_logs (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   user_id INTEGER,
   username TEXT NOT NULL,
-  display_name TEXT NOT NULL,
+  account_uid TEXT NOT NULL DEFAULT '',
+  display_name TEXT NOT NULL DEFAULT '',
   action TEXT NOT NULL,
   target TEXT NOT NULL DEFAULT '',
   created_at TEXT NOT NULL
@@ -264,6 +266,7 @@ CREATE INDEX IF NOT EXISTS idx_match_lineups_match ON match_lineups(match_id, te
 CREATE INDEX IF NOT EXISTS idx_match_lineups_player ON match_lineups(player_id);
 CREATE INDEX IF NOT EXISTS idx_audit_created ON audit_logs(created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_audit_username_id ON audit_logs(username, id DESC);
+CREATE INDEX IF NOT EXISTS idx_audit_user_id_id ON audit_logs(user_id, id DESC);
 `;
 
 const REQUIRED_TABLES = [
@@ -469,6 +472,83 @@ function runSchemaMigrations(instance) {
         // 忽略回滚异常
       }
       throw err;
+    }
+  }
+
+  // v4.0.0：管理员账号唯一 ID 系统与日志归属绑定迁移
+  const userCols = getTableColumns(instance, 'users');
+  if (!userCols.has('account_uid')) {
+    instance.run('ALTER TABLE users ADD COLUMN account_uid TEXT');
+  }
+  instance.run(
+    "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_uid ON users(account_uid) WHERE account_uid IS NOT NULL AND account_uid != ''"
+  );
+
+  const auditCols = getTableColumns(instance, 'audit_logs');
+  if (!auditCols.has('account_uid')) {
+    instance.run("ALTER TABLE audit_logs ADD COLUMN account_uid TEXT NOT NULL DEFAULT ''");
+  }
+  instance.run('CREATE INDEX IF NOT EXISTS idx_audit_user_id_id ON audit_logs(user_id, id DESC)');
+
+  // 一次性幂等迁移：将既有操作日志全部同步归属给用户名为 Rinka1019 的管理员
+  let rinkaMigrated = false;
+  const flagStmt = instance.prepare("SELECT value FROM site_settings WHERE key = 'migrated_audit_logs_rinka1019_v400'");
+  try {
+    if (flagStmt.step()) {
+      const row = flagStmt.getAsObject();
+      rinkaMigrated = String((row && row.value) || '') === '1';
+    }
+  } finally {
+    flagStmt.free();
+  }
+
+  if (!rinkaMigrated) {
+    let rinkaUser = null;
+    const findStmt = instance.prepare(
+      "SELECT id, username, COALESCE(account_uid, '') AS account_uid FROM users WHERE LOWER(username) = 'rinka1019' ORDER BY CASE WHEN username = 'Rinka1019' THEN 0 ELSE 1 END, id ASC LIMIT 1"
+    );
+    try {
+      if (findStmt.step()) {
+        rinkaUser = findStmt.getAsObject();
+      }
+    } finally {
+      findStmt.free();
+    }
+
+    if (rinkaUser && rinkaUser.id) {
+      const nowIsoStr = new Date().toISOString();
+      instance.run('BEGIN TRANSACTION');
+      try {
+        const updStmt = instance.prepare(
+          "UPDATE audit_logs SET user_id = ?, username = ?, account_uid = ?, display_name = ''"
+        );
+        try {
+          updStmt.run([
+            Number(rinkaUser.id),
+            String(rinkaUser.username),
+            String(rinkaUser.account_uid || ''),
+          ]);
+        } finally {
+          updStmt.free();
+        }
+        const setStmt = instance.prepare(
+          `INSERT INTO site_settings (key, value, updated_at) VALUES ('migrated_audit_logs_rinka1019_v400', '1', ?)
+           ON CONFLICT(key) DO UPDATE SET value = '1', updated_at = excluded.updated_at`
+        );
+        try {
+          setStmt.run([nowIsoStr]);
+        } finally {
+          setStmt.free();
+        }
+        instance.run('COMMIT');
+      } catch (err) {
+        try {
+          instance.run('ROLLBACK');
+        } catch (_) {
+          // 忽略回滚异常
+        }
+        throw err;
+      }
     }
   }
 }

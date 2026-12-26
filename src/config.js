@@ -58,7 +58,7 @@ module.exports = {
   getSessionSecret: getOrCreateSessionSecret,
   INIT_ADMIN_USERNAME: (process.env.INIT_ADMIN_USERNAME || 'admin').trim(),
   INIT_ADMIN_PASSWORD: process.env.INIT_ADMIN_PASSWORD || 'XjtuFA@2026',
-  INIT_ADMIN_NAME: (process.env.INIT_ADMIN_NAME || '足协超级管理员').trim(),
+  INIT_ADMIN_NAME: (process.env.INIT_ADMIN_NAME || '西安交通大学学生足球协会').trim(),
   SEED_DEMO_DATA: String(process.env.SEED_DEMO_DATA ?? 'true').toLowerCase() !== 'false',
   MAX_FILE_SIZE: (parseInt(process.env.MAX_FILE_SIZE_MB || '25', 10) || 25) * 1024 * 1024,
   MAX_IMAGE_SIZE: (parseInt(process.env.MAX_IMAGE_SIZE_MB || '8', 10) || 8) * 1024 * 1024,

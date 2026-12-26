@@ -6,8 +6,8 @@
   <title>管理后台 - 西安交通大学学生足球协会官方网站</title>
   <link rel="icon" id="adminFavicon" href="/assets/logo-default.svg">
   <link rel="apple-touch-icon" id="adminAppleIcon" href="/assets/logo-default.svg">
-  <link rel="stylesheet" href="/css/common.css?v=20261225v">
-  <link rel="stylesheet" href="/css/admin.css?v=20261225v">
+  <link rel="stylesheet" href="/css/common.css?v=20261225w">
+  <link rel="stylesheet" href="/css/admin.css?v=20261225w">
 </head>
 <body>
   <!-- 登录视图 -->
@@ -16,7 +16,7 @@
       <div class="login-brand">
         <img src="/assets/logo-default.svg" alt="西交大足协会徽" id="adminLoginLogo">
         <h1>西交大足协官网 · 管理后台</h1>
-        <p>请使用协会管理员或部门干事账号登录</p>
+        <p>请使用协会管理员账号登录</p>
       </div>
 
       <div class="login-error hidden" id="loginError"></div>
@@ -62,12 +62,12 @@
         <button type="button" class="sidebar-item" data-tab="players">球员管理</button>
         <button type="button" class="sidebar-item general-admin-only" data-tab="resources">资料下载管理</button>
 
-        <div class="sidebar-group-label superadmin-only">协会与系统（超管）</div>
+        <div class="sidebar-group-label superadmin-only">协会与系统（高级管理员）</div>
         <button type="button" class="sidebar-item superadmin-only" data-tab="settings">协会与站点设置</button>
         <button type="button" class="sidebar-item superadmin-only" data-tab="leadership">协会领导管理</button>
         <button type="button" class="sidebar-item superadmin-only" data-tab="identity">协会标识管理</button>
         <button type="button" class="sidebar-item superadmin-only" data-tab="menu_labels">页面名称设置</button>
-        <button type="button" class="sidebar-item superadmin-only" data-tab="users">干事账号与换届</button>
+        <button type="button" class="sidebar-item superadmin-only" data-tab="users">管理员账号管理</button>
         <button type="button" class="sidebar-item superadmin-only" data-tab="backup">整站备份与恢复</button>
         <button type="button" class="sidebar-item superadmin-only" data-tab="logs">操作留痕日志</button>
       </nav>
@@ -75,7 +75,8 @@
       <div class="sidebar-footer">
         <div class="sidebar-user-box">
           <div style="font-weight:700;color:#fff;" id="currentUserName">管理员</div>
-          <div style="color:rgba(255,255,255,.72);margin-top:2px;" id="currentUserRole">超级管理员</div>
+          <div style="font-size:11.5px;color:rgba(255,255,255,.68);margin-top:2px;font-family:monospace;" id="currentUserUid"></div>
+          <div style="color:rgba(255,255,255,.72);margin-top:2px;" id="currentUserRole">高级管理员</div>
         </div>
         <div style="display:flex;gap:6px;">
           <button type="button" class="btn btn-outline btn-sm" id="openChangePwdBtn" style="flex:1;background:rgba(255,255,255,.1);color:#fff;border-color:rgba(255,255,255,.25);">改密码</button>
@@ -127,9 +128,9 @@
   <!-- Toast 通知栈 -->
   <div class="toast-container" id="toastContainer"></div>
 
-  <script src="/js/api.js?v=20261225v"></script>
-  <script src="/js/editor.js?v=20261225v"></script>
-  <script src="/js/admin-football.js?v=20261225v"></script>
-  <script src="/js/admin.js?v=20261225v"></script>
+  <script src="/js/api.js?v=20261225w"></script>
+  <script src="/js/editor.js?v=20261225w"></script>
+  <script src="/js/admin-football.js?v=20261225w"></script>
+  <script src="/js/admin.js?v=20261225w"></script>
 </body>
 </html>
