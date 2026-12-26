@@ -382,6 +382,9 @@
     if (state.settings) return state.settings;
     const data = await apiFetch('/api/public/site');
     state.stats = data.stats;
+    if (data.i18n_names && window.SiteI18n && typeof window.SiteI18n.setEntityNames === 'function') {
+      window.SiteI18n.setEntityNames(data.i18n_names);
+    }
     applySiteBranding(data.settings);
     return data.settings;
   }
@@ -611,6 +614,9 @@
     updateActiveNav('home');
     mainEl.innerHTML = '<div class="loading-box">正在加载首页内容...</div>';
     const data = await apiFetch('/api/public/home');
+    if (data.i18n_names && window.SiteI18n && typeof window.SiteI18n.setEntityNames === 'function') {
+      window.SiteI18n.setEntityNames(data.i18n_names);
+    }
     applySiteBranding(data.settings);
     state.stats = data.stats;
 

@@ -376,6 +376,7 @@
                         </td>
                         <td>
                           <strong class="team-name-text">${escapeHtml(t.name)}</strong>
+                          ${t.name_en ? `<div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(t.name_en)}</div>` : ''}
                           ${t.captain_name ? `<div style="font-size:12px;color:var(--text-muted);">队长：${escapeHtml(t.captain_name)}</div>` : ''}
                         </td>
                         <td style="text-align:center;"><span class="badge badge-gold">🏆 ${st.honors_count || 0}</span></td>
@@ -459,6 +460,11 @@
               <option value="老乡杯足球队" ${initCat === '老乡杯足球队' ? 'selected' : ''}>老乡杯足球队</option>
             </select>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="tmNameEn">球队英文名</label>
+          <input type="text" class="form-input" id="tmNameEn" value="${escapeHtml(existing ? existing.name_en || '' : '')}" placeholder="可选，英文模式下显示，如：Zhongying College FC">
         </div>
 
         <div class="form-group">
@@ -572,6 +578,7 @@
     document.getElementById('tmSaveBtn').addEventListener('click', async () => {
       const payload = {
         name: document.getElementById('tmName').value.trim(),
+        name_en: document.getElementById('tmNameEn').value.trim(),
         category: document.getElementById('tmCategory').value,
         logo_url: document.getElementById('tmLogoUrl').value.trim(),
         founded_year: document.getElementById('tmFounded').value.trim(),
@@ -1964,7 +1971,7 @@
 
     if (activeSub === 'matches') {
       document.getElementById('addMatchBtn').addEventListener('click', () =>
-        openMatchModal(archiveId, null, allTeams, enrolledTeams, refereesList, () => reload('matches'))
+        openMatchModal(archiveId, null, allTeams, enrolledTeams, refereesList, knockout, () => reload('matches'))
       );
 
       ctx.adminContent.querySelectorAll('[data-match-poster]').forEach((b) => {
@@ -1985,7 +1992,7 @@
         b.addEventListener('click', () => {
           const mid = Number(b.getAttribute('data-edit-match'));
           const found = matches.find((m) => m.id === mid);
-          if (found) openMatchModal(archiveId, found, allTeams, enrolledTeams, refereesList, () => reload('matches'));
+          if (found) openMatchModal(archiveId, found, allTeams, enrolledTeams, refereesList, knockout, () => reload('matches'));
         });
       });
 
@@ -3085,13 +3092,18 @@
     });
   }
 
-  /* ---------- 新增 / 编辑比赛弹窗（严格仅列出本届参赛球队 + 年月日时分选择器 + 比赛阶段 + 裁判组指派） ---------- */
-  function openMatchModal(archiveId, existing, allTeams, enrolledTeams, refereesList, onSaved) {
+  /* ---------- 新增 / 编辑比赛弹窗（仅列本届参赛球队 + 阶段联动组别/轮次/淘汰赛配置 + 裁判组指派） ---------- */
+  function openMatchModal(archiveId, existing, allTeams, enrolledTeams, refereesList, knockoutConfig, onSaved) {
     if (typeof refereesList === 'function') {
       onSaved = refereesList;
       refereesList = [];
+      knockoutConfig = null;
+    } else if (typeof knockoutConfig === 'function') {
+      onSaved = knockoutConfig;
+      knockoutConfig = null;
     }
     const safeRefs = Array.isArray(refereesList) ? refereesList : [];
+    const safeKo = knockoutConfig && typeof knockoutConfig === 'object' ? knockoutConfig : {};
     const buildRefOpts = (selectedId) =>
       '<option value="">暂未指派</option>' +
       safeRefs
@@ -3103,9 +3115,11 @@
     const isEdit = Boolean(existing);
     const enrolledList = (Array.isArray(enrolledTeams) ? enrolledTeams : []).map((t) => ({
       id: Number(t.team_id),
+      team_id: Number(t.team_id),
       name: t.name,
       category: t.category || '',
       group_name: t.group_name || '',
+      players: Array.isArray(t.players) ? t.players : [],
       isLegacy: false,
     }));
     const enrolledIds = new Set(enrolledList.map((t) => t.id));
@@ -3120,9 +3134,11 @@
             enrolledIds.add(tid);
             selectableTeams.push({
               id: tid,
+              team_id: tid,
               name: found.name,
               category: found.category || '',
               group_name: '',
+              players: [],
               isLegacy: true,
             });
           }
@@ -3152,6 +3168,87 @@
       : new Date().toISOString().slice(0, 10);
     const initClock = clockMatch ? `${clockMatch[1].padStart(2, '0')}:${clockMatch[2]}` : isEdit ? '' : '12:30';
     const initStage = existing && existing.stage ? existing.stage : '小组赛';
+    const existingRoundRaw = String(existing ? existing.round_name || '' : '').trim();
+
+    // 1. 构建小组赛「组别」与「轮次」下拉选项，并反向解析已有轮次名称
+    const enrolledGroupSet = new Set();
+    enrolledList.forEach((t) => {
+      const gn = String(t.group_name || '').trim();
+      if (gn) enrolledGroupSet.add(gn);
+    });
+    const defaultGroups = ['A组', 'B组', 'C组', 'D组', 'E组', 'F组', 'G组', 'H组'];
+    const groupOptions = Array.from(new Set([...Array.from(enrolledGroupSet).sort((a, b) => a.localeCompare(b, 'zh-CN')), ...defaultGroups]));
+    const baseGroupRounds = Array.from({ length: 14 }, (_, i) => `第${i + 1}轮`).concat(['补赛']);
+    const groupRoundOptions = [...baseGroupRounds];
+
+    let initGroupVal = '';
+    let initGroupRoundVal = '';
+    if (initStage === '小组赛') {
+      if (existingRoundRaw) {
+        const mBoth = existingRoundRaw.match(/^([A-Za-z0-9\u4e00-\u9fa5]+?组)\s*(第\s*\d+\s*轮|补赛)$/);
+        const mRoundOnly = existingRoundRaw.match(/^(第\s*\d+\s*轮|补赛)$/);
+        const mGroupOnly = existingRoundRaw.match(/^([A-Za-z0-9\u4e00-\u9fa5]+?组)$/);
+        if (mBoth) {
+          initGroupVal = mBoth[1].trim();
+          initGroupRoundVal = mBoth[2].replace(/\s+/g, '');
+        } else if (mRoundOnly) {
+          initGroupRoundVal = mRoundOnly[1].replace(/\s+/g, '');
+          const hTeam = enrolledList.find((t) => t.id === Number(existing && existing.home_team_id));
+          const aTeam = enrolledList.find((t) => t.id === Number(existing && existing.away_team_id));
+          if (hTeam && hTeam.group_name && (!aTeam || !aTeam.group_name || aTeam.group_name === hTeam.group_name)) {
+            initGroupVal = hTeam.group_name;
+          }
+        } else if (mGroupOnly) {
+          initGroupVal = mGroupOnly[1].trim();
+        } else {
+          initGroupRoundVal = existingRoundRaw;
+        }
+      } else if (!isEdit) {
+        initGroupVal = enrolledGroupSet.size > 0 ? Array.from(enrolledGroupSet).sort((a, b) => a.localeCompare(b, 'zh-CN'))[0] : 'A组';
+        initGroupRoundVal = '第1轮';
+      }
+    } else {
+      initGroupVal = enrolledGroupSet.size > 0 ? Array.from(enrolledGroupSet).sort((a, b) => a.localeCompare(b, 'zh-CN'))[0] : 'A组';
+      initGroupRoundVal = '第1轮';
+    }
+    if (initGroupVal && !groupOptions.includes(initGroupVal)) groupOptions.unshift(initGroupVal);
+    if (initGroupRoundVal && !groupRoundOptions.includes(initGroupRoundVal)) groupRoundOptions.unshift(initGroupRoundVal);
+
+    // 2. 根据本届赛事已配置的淘汰赛赛制动态生成「淘汰赛轮次」选项
+    const koRoundOptions = [];
+    const pushKoOpt = (lbl) => {
+      const s = String(lbl || '').trim();
+      if (s && !koRoundOptions.includes(s)) koRoundOptions.push(s);
+    };
+    if (safeKo.enabled) {
+      const koSchema = buildKnockoutBracketSchema(
+        safeKo.format === 'double' ? 'double' : 'single',
+        [4, 8, 16].includes(Number(safeKo.team_count)) ? Number(safeKo.team_count) : 8,
+        safeKo.has_third_place !== false
+      );
+      koSchema.sections.forEach((sec) => {
+        (sec.rounds || []).forEach((rd) => {
+          if (sec.key === 'final') {
+            (rd.slots || []).forEach((sl) => pushKoOpt(sl.label));
+          } else {
+            if (koSchema.thirdPlace && rd.title === '总决赛') {
+              pushKoOpt(koSchema.thirdPlace.label);
+            }
+            pushKoOpt(rd.title);
+          }
+        });
+      });
+    } else {
+      ['1/8 决赛', '1/4 决赛', '半决赛', '三四名决赛', '总决赛'].forEach(pushKoOpt);
+    }
+    let initKoRoundVal = initStage === '淘汰赛' ? existingRoundRaw : '';
+    if (initKoRoundVal && !koRoundOptions.includes(initKoRoundVal)) {
+      koRoundOptions.unshift(initKoRoundVal);
+    }
+    if (!initKoRoundVal && koRoundOptions.length) {
+      initKoRoundVal = koRoundOptions[0];
+    }
+
     const MATCH_VENUE_PRESETS = [
       '兴庆校区-东南足球场',
       '兴庆校区-西南足球场',
@@ -3181,22 +3278,52 @@
           </div>
         </div>
 
-        <div class="form-row-2">
+        <div id="mtRoundGroupWrap" class="form-row-2 ${initStage === '小组赛' ? '' : 'hidden'}">
           <div class="form-group">
-            <label class="form-label" for="mtRound">轮次名称</label>
-            <input type="text" class="form-input" id="mtRound" value="${escapeHtml(existing ? existing.round_name : '')}" placeholder="如：第1轮 / 半决赛 / 三四名决赛 / 总决赛">
-          </div>
-          <div class="form-group">
-            <label class="form-label" for="mtVenueSelect">场地</label>
-            <select class="form-select" id="mtVenueSelect">
-              <option value="" ${!initVenueSel ? 'selected' : ''}>请选择场地...</option>
-              ${MATCH_VENUE_PRESETS.map(
-                (v) => `<option value="${escapeHtml(v)}" ${initVenueSel === v ? 'selected' : ''}>${escapeHtml(v)}</option>`
-              ).join('')}
-              <option value="其他" ${initVenueSel === '其他' ? 'selected' : ''}>其他</option>
+            <label class="form-label" for="mtGroupSelect">组别</label>
+            <select class="form-select" id="mtGroupSelect">
+              <option value="" ${!initGroupVal ? 'selected' : ''}>不指定组别</option>
+              ${groupOptions
+                .map((g) => `<option value="${escapeHtml(g)}" ${initGroupVal === g ? 'selected' : ''}>${escapeHtml(g)}</option>`)
+                .join('')}
             </select>
-            <input type="text" class="form-input ${isOtherVenue ? '' : 'hidden'}" id="mtVenueCustom" style="margin-top:8px;" value="${escapeHtml(isOtherVenue ? existingVenue : '')}" placeholder="请输入自定义场地名称">
           </div>
+          <div class="form-group">
+            <label class="form-label" for="mtGroupRoundSelect">轮次</label>
+            <select class="form-select" id="mtGroupRoundSelect">
+              <option value="" ${!initGroupRoundVal ? 'selected' : ''}>请选择轮次...</option>
+              ${groupRoundOptions
+                .map((r) => `<option value="${escapeHtml(r)}" ${initGroupRoundVal === r ? 'selected' : ''}>${escapeHtml(r)}</option>`)
+                .join('')}
+            </select>
+          </div>
+        </div>
+
+        <div id="mtRoundKoWrap" class="form-group ${initStage === '淘汰赛' ? '' : 'hidden'}">
+          <label class="form-label" for="mtKoRoundSelect">淘汰赛轮次</label>
+          <select class="form-select" id="mtKoRoundSelect">
+            <option value="">请选择轮次...</option>
+            ${koRoundOptions
+              .map((r) => `<option value="${escapeHtml(r)}" ${initKoRoundVal === r ? 'selected' : ''}>${escapeHtml(r)}</option>`)
+              .join('')}
+          </select>
+        </div>
+
+        <div id="mtRoundFreeWrap" class="form-group ${initStage !== '小组赛' && initStage !== '淘汰赛' ? '' : 'hidden'}">
+          <label class="form-label" for="mtRound">轮次名称</label>
+          <input type="text" class="form-input" id="mtRound" value="${escapeHtml(initStage !== '小组赛' && initStage !== '淘汰赛' ? existingRoundRaw : '')}" placeholder="如：第1轮 / 揭幕战 / 友谊赛">
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="mtVenueSelect">场地</label>
+          <select class="form-select" id="mtVenueSelect">
+            <option value="" ${!initVenueSel ? 'selected' : ''}>请选择场地...</option>
+            ${MATCH_VENUE_PRESETS.map(
+              (v) => `<option value="${escapeHtml(v)}" ${initVenueSel === v ? 'selected' : ''}>${escapeHtml(v)}</option>`
+            ).join('')}
+            <option value="其他" ${initVenueSel === '其他' ? 'selected' : ''}>其他</option>
+          </select>
+          <input type="text" class="form-input ${isOtherVenue ? '' : 'hidden'}" id="mtVenueCustom" style="margin-top:8px;" value="${escapeHtml(isOtherVenue ? existingVenue : '')}" placeholder="请输入自定义场地名称">
         </div>
 
         <div class="form-row-2">
@@ -3310,6 +3437,26 @@
       `,
     });
 
+    const stageSel = document.getElementById('mtStage');
+    const roundGroupWrap = document.getElementById('mtRoundGroupWrap');
+    const roundKoWrap = document.getElementById('mtRoundKoWrap');
+    const roundFreeWrap = document.getElementById('mtRoundFreeWrap');
+    const groupSel = document.getElementById('mtGroupSelect');
+    const groupRoundSel = document.getElementById('mtGroupRoundSelect');
+    const koRoundSel = document.getElementById('mtKoRoundSelect');
+    let groupManuallyChosen = isEdit;
+
+    function syncStageRoundUi() {
+      const st = stageSel.value;
+      roundGroupWrap.classList.toggle('hidden', st !== '小组赛');
+      roundKoWrap.classList.toggle('hidden', st !== '淘汰赛');
+      roundFreeWrap.classList.toggle('hidden', st === '小组赛' || st === '淘汰赛');
+    }
+    stageSel.addEventListener('change', syncStageRoundUi);
+    groupSel.addEventListener('change', () => {
+      groupManuallyChosen = true;
+    });
+
     const homeTeamSel = document.getElementById('mtHomeTeam');
     const awayTeamSel = document.getElementById('mtAwayTeam');
     const lineupPanel = document.getElementById('mtLineupPanel');
@@ -3329,6 +3476,18 @@
     let lineupTouched = false;
 
     const enrolledById = new Map(enrolledList.map((t) => [Number(t.team_id), t]));
+    function autoSyncGroupFromTeams() {
+      if (stageSel.value !== '小组赛' || groupManuallyChosen) return;
+      const hTeam = enrolledById.get(Number(homeTeamSel.value || 0));
+      const aTeam = enrolledById.get(Number(awayTeamSel.value || 0));
+      const detected = (hTeam && hTeam.group_name) || (aTeam && aTeam.group_name) || '';
+      if (detected && Array.from(groupSel.options).some((o) => o.value === detected)) {
+        groupSel.value = detected;
+      }
+    }
+    homeTeamSel.addEventListener('change', autoSyncGroupFromTeams);
+    awayTeamSel.addEventListener('change', autoSyncGroupFromTeams);
+
     function syncInlineLineupSummary() {
       if (lineupSummary) {
         lineupSummary.textContent = `主队 ${homeLineupSet.size} / 11 人 · 客队 ${awayLineupSet.size} / 11 人`;
@@ -3398,6 +3557,17 @@
     document.getElementById('mtCancelBtn').addEventListener('click', ctx.closeModal);
     document.getElementById('mtSaveBtn').addEventListener('click', async () => {
       const st = statusSel.value;
+      const stageVal = stageSel.value;
+      let composedRound = '';
+      if (stageVal === '小组赛') {
+        const gVal = groupSel.value.trim();
+        const rVal = groupRoundSel.value.trim();
+        composedRound = gVal && rVal ? `${gVal}${rVal}` : gVal || rVal;
+      } else if (stageVal === '淘汰赛') {
+        composedRound = koRoundSel.value.trim();
+      } else {
+        composedRound = document.getElementById('mtRound').value.trim();
+      }
       const dStr = document.getElementById('mtDate').value.trim();
       const cStr = document.getElementById('mtClock').value.trim();
       const matchTime = dStr ? (cStr ? `${dStr} ${cStr}` : dStr) : cStr;
@@ -3409,8 +3579,8 @@
       }
       const payload = {
         match_no: document.getElementById('mtMatchNo').value.trim(),
-        stage: document.getElementById('mtStage').value,
-        round_name: document.getElementById('mtRound').value.trim(),
+        stage: stageVal,
+        round_name: composedRound,
         match_time: matchTime,
         venue: venueVal,
         home_team_id: Number(homeTeamSel.value || 0),

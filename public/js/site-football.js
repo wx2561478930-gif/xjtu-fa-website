@@ -3352,12 +3352,6 @@
       (st.assistant_1_count || 0) > 0 || (st.assistant_2_count || 0) > 0
         ? `一助 ${st.assistant_1_count || 0} · 二助 ${st.assistant_2_count || 0}`
         : '';
-    const totalSub =
-      (st.upcoming_count || 0) > 0
-        ? `已完赛 ${st.completed_count || 0} · 待执裁 ${st.upcoming_count || 0}`
-        : st.completed_count
-        ? `已完赛 ${st.completed_count} 场`
-        : '';
 
     mainEl.innerHTML = `
       <div class="container detail-container">
@@ -3381,7 +3375,7 @@
         <div class="football-stat-grid referee-stat-grid" style="margin-bottom:20px;">
           <div class="football-stat-box">
             <div class="football-stat-val">${st.total_count || 0}</div>
-            <div class="football-stat-label">总执裁${totalSub ? `<div class="referee-stat-sub">${escapeHtml(totalSub)}</div>` : ''}</div>
+            <div class="football-stat-label">总执裁</div>
           </div>
           <div class="football-stat-box" style="border-top-color:#d97706;">
             <div class="football-stat-val" style="color:#b45309;">${st.main_count || 0}</div>
@@ -3456,7 +3450,7 @@
                       </div>
                       <div class="referee-tour-title">${escapeHtml(tr.archive_title)}</div>
                       <div class="referee-tour-meta">
-                        <span>执裁 <strong>${tr.matches_count}</strong> 场</span>
+                        <span style="font-weight:700;">执裁 ${tr.matches_count} 场</span>
                         <span>${escapeHtml((tr.roles || []).join('、'))}</span>
                       </div>
                     </a>

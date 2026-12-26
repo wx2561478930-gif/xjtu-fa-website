@@ -1563,6 +1563,7 @@ function getTeamDetail(teamId, options = {}) {
   return {
     id: Number(row.id),
     name: row.name,
+    name_en: row.name_en || '',
     category: row.category,
     logo_url: row.logo_url,
     founded_year: row.founded_year,

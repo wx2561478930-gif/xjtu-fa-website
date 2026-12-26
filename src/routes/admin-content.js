@@ -712,8 +712,8 @@ router.get('/archives', (req, res) => {
     params.push(eventStatus);
   }
   if (q) {
-    where.push('(title LIKE ? OR champion LIKE ? OR awards_summary LIKE ?)');
-    params.push(`%${q}%`, `%${q}%`, `%${q}%`);
+    where.push('(title LIKE ? OR title_en LIKE ? OR champion LIKE ? OR awards_summary LIKE ?)');
+    params.push(`%${q}%`, `%${q}%`, `%${q}%`, `%${q}%`);
   }
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
   const rows = db.all(
@@ -733,6 +733,7 @@ router.get('/archives', (req, res) => {
       return {
         ...cleanRow,
         id: Number(row.id),
+        title_en: row.title_en || '',
         event_status: row.event_status || '已结束',
         group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
         yellow_suspend_threshold: row.yellow_suspend_threshold !== null && row.yellow_suspend_threshold !== undefined ? Number(row.yellow_suspend_threshold) : 2,
@@ -766,6 +767,7 @@ router.get('/archives/:id', (req, res) => {
     item: {
       ...cleanRow,
       id: Number(row.id),
+      title_en: row.title_en || '',
       event_status: row.event_status || '已结束',
       group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
       half_time_minutes: row.half_time_minutes !== null && row.half_time_minutes !== undefined ? Number(row.half_time_minutes) : 45,
@@ -848,6 +850,7 @@ router.post('/archives', (req, res) => {
   const yellowSuspendThreshold = Math.min(10, Math.max(0, parseInt(body.yellow_suspend_threshold !== undefined ? body.yellow_suspend_threshold : '2', 10) || 0));
   const halfTimeMinutes = Math.min(90, Math.max(5, parseInt(body.half_time_minutes !== undefined ? body.half_time_minutes : '45', 10) || 45));
   const title = String(body.title || '').trim();
+  const titleEn = String(body.title_en || '').trim().slice(0, 180);
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
@@ -865,13 +868,13 @@ router.post('/archives', (req, res) => {
 
   const result = db.run(
     `INSERT INTO archives (
-      academic_year, event_type, event_status, group_advance_count, yellow_suspend_threshold, half_time_minutes, title, event_date, end_date, campus,
+      academic_year, event_type, event_status, group_advance_count, yellow_suspend_threshold, half_time_minutes, title, title_en, event_date, end_date, campus,
       champion, champion_team_id, runner_up, runner_up_team_id, third_place, third_place_team_id,
       golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id, awards_summary,
       cover_image, gallery_json, content_html,
       external_media_label, external_media_url,
       is_featured, author_id, author_name, created_at, updated_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       academicYear.slice(0, 30),
       eventType.slice(0, 30),
@@ -880,6 +883,7 @@ router.post('/archives', (req, res) => {
       yellowSuspendThreshold,
       halfTimeMinutes,
       title.slice(0, 160),
+      titleEn,
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
       campus.slice(0, 80),
@@ -933,6 +937,7 @@ router.put('/archives/:id', (req, res) => {
       ? Math.min(90, Math.max(5, parseInt(body.half_time_minutes, 10) || 45))
       : Number(existing.half_time_minutes ?? 45);
   const title = String(body.title || '').trim();
+  const titleEn = String(body.title_en || '').trim().slice(0, 180);
   const eventDate = String(body.event_date || '').trim() || new Date().toISOString().slice(0, 10);
   const endDate = String(body.end_date || '').trim();
   const campus = String(body.campus || '兴庆 / 创新港校区').trim();
@@ -950,7 +955,7 @@ router.put('/archives/:id', (req, res) => {
 
   db.run(
     `UPDATE archives
-     SET academic_year = ?, event_type = ?, event_status = ?, group_advance_count = ?, yellow_suspend_threshold = ?, half_time_minutes = ?, title = ?, event_date = ?, end_date = ?, campus = ?,
+     SET academic_year = ?, event_type = ?, event_status = ?, group_advance_count = ?, yellow_suspend_threshold = ?, half_time_minutes = ?, title = ?, title_en = ?, event_date = ?, end_date = ?, campus = ?,
          champion = ?, champion_team_id = ?, runner_up = ?, runner_up_team_id = ?, third_place = ?, third_place_team_id = ?,
          golden_boot_team_id = ?, golden_boot_player_id = ?, fmvp_team_id = ?, fmvp_player_id = ?, awards_summary = ?,
          cover_image = ?, gallery_json = ?, content_html = ?,
@@ -965,6 +970,7 @@ router.put('/archives/:id', (req, res) => {
       yellowSuspendThreshold,
       halfTimeMinutes,
       title.slice(0, 160),
+      titleEn,
       eventDate.slice(0, 40),
       endDate.slice(0, 40),
       campus.slice(0, 80),

@@ -1787,6 +1787,7 @@
                       <td class="admin-cell-left" style="max-width:260px;">
                         ${a.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">精选</span>' : ''}
                         <strong>${escapeHtml(a.title)}</strong>
+                        ${a.title_en ? `<div style="font-size:12px;color:var(--text-secondary);">${escapeHtml(a.title_en)}</div>` : ''}
                         <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(a.event_type)}</div>
                       </td>
                       <td style="white-space:nowrap;">${escapeHtml(a.event_date)}${a.end_date && a.end_date !== a.event_date ? ` ~ ${escapeHtml(a.end_date)}` : ''}</td>
@@ -1942,6 +1943,11 @@
               <span style="font-size:13.5px;font-weight:600;color:var(--text-secondary);white-space:nowrap;">学年</span>
             </div>
           </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="arTitleEn">赛事英文名</label>
+          <input type="text" class="form-input" id="arTitleEn" value="${escapeHtml(existing ? existing.title_en || '' : '')}" placeholder="可选，英文模式下显示，如：2026 XJTU Cup Football League">
         </div>
 
         <div class="form-row-3">
@@ -2233,6 +2239,7 @@
         group_advance_count: Math.max(0, Math.min(16, parseInt(document.getElementById('arGroupAdvance').value || '0', 10) || 0)),
         yellow_suspend_threshold: Math.max(0, Math.min(10, parseInt(document.getElementById('arYellowSuspend').value || '0', 10) || 0)),
         title: document.getElementById('arTitle').value.trim(),
+        title_en: document.getElementById('arTitleEn').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
         end_date: document.getElementById('arEndDate').value.trim(),
         campus: document.getElementById('arCampus').value.trim(),

@@ -164,6 +164,7 @@ function formatArchive(row, includeContent = false) {
     group_advance_count: row.group_advance_count !== null && row.group_advance_count !== undefined ? Number(row.group_advance_count) : 2,
     half_time_minutes: row.half_time_minutes !== null && row.half_time_minutes !== undefined ? Number(row.half_time_minutes) : 45,
     title: row.title,
+    title_en: row.title_en || '',
     event_date: row.event_date,
     end_date: row.end_date || '',
     campus: row.campus,
@@ -192,11 +193,29 @@ function formatArchive(row, includeContent = false) {
   return item;
 }
 
+// 全站球队与赛事中英文名称映射表（用于英文模式下全站无遗漏自动展示自定义英文名）
+function getPublicEntityEnglishNames() {
+  const teams = {};
+  for (const r of db.all("SELECT name, name_en FROM teams WHERE name_en != ''")) {
+    const zh = String(r.name || '').trim();
+    const en = String(r.name_en || '').trim();
+    if (zh && en) teams[zh] = en;
+  }
+  const archives = {};
+  for (const r of db.all("SELECT title, title_en FROM archives WHERE title_en != ''")) {
+    const zh = String(r.title || '').trim();
+    const en = String(r.title_en || '').trim();
+    if (zh && en) archives[zh] = en;
+  }
+  return { teams, archives };
+}
+
 // 站点基础配置与统计
 router.get('/site', (_req, res) => {
   const payload = getCached('site', () => ({
     settings: getSiteSettingsObject(),
     stats: getPublicStats(),
+    i18n_names: getPublicEntityEnglishNames(),
   }));
   res.json(payload);
 });
@@ -206,6 +225,7 @@ router.get('/home', (_req, res) => {
   const payload = getCached('home', () => {
     const settings = getSiteSettingsObject();
     const stats = getPublicStats();
+    const i18nNames = getPublicEntityEnglishNames();
 
     const carouselNews = db
       .all(
@@ -239,7 +259,7 @@ router.get('/home', (_req, res) => {
 
     const featuredArchives = db
       .all(
-        `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+        `SELECT id, academic_year, event_type, event_status, title, title_en, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
          FROM archives
          ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, is_featured DESC, academic_year DESC, event_date DESC, id DESC
          LIMIT 4`
@@ -260,6 +280,7 @@ router.get('/home', (_req, res) => {
     return {
       settings,
       stats,
+      i18n_names: i18nNames,
       matchTicker,
       carouselNews,
       latestNews,
@@ -502,10 +523,10 @@ router.get('/archives', (req, res) => {
   }
   if (q) {
     where.push(
-      '(title LIKE ? OR champion LIKE ? OR runner_up LIKE ? OR third_place LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?)'
+      '(title LIKE ? OR title_en LIKE ? OR champion LIKE ? OR runner_up LIKE ? OR third_place LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?)'
     );
     const like = `%${q}%`;
-    params.push(like, like, like, like, like, like);
+    params.push(like, like, like, like, like, like, like);
   }
 
   const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -513,7 +534,7 @@ router.get('/archives', (req, res) => {
   const total = Number((totalRow || {}).cnt || 0);
 
   const rows = db.all(
-    `SELECT id, academic_year, event_type, event_status, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+    `SELECT id, academic_year, event_type, event_status, title, title_en, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
      FROM archives
      ${whereSql}
      ORDER BY CASE event_status WHEN '进行中' THEN 0 ELSE 1 END, academic_year DESC, event_date DESC, id DESC
@@ -672,13 +693,13 @@ router.get('/teams', (req, res) => {
       params.push(category);
     }
     if (q) {
-      where.push('(name LIKE ? OR captain_name LIKE ?)');
-      params.push(`%${q}%`, `%${q}%`);
+      where.push('(name LIKE ? OR name_en LIKE ? OR captain_name LIKE ?)');
+      params.push(`%${q}%`, `%${q}%`, `%${q}%`);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = db.all(
-      `SELECT id, name, category, logo_url, founded_year, sort_order
+      `SELECT id, name, name_en, category, logo_url, founded_year, sort_order
        FROM teams ${whereSql}
        ORDER BY sort_order ASC, id ASC`,
       params
@@ -693,6 +714,7 @@ router.get('/teams', (req, res) => {
         return {
           id,
           name: r.name,
+          name_en: r.name_en || '',
           category: r.category,
           logo_url: r.logo_url || '',
           founded_year: r.founded_year || '',
@@ -966,23 +988,23 @@ router.get('/search', (req, res) => {
 
   const archives = db
     .all(
-      `SELECT id, academic_year, event_type, title, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
+      `SELECT id, academic_year, event_type, title, title_en, event_date, end_date, campus, champion, champion_team_id, runner_up, third_place, awards_summary, cover_image, gallery_json, external_media_label, external_media_url, is_featured, author_name, created_at, updated_at
        FROM archives
-       WHERE title LIKE ? OR academic_year LIKE ? OR champion LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?
+       WHERE title LIKE ? OR title_en LIKE ? OR academic_year LIKE ? OR champion LIKE ? OR awards_summary LIKE ? OR content_html LIKE ?
        ORDER BY academic_year DESC, event_date DESC
        LIMIT 10`,
-      [like, like, like, like, like]
+      [like, like, like, like, like, like]
     )
     .map((r) => formatArchive(r, false));
 
   const teams = db
     .all(
-      `SELECT id, name, category, logo_url FROM teams
-       WHERE name LIKE ? OR captain_name LIKE ? OR intro LIKE ?
+      `SELECT id, name, name_en, category, logo_url FROM teams
+       WHERE name LIKE ? OR name_en LIKE ? OR captain_name LIKE ? OR intro LIKE ?
        ORDER BY sort_order ASC, id ASC LIMIT 10`,
-      [like, like, like]
+      [like, like, like, like]
     )
-    .map((t) => ({ id: Number(t.id), name: t.name, category: t.category, logo_url: t.logo_url || '' }));
+    .map((t) => ({ id: Number(t.id), name: t.name, name_en: t.name_en || '', category: t.category, logo_url: t.logo_url || '' }));
 
   const playerStats = getAllPlayerStatsMap();
   const teamLookupMap = new Map(db.all('SELECT id, name, logo_url FROM teams').map((t) => [Number(t.id), t]));

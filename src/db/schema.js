@@ -73,6 +73,7 @@ CREATE TABLE IF NOT EXISTS archives (
   half_time_minutes INTEGER NOT NULL DEFAULT 45,
   knockout_config_json TEXT NOT NULL DEFAULT '{}',
   title TEXT NOT NULL,
+  title_en TEXT NOT NULL DEFAULT '',
   event_date TEXT NOT NULL,
   end_date TEXT NOT NULL DEFAULT '',
   campus TEXT NOT NULL DEFAULT '兴庆 / 创新港校区',
@@ -120,6 +121,7 @@ CREATE TABLE IF NOT EXISTS news (
 CREATE TABLE IF NOT EXISTS teams (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   name TEXT NOT NULL,
+  name_en TEXT NOT NULL DEFAULT '',
   category TEXT NOT NULL CHECK(category IN ('书院足球队', '老乡杯足球队')) DEFAULT '书院足球队',
   logo_url TEXT NOT NULL DEFAULT '',
   founded_year TEXT NOT NULL DEFAULT '',
@@ -588,6 +590,15 @@ function runSchemaMigrations(instance) {
         throw err;
       }
     }
+  }
+  // v5.2.0：支持球队英文名与赛事英文名（无损自动迁移）
+  const archColsV520 = getTableColumns(instance, 'archives');
+  if (!archColsV520.has('title_en')) {
+    instance.run("ALTER TABLE archives ADD COLUMN title_en TEXT NOT NULL DEFAULT ''");
+  }
+  const teamColsV520 = getTableColumns(instance, 'teams');
+  if (!teamColsV520.has('name_en')) {
+    instance.run("ALTER TABLE teams ADD COLUMN name_en TEXT NOT NULL DEFAULT ''");
   }
 }
 

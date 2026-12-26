@@ -176,6 +176,7 @@ router.get('/teams', (req, res) => {
       return {
         id,
         name: r.name,
+        name_en: r.name_en || '',
         category: r.category,
         logo_url: r.logo_url || '',
         founded_year: r.founded_year || '',
@@ -215,6 +216,7 @@ router.get('/teams/:id', (req, res) => {
 router.post('/teams', (req, res) => {
   const body = req.body || {};
   const name = String(body.name || '').trim().slice(0, 80);
+  const nameEn = String(body.name_en || '').trim().slice(0, 140);
   const category = VALID_TEAM_CATEGORIES.has(body.category) ? body.category : '书院足球队';
   const logoUrl = sanitizeUrl(body.logo_url || '');
   const foundedYear = String(body.founded_year || '').trim().slice(0, 20);
@@ -228,10 +230,11 @@ router.post('/teams', (req, res) => {
   if (!name) return res.status(400).json({ error: '球队名称不能为空' });
 
   const result = db.run(
-    `INSERT INTO teams (name, category, logo_url, founded_year, captain_name, intro, base_honors, honors_json, sort_order, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO teams (name, name_en, category, logo_url, founded_year, captain_name, intro, base_honors, honors_json, sort_order, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     [
       name,
+      nameEn,
       category,
       logoUrl,
       foundedYear,
@@ -257,6 +260,7 @@ router.put('/teams/:id', (req, res) => {
 
   const body = req.body || {};
   const name = String(body.name || '').trim().slice(0, 80);
+  const nameEn = String(body.name_en || '').trim().slice(0, 140);
   const category = VALID_TEAM_CATEGORIES.has(body.category) ? body.category : '书院足球队';
   const logoUrl = sanitizeUrl(body.logo_url || '');
   const foundedYear = String(body.founded_year || '').trim().slice(0, 20);
@@ -271,11 +275,12 @@ router.put('/teams/:id', (req, res) => {
 
   db.run(
     `UPDATE teams
-     SET name = ?, category = ?, logo_url = ?, founded_year = ?, captain_name = ?, intro = ?,
+     SET name = ?, name_en = ?, category = ?, logo_url = ?, founded_year = ?, captain_name = ?, intro = ?,
          base_honors = ?, honors_json = ?, sort_order = ?, updated_at = ?
      WHERE id = ?`,
     [
       name,
+      nameEn,
       category,
       logoUrl,
       foundedYear,

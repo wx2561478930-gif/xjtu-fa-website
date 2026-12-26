@@ -68,13 +68,20 @@
     '败者组': 'Losers Bracket',
     '👑 总决赛': '👑 Grand Final',
     '1/8 决赛': 'Round of 16',
+    '八分之一决赛': 'Round of 16',
     '1/4 决赛': 'Quarter-Finals',
+    '四分之一决赛': 'Quarter-Finals',
     '半决赛': 'Semi-Finals',
     '决赛': 'Final',
     '季军争夺战': '3rd Place Match',
     '三四名决赛': '3rd Place Match',
     '总决赛': 'Grand Final',
     '总决赛加赛': 'Bracket Reset',
+    '胜者组半决赛': 'Winners Semi-Finals',
+    '胜者组决赛': 'Winners Final',
+    '败者组半决赛': 'Losers Semi-Finals',
+    '败者组决赛': 'Losers Final',
+    '补赛': 'Rescheduled',
     '待定': 'TBD',
     '确认晋级': 'Qualified',
     '尚未确认': 'Undecided',
@@ -195,7 +202,7 @@
     '离任': 'Inactive',
     '全部状态': 'All Status',
     '全部级别': 'All Grades',
-    '总执裁': 'Matches',
+    '总执裁': 'Total Matches',
     '执裁赛事': 'Competitions',
     '主裁出牌统计': 'Cards Issued (as Referee)',
     '直接红牌': 'Straight Red',
@@ -208,6 +215,13 @@
     '暂未指派本场比赛裁判组': 'No match officials assigned yet',
     '暂无符合条件的裁判员记录': 'No referees found',
     '暂无执裁场次记录': 'No officiated matches yet',
+    '搜索裁判员姓名或级别...': 'Search referee name or grade...',
+    '· 赛事积分详情': '· Rating Details',
+    '· 历史荣誉': '· Honors',
+    '置顶': 'Pinned',
+    '外链资源': 'External Link',
+    '直接下载': 'Download',
+    '前往外链下载': 'Open Link',
     '历史交锋': 'Head-to-Head',
     '近期状态': 'Recent Form',
     '历史交锋记录': 'Head-to-Head History',
@@ -261,6 +275,8 @@
     '八强': 'Quarter-Finals',
     '十六强': 'Round of 16',
     '小组赛': 'Group Stage',
+    '淘汰赛': 'Knockout',
+    '联赛': 'League',
     '参赛': 'Participated',
     '暂无参赛历史成绩记录': 'No competition history yet',
     '暂无已绑定的赛事进球记录': 'No tournament goal records yet',
@@ -315,6 +331,7 @@
     '竞赛规程': 'Regulations',
     '报名表格': 'Entry Forms',
     '裁判资料': 'Referee Docs',
+    '宣传与其他': 'Media & Other',
     '友情链接': 'Friendly Links',
     '联系我们': 'Contact Us',
     '官方平台': 'Follow Us',
@@ -365,6 +382,104 @@
     '搜索资料名称或说明...': 'Search resources...',
   };
 
+  let entityNames = { teams: {}, archives: {} };
+
+  function setEntityNames(mapObj) {
+    if (!mapObj || typeof mapObj !== 'object') return;
+    const nextTeams = mapObj.teams && typeof mapObj.teams === 'object' ? { ...mapObj.teams } : {};
+    const nextArchives = mapObj.archives && typeof mapObj.archives === 'object' ? { ...mapObj.archives } : {};
+    entityNames = { teams: nextTeams, archives: nextArchives };
+    if (currentLang === 'en') {
+      applyLanguageToDom();
+    }
+  }
+
+  function chineseNumeralToInt(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return NaN;
+    if (/^\d+$/.test(s)) return parseInt(s, 10);
+    const digits = { 零: 0, 一: 1, 二: 2, 两: 2, 三: 3, 四: 4, 五: 5, 六: 6, 七: 7, 八: 8, 九: 9 };
+    let total = 0;
+    let cur = 0;
+    for (const ch of s) {
+      if (ch === '百') {
+        total += (cur || 1) * 100;
+        cur = 0;
+      } else if (ch === '十') {
+        total += (cur || 1) * 10;
+        cur = 0;
+      } else if (Object.prototype.hasOwnProperty.call(digits, ch)) {
+        cur = digits[ch];
+      } else {
+        return NaN;
+      }
+    }
+    return total + cur;
+  }
+
+  function toEnglishOrdinal(n) {
+    const num = Number(n);
+    if (!Number.isFinite(num) || num <= 0) return String(n || '');
+    const mod100 = num % 100;
+    if (mod100 >= 11 && mod100 <= 13) return `${num}th`;
+    const mod10 = num % 10;
+    if (mod10 === 1) return `${num}st`;
+    if (mod10 === 2) return `${num}nd`;
+    if (mod10 === 3) return `${num}rd`;
+    return `${num}th`;
+  }
+
+  function translateTeamNameExact(name) {
+    const t = String(name || '').trim();
+    if (!t) return name;
+    if (Object.prototype.hasOwnProperty.call(entityNames.teams, t) && entityNames.teams[t]) {
+      return entityNames.teams[t];
+    }
+    if (t.includes(' / ')) {
+      const parts = t.split(' / ');
+      const mapped = parts.map((p) => (Object.prototype.hasOwnProperty.call(entityNames.teams, p.trim()) && entityNames.teams[p.trim()] ? entityNames.teams[p.trim()] : p));
+      if (mapped.some((m, i) => m !== parts[i])) return mapped.join(' / ');
+    }
+    return name;
+  }
+
+  function translateTeamText(raw) {
+    if (!raw || typeof raw !== 'string') return raw;
+    const trimmed = raw.trim();
+    if (!trimmed) return raw;
+    const lead = raw.slice(0, raw.indexOf(trimmed));
+    const tail = raw.slice(raw.indexOf(trimmed) + trimmed.length);
+
+    const direct = translateTeamNameExact(trimmed);
+    if (direct !== trimmed) return lead + direct + tail;
+
+    // 兼容 "主队 2:1 客队" 组合文本节点
+    const scorePair = trimmed.match(/^(.+?)\s+(\d+:\d+)\s+(.+)$/);
+    if (scorePair) {
+      const h = translateTeamNameExact(scorePair[1]);
+      const a = translateTeamNameExact(scorePair[3]);
+      if (h !== scorePair[1] || a !== scorePair[3]) {
+        return lead + `${h} ${scorePair[2]} ${a}` + tail;
+      }
+    }
+
+    return raw;
+  }
+
+  function translateEntityName(name) {
+    const t = String(name || '').trim();
+    if (!t) return t;
+    if (Object.prototype.hasOwnProperty.call(entityNames.teams, t) && entityNames.teams[t]) {
+      return entityNames.teams[t];
+    }
+    if (Object.prototype.hasOwnProperty.call(entityNames.archives, t) && entityNames.archives[t]) {
+      return entityNames.archives[t];
+    }
+    const multiTeam = translateTeamNameExact(t);
+    if (multiTeam !== t) return multiTeam;
+    return t;
+  }
+
   function translateText(raw) {
     if (!raw || typeof raw !== 'string') return raw;
     const trimmed = raw.trim();
@@ -376,11 +491,89 @@
       return lead + EXACT_ZH_TO_EN[trimmed] + tail;
     }
 
+    // 后台已配置英文名的球队与赛事优先直译
+    if (Object.prototype.hasOwnProperty.call(entityNames.teams, trimmed) && entityNames.teams[trimmed]) {
+      return lead + entityNames.teams[trimmed] + tail;
+    }
+    if (Object.prototype.hasOwnProperty.call(entityNames.archives, trimmed) && entityNames.archives[trimmed]) {
+      return lead + entityNames.archives[trimmed] + tail;
+    }
+
+    // 最终名次（第四名、第五名...第11名、第 4 名等）与「第四名 · 殿军」组合
+    const rankCombo = trimmed.match(/^第\s*([一二三四五六七八九十百零\d]+)\s*名\s*·\s*(.+)$/);
+    if (rankCombo) {
+      const n = chineseNumeralToInt(rankCombo[1]);
+      if (!Number.isNaN(n) && n > 0) {
+        return lead + `${toEnglishOrdinal(n)} · ${translateText(rankCombo[2])}` + tail;
+      }
+    }
+    const rankOnly = trimmed.match(/^第\s*([一二三四五六七八九十百零\d]+)\s*名$/);
+    if (rankOnly) {
+      const n = chineseNumeralToInt(rankOnly[1]);
+      if (!Number.isNaN(n) && n > 0) {
+        return lead + toEnglishOrdinal(n) + tail;
+      }
+    }
+
+    // 实体组合文案（返回按钮、荣誉、所属球队、括号球队、H2H 胜场、裁判多职务）
+    const backMatch = trimmed.match(/^← 返回《(.+)》$/);
+    if (backMatch) {
+      return lead + `← Back to ${translateEntityName(backMatch[1])}` + tail;
+    }
+    const repTeamMatch = trimmed.match(/^代表 (.+)$/);
+    if (repTeamMatch) {
+      return lead + `For ${translateEntityName(repTeamMatch[1])}` + tail;
+    }
+    const collegeTeamMatch = trimmed.match(/^书院队：(.+)$/);
+    if (collegeTeamMatch) {
+      return lead + `College: ${translateEntityName(collegeTeamMatch[1])}` + tail;
+    }
+    const hometownTeamMatch = trimmed.match(/^老乡杯队：(.+)$/);
+    if (hometownTeamMatch) {
+      return lead + `Hometown: ${translateEntityName(hometownTeamMatch[1])}` + tail;
+    }
+    const h2hWinMatch = trimmed.match(/^(.+?)\s*胜$/);
+    if (h2hWinMatch && !/^\d+$/.test(h2hWinMatch[1])) {
+      return lead + `${translateEntityName(h2hWinMatch[1])} Wins` + tail;
+    }
+    const honorArchMatch = trimmed.match(/^(?:(\d{4}-\d{4}学年|\d{4})\s+)?(.+?)\s+(冠军|亚军|季军|金靴奖|FMVP)$/);
+    if (honorArchMatch) {
+      const yrPart = honorArchMatch[1] ? `${translateText(honorArchMatch[1])} ` : '';
+      const archPart = translateEntityName(honorArchMatch[2]);
+      const awdPart = EXACT_ZH_TO_EN[honorArchMatch[3]] || honorArchMatch[3];
+      return lead + `${yrPart}${archPart} ${awdPart}` + tail;
+    }
+    const parenTeamMatch = trimmed.match(/^\((.+)\)$/) || trimmed.match(/^（(.+)）$/);
+    if (parenTeamMatch) {
+      const inner = parenTeamMatch[1].trim();
+      const mapped = translateEntityName(inner);
+      if (mapped !== inner) return lead + `(${mapped})` + tail;
+    }
+    if (trimmed.includes('、') && /^(?:主裁判|第一助理裁判|第二助理裁判|助理裁判|第四官员|四官)(?:、(?:主裁判|第一助理裁判|第二助理裁判|助理裁判|第四官员|四官))+$/.test(trimmed)) {
+      return lead + trimmed.split('、').map((r) => EXACT_ZH_TO_EN[r] || r).join(', ') + tail;
+    }
+
     let out = trimmed;
 
     // 常见动态模板转换
     const patterns = [
-      [/^← 返回《(.+)》$/, '← Back to $1'],
+      [/^([A-Za-z0-9]+)组\s*第\s*(\d+)\s*轮$/, 'Group $1 · Matchday $2'],
+      [/^([A-Za-z0-9]+)组\s*补赛$/, 'Group $1 · Rescheduled'],
+      [/^第\s*(\d+)\s*轮$/, 'Matchday $1'],
+      [/^([A-Za-z0-9]+)组（(\d+) 场）$/, 'Group $1 ($2 Matches)'],
+      [/^([A-Za-z0-9]+)组$/, 'Group $1'],
+      [/^胜者组\s*1\/8 决赛(?:\s*(\d+))?$/, (_, n) => `Winners R16${n ? ` #${n}` : ''}`],
+      [/^胜者组\s*1\/4 决赛(?:\s*(\d+))?$/, (_, n) => `Winners QF${n ? ` #${n}` : ''}`],
+      [/^胜者组半决赛(?:\s*(\d+))?$/, (_, n) => `Winners SF${n ? ` #${n}` : ''}`],
+      [/^败者组第\s*(\d+)\s*轮(?:\s*(\d+))?$/, (_, r, n) => `Losers R${r}${n ? ` #${n}` : ''}`],
+      [/^1\/8 决赛\s*(\d+)$/, 'Round of 16 #$1'],
+      [/^1\/4 决赛\s*(\d+)$/, 'Quarter-Final #$1'],
+      [/^半决赛\s*(\d+)$/, 'Semi-Final #$1'],
+      [/^执裁\s*(\d+)\s*场$/, '$1 Matches'],
+      [/^阅读 (\d+)$/, '$1 Views'],
+      [/^下载 (\d+) 次$/, '$1 Downloads'],
+      [/^含 (\d+) 个附件$/, '$1 Attachments'],
+      [/^提取码：(.+)$/, 'Code: $1'],
       [/^(?:📅 )?赛程与赛果（共 (\d+) 场）$/, 'Schedule ($1 Matches)'],
       [/^(?:👥 )?参赛球队（共 (\d+) 支）$/, 'Participating Teams ($1)'],
       [/^(?:👔 )?球队官员（(\d+) 人）$/, 'Team Officials ($1)'],
@@ -438,8 +631,9 @@
       [/^查看更多（还有 (\d+) 场）$/, 'Show More ($1 left)'],
       [/^已展示全部 (\d+) 场赛程(?:与赛果)?$/, 'Showing all $1 matches'],
       [/^比赛时间：(.+)$/, 'Kickoff: $1'],
-      [/^比赛场地：(.+)$/, 'Venue: $1'],
+      [/^比赛场地：(.+)$/, (_, v) => `Venue: ${EXACT_ZH_TO_EN[v] || v}`],
       [/^备注：(.+)$/, 'Note: $1'],
+      [/^点球大战 (\d+) : (\d+)$/, 'Penalties $1 : $2'],
       [/^已展示全部 (\d+) 场比赛$/, 'Showing all $1 matches'],
       [/^查看赛中事件时间轴（(\d+) 条记录）$/, 'Match Timeline ($1 events)'],
       [/^近期赛果 (\d+)$/, 'Results $1'],
@@ -486,11 +680,7 @@
       [/^相关球队（(\d+)）$/, 'Teams ($1)'],
       [/^相关球员（(\d+)）$/, 'Players ($1)'],
       [/^相关资料下载（(\d+)）$/, 'Resources ($1)'],
-      [/^代表 (.+)$/, 'For $1'],
-      [/^书院队：(.+)$/, 'College: $1'],
-      [/^老乡杯队：(.+)$/, 'Hometown: $1'],
       [/^确认晋级（前 (\d+) 名）$/, 'Qualified (Top $1)'],
-      [/^第 (\d+) 名$/, '#$1'],
       [/^总排名（共 (\d+) 队）$/, 'Overall (of $1)'],
       [/^(\d+) 强$/, 'Top $1'],
       [/^全部书院足球队$/, 'All College Teams'],
@@ -502,7 +692,6 @@
       [/^⚽ (\d+) 球（(\d+)点）$/, '⚽ $1G ($2P)'],
       [/^⚽ (\d+) 球$/, '⚽ $1 Goals'],
       [/^进 (\d+) 球$/, '$1 Goals'],
-      [/^第([四五六七八九十]|\d+)名$/, '#$1'],
       [/^🏆 共 (\d+) 项荣誉$/, '🏆 $1 Honors'],
       [/^书院足球队（共 (\d+) 队）$/, 'College ($1 Teams)'],
       [/^老乡杯足球队（共 (\d+) 队）$/, 'Hometown ($1 Teams)'],
@@ -579,11 +768,12 @@
       const parent = node.parentElement;
       if (
         parent &&
-        !parent.closest('.prose, script, style, #themeToggleBtn, #langToggleBtn, .player-name-text, .team-name-text')
+        !parent.closest('.prose, script, style, #themeToggleBtn, #langToggleBtn, .player-name-text')
       ) {
+        const isTeamNameNode = Boolean(parent.closest('.team-name-text'));
         if (toEnglish) {
           if (node._zhOrig === undefined) node._zhOrig = node.nodeValue;
-          const nextVal = translateText(node._zhOrig);
+          const nextVal = isTeamNameNode ? translateTeamText(node._zhOrig) : translateText(node._zhOrig);
           if (nextVal !== node.nodeValue) node.nodeValue = nextVal;
         } else if (node._zhOrig !== undefined) {
           if (node.nodeValue !== node._zhOrig) node.nodeValue = node._zhOrig;
@@ -696,6 +886,7 @@
 
   global.SiteI18n = {
     init,
+    setEntityNames,
     applyLanguageToDom,
     applyThemeToDom,
     getLang: () => currentLang,
