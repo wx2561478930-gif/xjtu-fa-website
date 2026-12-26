@@ -721,23 +721,29 @@ router.get('/teams/:id', (req, res) => {
   return res.json({ item: detail });
 });
 
-// 球员列表（支持 1 支书院足球队 + 多支老乡杯足球队筛选 + 返回生涯进球榜含现役/退役状态）
+// 球员列表（按姓名汉语拼音首字母排序，默认隐藏退役球员，include_retired=1 时展示；生涯进球榜始终包含退役球员）
+const pinyinCollator = new Intl.Collator('zh-Hans-CN-u-co-pinyin', { sensitivity: 'base' });
+
 router.get('/players', (req, res) => {
   const category = String(req.query.category || '').trim();
   const teamId = parseInt(req.query.team_id || '0', 10) || 0;
   const q = String(req.query.q || '').trim();
+  const includeRetired = req.query.include_retired === '1' || req.query.include_retired === 'true';
 
   const buildResult = () => {
     const where = [];
     const params = [];
 
+    if (!includeRetired) {
+      where.push("(career_status IS NULL OR career_status != '退役')");
+    }
     if (q) {
       where.push('name LIKE ?');
       params.push(`%${q}%`);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
-    let rows = db.all(`SELECT * FROM players ${whereSql} ORDER BY CASE career_status WHEN '现役' THEN 0 ELSE 1 END, id DESC`, params);
+    let rows = db.all(`SELECT * FROM players ${whereSql}`, params);
 
     if (teamId > 0) {
       rows = rows.filter(
@@ -748,6 +754,9 @@ router.get('/players', (req, res) => {
     } else if (category === '老乡杯足球队') {
       rows = rows.filter((r) => parseHometownTeamIds(r).length > 0);
     }
+
+    // 按姓名汉语拼音首字母升序排列
+    rows.sort((a, b) => pinyinCollator.compare(String(a.name || ''), String(b.name || '')) || Number(a.id) - Number(b.id));
 
     const teamRows = db.all('SELECT id, name, category, logo_url FROM teams ORDER BY category ASC, sort_order ASC, id ASC');
     const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
@@ -792,7 +801,7 @@ router.get('/players', (req, res) => {
 
     const items = rows.map(formatPlayerRow);
 
-    // 全站生涯进球榜（不受左侧筛选影响，按生涯总进球倒序，附带现役/退役状态）
+    // 全站生涯进球榜（不受左侧筛选与是否隐藏退役球员影响，始终包含现役与退役球员的历史总进球）
     const allPlayersRows = db.all('SELECT * FROM players');
     const careerTopScorers = allPlayersRows
       .map(formatPlayerRow)
@@ -819,7 +828,9 @@ router.get('/players', (req, res) => {
     };
   };
 
-  return res.json(q ? buildResult() : getCached(`players:${category || 'all'}:${teamId}`, buildResult));
+  return res.json(
+    q ? buildResult() : getCached(`players:${category || 'all'}:${teamId}:${includeRetired ? '1' : '0'}`, buildResult)
+  );
 });
 
 // 单个球员详情

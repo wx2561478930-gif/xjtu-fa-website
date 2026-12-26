@@ -203,7 +203,13 @@
   display: flex;
   align-items: center;
   gap: 4px;
-  flex-shrink: 0;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.main-nav::-webkit-scrollbar {
+  display: none;
 }
 
 .nav-link {
@@ -1147,6 +1153,10 @@
   position: absolute;
   top: 12px;
   left: 12px;
+  max-width: calc(50% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   background: rgba(0, 78, 151, 0.9);
   color: #f8e29a;
   padding: 4px 10px;
@@ -2797,7 +2807,8 @@ a.match-card-link:hover .match-card-foot {
 }
 
 .archive-simple-rank-pos {
-  width: 74px;
+  width: auto;
+  min-width: 74px;
   display: inline-flex;
   align-items: center;
   flex-shrink: 0;
@@ -6531,4 +6542,186 @@ a.ko-team-name:hover {
 [data-theme="dark"] .referee-tour-card:hover {
   background: #203352;
   border-color: #4da3ff;
+}
+
+/* ==================== 球队积分排行榜金/银/铜数字 1/2/3 与球员退役切换 ==================== */
+.rank-num-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 24px;
+  height: 24px;
+  padding: 0 6px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.rank-num-badge.is-gold {
+  background: linear-gradient(135deg, #fde047, #eab308);
+  color: #713f12;
+  box-shadow: 0 1px 4px rgba(202, 138, 4, 0.35);
+}
+
+.rank-num-badge.is-silver {
+  background: linear-gradient(135deg, #e2e8f0, #94a3b8);
+  color: #0f172a;
+  box-shadow: 0 1px 4px rgba(100, 116, 139, 0.3);
+}
+
+.rank-num-badge.is-bronze {
+  background: linear-gradient(135deg, #fdba74, #ea580c);
+  color: #ffffff;
+  box-shadow: 0 1px 4px rgba(194, 65, 12, 0.32);
+}
+
+.rank-num-badge.is-normal {
+  background: #f1f5f9;
+  color: var(--text-secondary);
+}
+
+[data-theme="dark"] .rank-num-badge.is-normal {
+  background: #253652;
+  color: #cbd5e1;
+}
+
+.player-retired-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+  padding: 6px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #f8fbff;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  white-space: nowrap;
+  cursor: pointer;
+  user-select: none;
+  transition: border-color var(--transition), background var(--transition);
+}
+
+.player-retired-toggle:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+}
+
+.player-retired-toggle input[type="checkbox"] {
+  margin: 0;
+  width: 15px;
+  height: 15px;
+  accent-color: var(--xjtu-blue);
+}
+
+[data-theme="dark"] .player-retired-toggle {
+  background: #18263d;
+  border-color: #273b59;
+  color: #cbd5e1;
+}
+
+/* ==================== 英文模式（html[lang="en"]）防冲突与排版适配 ==================== */
+.archive-type-tag {
+  max-width: calc(50% - 16px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.team-rank-lbl {
+  white-space: normal;
+  line-height: 1.3;
+  text-align: center;
+}
+
+html[lang="en"] .nav-link {
+  padding: 8px 9px;
+  font-size: 14px;
+  letter-spacing: 0;
+}
+
+html[lang="en"] .main-nav .nav-link.active::after {
+  left: 8px;
+  right: 8px;
+}
+
+html[lang="en"] .header-search {
+  width: 184px;
+}
+
+@media (max-width: 1280px) {
+  html[lang="en"] .nav-link {
+    padding: 7px 7px;
+    font-size: 13.5px;
+  }
+  html[lang="en"] .header-search {
+    width: 156px;
+  }
+}
+
+html[lang="en"] .archive-simple-rank-pos {
+  min-width: 98px;
+}
+
+html[lang="en"] .rank-medal-pill {
+  white-space: nowrap;
+}
+
+html[lang="en"] .team-rank-panel {
+  min-width: 248px;
+}
+
+html[lang="en"] .team-rank-metrics {
+  gap: 14px;
+}
+
+html[lang="en"] .team-history-row {
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+html[lang="en"] .team-history-right {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+html[lang="en"] .discipline-row {
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+html[lang="en"] .match-card-head-3col {
+  gap: 6px;
+}
+
+html[lang="en"] .match-card-head-right {
+  min-width: 0;
+  flex-wrap: wrap;
+}
+
+html[lang="en"] .football-stat-label {
+  line-height: 1.35;
+  word-break: break-word;
+}
+
+html[lang="en"] .standings-table th,
+html[lang="en"] .standings-table td {
+  padding: 8px 6px;
+}
+
+html[lang="en"] .honor-medal-rank {
+  letter-spacing: 0;
+  word-break: break-word;
+}
+
+html[lang="en"] .h2h-summary-counts {
+  gap: 8px;
+}
+
+html[lang="en"] .player-subfilter-row {
+  gap: 10px;
+  flex-wrap: wrap;
 }

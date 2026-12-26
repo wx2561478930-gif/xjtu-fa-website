@@ -1716,46 +1716,29 @@
       }
 
       const isArchiveOngoing = String(archive.event_status || '') === '进行中';
-      const discSusp = isArchiveOngoing && discipline && Array.isArray(discipline.suspended) ? discipline.suspended : [];
-      const discWarn = isArchiveOngoing && discipline && Array.isArray(discipline.warned) ? discipline.warned : [];
+      const discSusp =
+        isArchiveOngoing && discipline && Array.isArray(discipline.suspended)
+          ? discipline.suspended.filter((s) => s.trigger_type === 'red' || /红牌|双黄/.test(s.reason || ''))
+          : [];
       const discAlertHtml =
-        isArchiveOngoing && (discSusp.length || discWarn.length)
+        isArchiveOngoing && discSusp.length
           ? `
             <div class="panel-card" style="margin-bottom:16px;">
               <div class="panel-header">
-                <h2 class="panel-title">纪律停赛与黄牌预警（累计 ${discipline.yellow_suspend_threshold || 0} 黄停赛）</h2>
+                <h2 class="panel-title">红牌停赛</h2>
               </div>
               <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
-                ${
-                  discSusp.length
-                    ? `<div>
-                        <strong style="font-size:13px;color:#b91c1c;display:block;margin-bottom:6px;">下轮停赛（${discSusp.length} 人）</strong>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                          ${discSusp
-                            .map(
-                              (s) =>
-                                `<span class="badge badge-red">${escapeHtml(s.team_name)} · ${s.jersey_number ? `${escapeHtml(s.jersey_number)} ` : ''}${escapeHtml(s.player_name)}（${escapeHtml(s.reason)}）</span>`
-                            )
-                            .join('')}
-                        </div>
-                      </div>`
-                    : ''
-                }
-                ${
-                  discWarn.length
-                    ? `<div>
-                        <strong style="font-size:13px;color:#b45309;display:block;margin-bottom:6px;">黄牌预警（${discWarn.length} 人）</strong>
-                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
-                          ${discWarn
-                            .map(
-                              (w) =>
-                                `<span class="badge badge-gold">${escapeHtml(w.team_name)} · ${w.jersey_number ? `${escapeHtml(w.jersey_number)} ` : ''}${escapeHtml(w.player_name)}（${escapeHtml(w.reason)}）</span>`
-                            )
-                            .join('')}
-                        </div>
-                      </div>`
-                    : ''
-                }
+                <div>
+                  <strong style="font-size:13px;color:#b91c1c;display:block;margin-bottom:6px;">下轮停赛（${discSusp.length} 人）</strong>
+                  <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                    ${discSusp
+                      .map(
+                        (s) =>
+                          `<span class="badge badge-red">${escapeHtml(s.team_name)} · ${s.jersey_number ? `${escapeHtml(s.jersey_number)} ` : ''}${escapeHtml(s.player_name)}（${escapeHtml(s.reason)}）</span>`
+                      )
+                      .join('')}
+                  </div>
+                </div>
               </div>
             </div>
           `

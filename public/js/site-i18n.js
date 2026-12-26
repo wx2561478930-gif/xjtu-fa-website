@@ -45,10 +45,13 @@
     '全部球员': 'All Players',
     '全部球队': 'All Teams',
     '所属球队：': 'Team:',
+    '显示退役球员': 'Show Retired',
     '⚽ 生涯进球榜': '⚽ Career Top Scorers',
     '生涯进球榜': 'Career Top Scorers',
     '全站球员历史总进球排行': 'All-Time Goal Scorers',
-    '🏆 球队积分排行榜': '🏆 Team Power Rankings',
+    '🏆 球队积分排行榜': 'Team Power Rankings',
+    '球队积分排行榜': 'Team Power Rankings',
+    '分': ' pts',
     '按历届赛事名次与战绩随届数衰减计算': 'Weighted by tournament results with edition decay',
     '球队排名': 'Team Ranking',
     '赛事积分': 'Rating Pts',
@@ -73,6 +76,7 @@
     '总决赛': 'Grand Final',
     '总决赛加赛': 'Bracket Reset',
     '待定': 'TBD',
+    '确认晋级': 'Qualified',
     '尚未确认': 'Undecided',
     '确认淘汰': 'Eliminated',
     '暂无进球记录': 'No goals recorded yet',
@@ -223,8 +227,8 @@
     '加入日历 (.ics)': 'Add to Calendar (.ics)',
     '生成战报图': 'Match Poster',
     '纪律停赛与黄牌预警': 'Suspensions & Card Risks',
+    '红牌停赛': 'Red Card Suspensions',
     '规则：红牌停赛 1 场': 'Rule: Red Card = 1-Match Ban',
-    '红牌停赛': 'Red Card Ban',
     '双黄变一红停赛': '2nd Yellow Ban',
     '全部月份': 'All Months',
     '本月': 'This Month',
@@ -414,10 +418,19 @@
       [/^(.+) · 历史荣誉$/, '$1 · Honors'],
       [/^📋 历届赛事注册记录$/, '📋 Tournament History'],
       [/^⚡ 赛中事件记录（共 (\d+) 条）$/, '⚡ Match Events ($1)'],
-      [/^🥇 冠军荣誉（(\d+)）$/, '🥇 Champions ($1)'],
-      [/^🥈 亚军荣誉（(\d+)）$/, '🥈 Runners-up ($1)'],
-      [/^🥉 季军荣誉（(\d+)）$/, '🥉 Third Place ($1)'],
-      [/^🏅 其他荣誉（(\d+)）$/, '🏅 Other Honors ($1)'],
+      [/^(?:🥇 )?冠军荣誉（(\d+)）$/, 'Champions ($1)'],
+      [/^(?:🥈 )?亚军荣誉（(\d+)）$/, 'Runners-up ($1)'],
+      [/^(?:🥉 )?季军荣誉（(\d+)）$/, 'Third Place ($1)'],
+      [/^(?:🏅 )?其他荣誉（(\d+)）$/, 'Other Honors ($1)'],
+      [/^冠军 (\d+) 次 · 亚军 (\d+) 次 · 季军 (\d+) 次$/, '1st: $1 · 2nd: $2 · 3rd: $3'],
+      [/^(\d+)胜 · (\d+) 项荣誉$/, '$1W · $2 Honors'],
+      [/^历届参与赛事（(\d+) 届）$/, 'Competitions Officiated ($1)'],
+      [/^执裁记录（(\d+) 场）$/, 'Officiated Matches ($1)'],
+      [/^已完赛 (\d+) · 待执裁 (\d+)$/, '$1 FT · $2 Upcoming'],
+      [/^已完赛 (\d+) 场$/, '$1 Completed'],
+      [/^一助 (\d+) · 二助 (\d+)$/, 'AR1 $1 · AR2 $2'],
+      [/^相关裁判员（(\d+)）$/, 'Referees ($1)'],
+      [/^已展示全部 (\d+) 场执裁记录$/, 'Showing all $1 matches'],
       [/^查看全部 (\d+) 人射手榜 →$/, 'View All $1 Scorers →'],
       [/^查看全部 (\d+) 人助攻榜 →$/, 'View All $1 Assisters →'],
       [/^查看全部 (\d+) 人红黄牌榜 →$/, 'View All $1 Player Cards →'],
@@ -564,7 +577,10 @@
     let node = walker.nextNode();
     while (node) {
       const parent = node.parentElement;
-      if (parent && !parent.closest('.prose, script, style, #themeToggleBtn, #langToggleBtn')) {
+      if (
+        parent &&
+        !parent.closest('.prose, script, style, #themeToggleBtn, #langToggleBtn, .player-name-text, .team-name-text')
+      ) {
         if (toEnglish) {
           if (node._zhOrig === undefined) node._zhOrig = node.nodeValue;
           const nextVal = translateText(node._zhOrig);
@@ -629,7 +645,7 @@
         translating = false;
       }
     });
-    const opts = { childList: true, subtree: true };
+    const opts = { childList: true, subtree: true, characterData: true };
     const main = document.getElementById('appMain');
     const carousel = document.getElementById('homeCarouselHost');
     const footer = document.querySelector('.site-footer');

@@ -12,7 +12,7 @@
     resourceFilter: { category: '全部', q: '', page: 1 },
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     teamFilter: { category: '书院足球队', q: '' },
-    playerFilter: { category: '全部', teamId: 0, q: '' },
+    playerFilter: { category: '全部', teamId: 0, q: '', showRetired: false },
     refereeFilter: { status: '全部', level: '全部', q: '' },
     calendarFilter: { month: new Date().toISOString().slice(0, 7), venue: '全部', status: 'all', day: '' },
     lastRouteSection: '',
@@ -1623,7 +1623,7 @@
                   ${
                     a.champion
                       ? `<div class="honor-medal-card" style="border-top:3px solid #d97706;">
-                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('gold', 18)}<span>冠军</span></div>
+                          <div class="honor-medal-rank">冠军</div>
                           <div class="honor-medal-team team-name-text">${
                             a.champion_team_id
                               ? `<a href="#/teams/${a.champion_team_id}" class="team-name-text">${escapeHtml(a.champion)}</a>`
@@ -1635,7 +1635,7 @@
                   ${
                     a.runner_up
                       ? `<div class="honor-medal-card" style="border-top:3px solid #64748b;">
-                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('silver', 18)}<span>亚军</span></div>
+                          <div class="honor-medal-rank">亚军</div>
                           <div class="honor-medal-team team-name-text">${
                             a.runner_up_team_id
                               ? `<a href="#/teams/${a.runner_up_team_id}" class="team-name-text">${escapeHtml(a.runner_up)}</a>`
@@ -1647,7 +1647,7 @@
                   ${
                     a.third_place
                       ? `<div class="honor-medal-card" style="border-top:3px solid #c2410c;">
-                          <div class="honor-medal-rank honor-rank-with-icon">${window.SiteFootball.renderMedalIcon('bronze', 18)}<span>季军</span></div>
+                          <div class="honor-medal-rank">季军</div>
                           <div class="honor-medal-team team-name-text">${
                             a.third_place_team_id
                               ? `<a href="#/teams/${a.third_place_team_id}" class="team-name-text">${escapeHtml(a.third_place)}</a>`

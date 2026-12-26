@@ -1112,10 +1112,6 @@
       <section class="comp-section">
         <div class="ko-section-head">
           <h3 class="comp-section-title" style="margin:0;">淘汰赛赛程图</h3>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <span class="badge badge-blue">${fmtLabel}</span>
-            <span class="badge badge-gold">${schema.team_count} 强</span>
-          </div>
         </div>
         ${sectionsHtml}
       </section>
@@ -1134,11 +1130,11 @@
             .map((r) => {
               let rankCell = `<span class="badge badge-gray" style="font-weight:800;min-width:60px;justify-content:center;">${escapeHtml(r.rank_label)}</span>`;
               if (r.rank === 1) {
-                rankCell = `<span class="rank-medal-pill is-gold">${renderMedalIcon('gold', 17)}<span>${escapeHtml(r.rank_label)}</span></span>`;
+                rankCell = `<span class="rank-medal-pill is-gold"><span>${escapeHtml(r.rank_label)}</span></span>`;
               } else if (r.rank === 2) {
-                rankCell = `<span class="rank-medal-pill is-silver">${renderMedalIcon('silver', 17)}<span>${escapeHtml(r.rank_label)}</span></span>`;
+                rankCell = `<span class="rank-medal-pill is-silver"><span>${escapeHtml(r.rank_label)}</span></span>`;
               } else if (r.rank === 3) {
-                rankCell = `<span class="rank-medal-pill is-bronze">${renderMedalIcon('bronze', 17)}<span>${escapeHtml(r.rank_label)}</span></span>`;
+                rankCell = `<span class="rank-medal-pill is-bronze"><span>${escapeHtml(r.rank_label)}</span></span>`;
               }
               return `
                 <a href="#/teams/${r.team_id}" class="archive-simple-rank-row">
@@ -1254,11 +1250,11 @@
     const knockout = comp.knockout && comp.knockout.enabled ? comp.knockout : null;
     const discipline = comp.discipline && typeof comp.discipline === 'object' ? comp.discipline : null;
     const isArchiveOngoing = String(comp.event_status || '') === '进行中';
-    const hasDiscipline =
-      isArchiveOngoing &&
-      discipline &&
-      ((Array.isArray(discipline.suspended) && discipline.suspended.length > 0) ||
-        (Array.isArray(discipline.warned) && discipline.warned.length > 0));
+    const redSuspended =
+      isArchiveOngoing && discipline && Array.isArray(discipline.suspended)
+        ? discipline.suspended.filter((it) => it.trigger_type === 'red' || /红牌|双黄/.test(it.reason || ''))
+        : [];
+    const hasDiscipline = redSuspended.length > 0;
 
     if (
       !teams.length &&
@@ -1276,68 +1272,35 @@
 
     let html = '';
 
-    // 0. 纪律停赛与黄牌预警
+    // 0. 红牌停赛榜单（仅进行中赛事展示红牌停赛，不显示黄牌警告与右上角规则）
     if (hasDiscipline) {
-      const susp = Array.isArray(discipline.suspended) ? discipline.suspended : [];
-      const warn = Array.isArray(discipline.warned) ? discipline.warned : [];
-      const th = Number(discipline.yellow_suspend_threshold || 0);
       html += `
         <section class="comp-section discipline-section">
           <div class="comp-section-head" style="margin-bottom:12px;">
-            <h3 class="comp-section-title" style="margin:0;">纪律停赛与黄牌预警</h3>
-            ${th > 0 ? `<span class="badge badge-gray">规则：红牌停赛 1 场 · 累计 ${th} 黄停赛 1 场</span>` : '<span class="badge badge-gray">规则：红牌停赛 1 场</span>'}
+            <h3 class="comp-section-title" style="margin:0;">红牌停赛</h3>
           </div>
           <div class="discipline-grid">
-            ${
-              susp.length
-                ? `<div class="discipline-box is-suspended">
-                    <div class="discipline-box-title">下轮停赛（${susp.length} 人）</div>
-                    <div class="discipline-list">
-                      ${susp
-                        .map(
-                          (item) => `
-                        <a href="#/players/${item.player_id}" class="discipline-row">
-                          <div class="discipline-player">
-                            <img src="${escapeHtml(item.photo_url || '/assets/player-default.svg')}" alt="" class="discipline-avatar" loading="lazy">
-                            ${renderJerseyBadge(item.jersey_number, true)}
-                            <strong class="player-name-text">${escapeHtml(item.player_name)}</strong>
-                            ${renderPlayerRoleBadges({ isSpecial: item.is_special_athlete })}
-                            <span class="badge badge-gray">${escapeHtml(item.team_name)}</span>
-                          </div>
-                          <span class="badge badge-red">${escapeHtml(item.reason)}${item.matches_remaining > 1 ? ` · 剩 ${item.matches_remaining} 场` : ''}</span>
-                        </a>
-                      `
-                        )
-                        .join('')}
+            <div class="discipline-box is-suspended">
+              <div class="discipline-box-title">下轮停赛（${redSuspended.length} 人）</div>
+              <div class="discipline-list">
+                ${redSuspended
+                  .map(
+                    (item) => `
+                  <a href="#/players/${item.player_id}" class="discipline-row">
+                    <div class="discipline-player">
+                      <img src="${escapeHtml(item.photo_url || '/assets/player-default.svg')}" alt="" class="discipline-avatar" loading="lazy">
+                      ${renderJerseyBadge(item.jersey_number, true)}
+                      <strong class="player-name-text">${escapeHtml(item.player_name)}</strong>
+                      ${renderPlayerRoleBadges({ isSpecial: item.is_special_athlete })}
+                      <span class="badge badge-gray">${escapeHtml(item.team_name)}</span>
                     </div>
-                  </div>`
-                : ''
-            }
-            ${
-              warn.length
-                ? `<div class="discipline-box is-warned">
-                    <div class="discipline-box-title">黄牌预警（${warn.length} 人）</div>
-                    <div class="discipline-list">
-                      ${warn
-                        .map(
-                          (item) => `
-                        <a href="#/players/${item.player_id}" class="discipline-row">
-                          <div class="discipline-player">
-                            <img src="${escapeHtml(item.photo_url || '/assets/player-default.svg')}" alt="" class="discipline-avatar" loading="lazy">
-                            ${renderJerseyBadge(item.jersey_number, true)}
-                            <strong class="player-name-text">${escapeHtml(item.player_name)}</strong>
-                            ${renderPlayerRoleBadges({ isSpecial: item.is_special_athlete })}
-                            <span class="badge badge-gray">${escapeHtml(item.team_name)}</span>
-                          </div>
-                          <span class="badge badge-gold">${escapeHtml(item.reason)}</span>
-                        </a>
-                      `
-                        )
-                        .join('')}
-                    </div>
-                  </div>`
-                : ''
-            }
+                    <span class="badge badge-red">${escapeHtml(item.reason)}${item.matches_remaining > 1 ? ` · 剩 ${item.matches_remaining} 场` : ''}</span>
+                  </a>
+                `
+                  )
+                  .join('')}
+              </div>
+            </div>
           </div>
         </section>
       `;
@@ -1357,7 +1320,7 @@
             ${
               advCount > 0
                 ? `<div class="standings-qual-legend">
-                    <span class="st-legend-item is-qualified"><i class="st-legend-dot"></i>确认晋级（前 ${advCount} 名）</span>
+                    <span class="st-legend-item is-qualified"><i class="st-legend-dot"></i>确认晋级</span>
                     <span class="st-legend-item is-eliminated"><i class="st-legend-dot"></i>确认淘汰</span>
                   </div>`
                 : ''
@@ -2046,13 +2009,13 @@
     `;
   }
 
-  /* ---------- 4. 球队一级页面（书院足球队时显示右侧球队积分排行榜，老乡杯不显示） ---------- */
+  /* ---------- 4. 球队一级页面（书院足球队时显示右侧球队积分排行榜，前三用金银铜底色数字 1/2/3） ---------- */
   function renderTeamRankingsSidebarHtml(rankings) {
     const list = Array.isArray(rankings) ? rankings : [];
     return `
       <div class="sidebar-ranking-card">
         <div class="sidebar-ranking-head">
-          <h2 class="sidebar-ranking-title">🏆 球队积分排行榜</h2>
+          <h2 class="sidebar-ranking-title">球队积分排行榜</h2>
         </div>
         ${
           list.length
@@ -2060,14 +2023,9 @@
                 ${list
                   .map((r, idx) => {
                     const displayRank = r.category_rank || idx + 1;
-                    const rankBadge =
-                      idx === 0
-                        ? renderMedalIcon('gold', 20)
-                        : idx === 1
-                        ? renderMedalIcon('silver', 20)
-                        : idx === 2
-                        ? renderMedalIcon('bronze', 20)
-                        : `<span class="badge badge-gray" style="min-width:24px;justify-content:center;">${displayRank}</span>`;
+                    const rankCls =
+                      idx === 0 ? 'is-gold' : idx === 1 ? 'is-silver' : idx === 2 ? 'is-bronze' : 'is-normal';
+                    const rankBadge = `<span class="rank-num-badge ${rankCls}">${displayRank}</span>`;
                     return `
                       <a href="#/teams/${r.id}" class="sidebar-ranking-row">
                         <span class="sidebar-rank-pos">${rankBadge}</span>
@@ -2184,7 +2142,7 @@
     if (!list.length) return '';
     return `
       <div class="honor-tier-group honor-tier-${tierKey}">
-        <div class="honor-tier-heading">${iconText} ${headingText}（${list.length}）</div>
+        <div class="honor-tier-heading">${iconText ? `${iconText} ` : ''}${headingText}（${list.length}）</div>
         <div class="honor-tier-items">
           ${list
             .map((h) => {
@@ -2282,11 +2240,11 @@
                     .map((hr) => {
                       let resultBadge = `<span class="badge badge-gray">${escapeHtml(hr.rank_label || hr.stage_label || '参赛')}</span>`;
                       if (hr.rank === 1) {
-                        resultBadge = `<span class="rank-medal-pill is-gold">${renderMedalIcon('gold', 17)}<span>冠军</span></span>`;
+                        resultBadge = '<span class="rank-medal-pill is-gold"><span>冠军</span></span>';
                       } else if (hr.rank === 2) {
-                        resultBadge = `<span class="rank-medal-pill is-silver">${renderMedalIcon('silver', 17)}<span>亚军</span></span>`;
+                        resultBadge = '<span class="rank-medal-pill is-silver"><span>亚军</span></span>';
                       } else if (hr.rank === 3) {
-                        resultBadge = `<span class="rank-medal-pill is-bronze">${renderMedalIcon('bronze', 17)}<span>季军</span></span>`;
+                        resultBadge = '<span class="rank-medal-pill is-bronze"><span>季军</span></span>';
                       } else if (hr.rank && hr.rank <= 8) {
                         resultBadge = `<span class="badge badge-blue">${escapeHtml(hr.rank_label)}${hr.stage_label && hr.stage_label !== hr.rank_label ? ` · ${escapeHtml(hr.stage_label)}` : ''}</span>`;
                       } else if (hr.event_status === '进行中' && !hr.rank) {
@@ -2558,9 +2516,9 @@
           ${
             hasPodiumHonors
               ? `<div class="honor-tiers-stack">
-                  ${renderHonorTierGroup('gold', '冠军荣誉', renderMedalIcon('gold', 17), goldHonors)}
-                  ${renderHonorTierGroup('silver', '亚军荣誉', renderMedalIcon('silver', 17), silverHonors)}
-                  ${renderHonorTierGroup('bronze', '季军荣誉', renderMedalIcon('bronze', 17), bronzeHonors)}
+                  ${renderHonorTierGroup('gold', '冠军荣誉', '', goldHonors)}
+                  ${renderHonorTierGroup('silver', '亚军荣誉', '', silverHonors)}
+                  ${renderHonorTierGroup('bronze', '季军荣誉', '', bronzeHonors)}
                 </div>`
               : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无登记冠亚季军荣誉记录</p>'
           }
@@ -2644,6 +2602,7 @@
 
   async function renderPlayersPage(mainEl, playerFilter, onReload) {
     const activeCat = playerFilter.category || '全部';
+    const showRetired = Boolean(playerFilter.showRetired);
     const existingMount = document.getElementById('playerListMount');
 
     if (existingMount) {
@@ -2651,6 +2610,8 @@
       mainEl.querySelectorAll('[data-player-cat]').forEach((el) => {
         el.classList.toggle('active', el.getAttribute('data-player-cat') === activeCat);
       });
+      const retChk = document.getElementById('playerShowRetiredChk');
+      if (retChk) retChk.checked = showRetired;
     } else {
       mainEl.innerHTML = `
         <div class="page-banner">
@@ -2683,6 +2644,10 @@
               <select class="form-select" id="publicPlayerTeamFilter" style="width:230px;max-width:100%;">
                 <option value="">全部球队</option>
               </select>
+              <label class="checkbox-inline player-retired-toggle">
+                <input type="checkbox" id="playerShowRetiredChk" ${showRetired ? 'checked' : ''}>
+                <span>显示退役球员</span>
+              </label>
             </div>
           </div>
 
@@ -2700,6 +2665,13 @@
           onReload();
         });
       }
+      const retChk = document.getElementById('playerShowRetiredChk');
+      if (retChk) {
+        retChk.addEventListener('change', () => {
+          playerFilter.showRetired = retChk.checked;
+          onReload();
+        });
+      }
       const form = document.getElementById('playerSearchForm');
       if (form) {
         form.addEventListener('submit', (e) => {
@@ -2714,9 +2686,16 @@
     if (activeCat && activeCat !== '全部') params.set('category', activeCat);
     if (playerFilter.teamId) params.set('team_id', String(playerFilter.teamId));
     if (playerFilter.q) params.set('q', playerFilter.q);
+    if (showRetired) params.set('include_retired', '1');
 
     const data = await apiFetch(`/api/public/players?${params.toString()}`);
-    const items = Array.isArray(data.items) ? data.items : [];
+    const rawItems = Array.isArray(data.items) ? data.items : [];
+    // 客户端再次按汉语拼音首字母排序，保障跨平台排序一致
+    const pinyinSort =
+      typeof Intl !== 'undefined' && Intl.Collator
+        ? new Intl.Collator('zh-Hans-CN-u-co-pinyin', { sensitivity: 'base' }).compare
+        : (a, b) => String(a).localeCompare(String(b), 'zh-CN');
+    const items = [...rawItems].sort((a, b) => pinyinSort(a.name || '', b.name || '') || a.id - b.id);
     const allTeams = Array.isArray(data.teams) ? data.teams : [];
     const careerScorers = Array.isArray(data.career_top_scorers) ? data.career_top_scorers : [];
 
@@ -3393,7 +3372,6 @@
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
               <span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span>
               <span class="badge ${r.status === '离任' ? 'badge-gray' : 'badge-green'}">${escapeHtml(r.status || '在任')}</span>
-              <span class="badge badge-gray">累计执裁 ${st.total_count || 0} 场 · ${st.tournaments_count || 0} 届赛事</span>
             </div>
             <h1 class="player-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(r.name)}</h1>
             ${r.notes ? `<p style="margin:0;font-size:14px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(r.notes)}</p>` : ''}
@@ -3427,10 +3405,7 @@
           (st.main_completed_count || 0) > 0
             ? `
               <article class="detail-card" style="margin-bottom:20px;">
-                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
-                  <h2 style="margin:0;font-size:18px;color:var(--xjtu-blue-dark);">主裁出牌统计</h2>
-                  <span style="font-size:12.5px;color:var(--text-muted);">基于担任主裁判的 ${st.main_completed_count} 场已完赛比赛</span>
-                </div>
+                <h2 style="margin:0 0 12px;font-size:18px;color:var(--xjtu-blue-dark);">主裁出牌统计</h2>
                 <div class="referee-cards-bar">
                   <div class="referee-card-metric">
                     <span class="referee-card-swatch is-yellow"></span>
@@ -3495,10 +3470,7 @@
         }
 
         <article class="detail-card">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
-            <h2 style="margin:0;font-size:19px;color:var(--xjtu-blue-dark);">执裁记录（${matches.length} 场）</h2>
-            <span style="font-size:12.5px;color:var(--text-muted);">按比赛时间由近及远排列</span>
-          </div>
+          <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">执裁记录（${matches.length} 场）</h2>
           ${
             matches.length
               ? `

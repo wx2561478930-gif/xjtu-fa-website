@@ -2616,6 +2616,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           total_reds: 0,
           pending_suspensions: 0,
           reason: '',
+          trigger_type: '',
           trigger_match: null,
         };
         disciplineState.set(key, st);
@@ -2624,6 +2625,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         st.total_reds += c.red;
         st.pending_suspensions += c.red;
         st.reason = c.second_yellow_red > 0 ? '双黄变一红停赛' : '红牌停赛';
+        st.trigger_type = 'red';
         st.trigger_match = makeMatchBrief(m);
       }
       if (c.yellow > 0) {
@@ -2634,6 +2636,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
           st.pending_suspensions += times;
           st.yellow_cycle = st.yellow_cycle % yellowThreshold;
           st.reason = `累计 ${yellowThreshold} 张黄牌停赛`;
+          st.trigger_type = 'yellow';
           st.trigger_match = makeMatchBrief(m);
         }
       }
@@ -2655,6 +2658,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
         team_logo: st.team_logo,
         matches_remaining: st.pending_suspensions,
         reason: st.reason,
+        trigger_type: st.trigger_type || (/红牌|双黄/.test(st.reason || '') ? 'red' : 'yellow'),
         trigger_match: st.trigger_match,
       });
     } else if (yellowThreshold > 1 && st.yellow_cycle === yellowThreshold - 1) {
