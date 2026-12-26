@@ -742,7 +742,7 @@
                       <td style="text-align:center;">
                         <img src="${escapeHtml(item.cover_image || '/assets/hero-default.svg')}" alt="封面" style="width:68px;height:42px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);display:inline-block;">
                       </td>
-                      <td style="max-width:260px;">
+                      <td class="admin-cell-left" style="max-width:260px;">
                         <strong>${escapeHtml(item.title)}</strong>
                       </td>
                       <td style="text-align:center;"><span class="badge ${getNewsBadgeClass(item.category)}">${escapeHtml(item.category)}</span></td>
@@ -1199,7 +1199,7 @@
                       .map(
                         (n) => `
                     <tr>
-                      <td style="max-width:340px;">
+                      <td class="admin-cell-left" style="max-width:340px;">
                         ${n.is_pinned ? '<span class="badge badge-gold" style="margin-right:4px;">置顶</span>' : ''}
                         <strong>${escapeHtml(n.title)}</strong>
                       </td>
@@ -1482,7 +1482,7 @@
                       .map(
                         (r) => `
                     <tr>
-                      <td style="max-width:300px;">
+                      <td class="admin-cell-left" style="max-width:300px;">
                         ${r.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">首页推荐</span>' : ''}
                         <strong>${escapeHtml(r.title)}</strong>
                       </td>
@@ -1784,7 +1784,7 @@
                       <td style="white-space:nowrap;text-align:center;">
                         <span class="${isOngoing ? 'badge-status-ongoing' : 'badge-status-finished'}">${isOngoing ? '进行中' : '已结束'}</span>
                       </td>
-                      <td style="max-width:260px;">
+                      <td class="admin-cell-left" style="max-width:260px;">
                         ${a.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">精选</span>' : ''}
                         <strong>${escapeHtml(a.title)}</strong>
                         <div style="font-size:12px;color:var(--text-muted);">${escapeHtml(a.event_type)}</div>

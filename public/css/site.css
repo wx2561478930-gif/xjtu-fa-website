@@ -6339,7 +6339,7 @@ a.ko-team-name:hover {
   border-left-color: #4da3ff;
 }
 
-/* ==================== 裁判员公开列表卡片（一级页面仅姓名、级别与状态） ==================== */
+/* ==================== 裁判员公开列表卡片（展示照片、姓名、级别与状态）与详情页细化组件 ==================== */
 .match-referee-card {
   text-decoration: none;
   color: inherit;
@@ -6355,8 +6355,8 @@ a.ko-team-name:hover {
 
 .referee-list-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
-  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(210px, 1fr));
+  gap: 16px;
 }
 
 .referee-simple-card {
@@ -6365,7 +6365,7 @@ a.ko-team-name:hover {
   align-items: center;
   justify-content: center;
   gap: 10px;
-  padding: 20px 16px;
+  padding: 20px 14px 18px;
   border-radius: var(--radius-md);
   border: 1px solid var(--border-color);
   background: #ffffff;
@@ -6382,8 +6382,17 @@ a.ko-team-name:hover {
   color: inherit;
 }
 
+.referee-simple-photo {
+  width: 84px;
+  height: 106px;
+  object-fit: cover;
+  border-radius: 10px;
+  border: 1px solid var(--border-color);
+  background: #f1f5f9;
+}
+
 .referee-simple-name {
-  font-size: 18px;
+  font-size: 17px;
   font-weight: 800;
   text-align: center;
 }
@@ -6392,18 +6401,134 @@ a.ko-team-name:hover {
   display: flex;
   align-items: center;
   justify-content: center;
-  gap: 8px;
+  gap: 6px;
   flex-wrap: wrap;
 }
 
-[data-theme="dark"] .referee-simple-card {
+.referee-stat-sub {
+  margin-top: 4px;
+  font-size: 11.5px;
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.referee-cards-bar {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+
+@media (max-width: 640px) {
+  .referee-cards-bar {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .referee-list-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 12px;
+  }
+}
+
+.referee-card-metric {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 14px 12px;
+  border-radius: var(--radius-sm);
+  border: 1px solid var(--border-color);
+  background: #f8fbff;
+}
+
+.referee-card-swatch {
+  width: 18px;
+  height: 24px;
+  border-radius: 3px;
+  flex-shrink: 0;
+  position: relative;
+}
+
+.referee-card-swatch.is-yellow {
+  background: #f59e0b;
+}
+
+.referee-card-swatch.is-red {
+  background: #ef4444;
+}
+
+.referee-card-swatch.is-2yr {
+  background: linear-gradient(135deg, #f59e0b 48%, #ef4444 52%);
+}
+
+.referee-card-num {
+  font-size: 22px;
+  font-weight: 900;
+  line-height: 1.1;
+  color: var(--text-primary);
+}
+
+.referee-card-lbl {
+  margin-top: 3px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.referee-tour-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+  gap: 12px;
+}
+
+.referee-tour-card {
+  display: flex;
+  flex-direction: column;
+  padding: 13px 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-sm);
+  background: #f8fbff;
+  text-decoration: none;
+  color: inherit;
+  transition: border-color var(--transition), background var(--transition), transform var(--transition);
+}
+
+.referee-tour-card:hover {
+  border-color: var(--xjtu-blue);
+  background: #eef5fc;
+  transform: translateY(-1px);
+  color: inherit;
+}
+
+.referee-tour-title {
+  font-size: 15px;
+  font-weight: 800;
+  color: var(--xjtu-blue-dark);
+  margin-bottom: 6px;
+}
+
+.referee-tour-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 12.5px;
+  color: var(--text-secondary);
+  flex-wrap: wrap;
+}
+
+[data-theme="dark"] .referee-simple-card,
+[data-theme="dark"] .referee-card-metric,
+[data-theme="dark"] .referee-tour-card {
   background: #18263d;
   border-color: #273b59;
   color: var(--text-primary);
 }
 
+[data-theme="dark"] .referee-tour-title {
+  color: #93c5fd;
+}
+
 [data-theme="dark"] .referee-simple-card:hover,
-[data-theme="dark"] .match-referee-card:hover {
+[data-theme="dark"] .match-referee-card:hover,
+[data-theme="dark"] .referee-tour-card:hover {
   background: #203352;
   border-color: #4da3ff;
 }

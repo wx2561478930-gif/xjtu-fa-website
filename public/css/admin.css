@@ -385,6 +385,16 @@
   justify-content: center;
 }
 
+.admin-table td.admin-cell-left {
+  text-align: left !important;
+}
+
+.admin-table td.admin-cell-left > div[style*="display:flex"],
+.admin-table td.admin-cell-left > div[style*="display: flex"],
+.admin-table td.admin-cell-left > div[style*="inline-flex"] {
+  justify-content: flex-start;
+}
+
 .admin-table td img {
   display: inline-block;
   vertical-align: middle;

@@ -192,6 +192,12 @@
     '全部状态': 'All Status',
     '全部级别': 'All Grades',
     '总执裁': 'Matches',
+    '执裁赛事': 'Competitions',
+    '主裁出牌统计': 'Cards Issued (as Referee)',
+    '直接红牌': 'Straight Red',
+    '场均出牌': 'Cards / Match',
+    '历届参与赛事': 'Competitions Officiated',
+    '按比赛时间由近及远排列': 'Sorted by newest first',
     '执裁记录': 'Officiated Matches',
     '← 返回裁判员列表': '← Back to Referees',
     '← 返回裁判员档案': '← Back to Referee Profile',
@@ -351,7 +357,7 @@
     '搜索公告标题或内容...': 'Search notices...',
     '搜索赛事名称、冠军或奖项...': 'Search competitions...',
     '搜索球队名称...': 'Search teams...',
-    '搜索姓名、学号或班级...': 'Search name, ID or class...',
+    '搜索球员姓名...': 'Search player name...',
     '搜索资料名称或说明...': 'Search resources...',
   };
 

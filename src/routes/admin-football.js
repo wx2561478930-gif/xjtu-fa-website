@@ -207,7 +207,7 @@ router.get('/teams', (req, res) => {
 router.get('/teams/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的球队 ID' });
-  const detail = getTeamDetail(id);
+  const detail = getTeamDetail(id, { includePrivate: true });
   if (!detail) return res.status(404).json({ error: '球队不存在' });
   return res.json({ item: detail });
 });
@@ -627,7 +627,7 @@ router.post('/players/batch-import', (req, res) => {
 router.get('/players/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的球员 ID' });
-  const detail = getPlayerDetail(id);
+  const detail = getPlayerDetail(id, { includePrivate: true });
   if (!detail) return res.status(404).json({ error: '球员不存在' });
   return res.json({ item: detail });
 });

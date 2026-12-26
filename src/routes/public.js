@@ -51,10 +51,23 @@ function safeJsonParse(raw, fallback) {
   }
 }
 
+const INTERNAL_SETTING_KEYS = new Set([
+  'auto_backup_config',
+  'admin_nav_labels',
+  'v400_logs_migrated_to_rinka1019',
+]);
+
 function getSiteSettingsObject() {
   const rows = db.all('SELECT key, value FROM site_settings');
   const map = {};
   for (const row of rows) {
+    if (
+      INTERNAL_SETTING_KEYS.has(row.key) ||
+      row.key.startsWith('admin_') ||
+      row.key.startsWith('internal_')
+    ) {
+      continue;
+    }
     map[row.key] = row.value;
   }
   map.about_departments_list = safeJsonParse(map.about_departments || '[]', []);
@@ -719,9 +732,8 @@ router.get('/players', (req, res) => {
     const params = [];
 
     if (q) {
-      where.push('(name LIKE ? OR student_id LIKE ? OR class_name LIKE ?)');
-      const like = `%${q}%`;
-      params.push(like, like, like);
+      where.push('name LIKE ?');
+      params.push(`%${q}%`);
     }
 
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
@@ -761,8 +773,6 @@ router.get('/players', (req, res) => {
       return {
         id,
         name: r.name,
-        student_id: r.student_id || '',
-        class_name: r.class_name || '',
         photo_url: r.photo_url || '',
         jersey_number: r.jersey_number || '',
         career_status: r.career_status || '现役',
@@ -847,7 +857,7 @@ router.get('/referees', (req, res) => {
     }
     const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
     const rows = db.all(
-      `SELECT id, name, level, status
+      `SELECT id, name, level, status, photo_url
        FROM referees
        ${whereSql}
        ORDER BY
@@ -883,6 +893,7 @@ router.get('/referees', (req, res) => {
         name: r.name || '',
         level: r.level || '校级裁判',
         status: r.status || '在任',
+        photo_url: r.photo_url || '',
       })),
       levels: levelRows.map((l) => l.level),
     };
@@ -966,11 +977,11 @@ router.get('/search', (req, res) => {
   const teamLookupMap = new Map(db.all('SELECT id, name, logo_url FROM teams').map((t) => [Number(t.id), t]));
   const players = db
     .all(
-      `SELECT id, name, student_id, class_name, photo_url, jersey_number, career_status, is_special_athlete, college_team_id, hometown_team_id, hometown_team_ids_json
+      `SELECT id, name, photo_url, jersey_number, career_status, is_special_athlete, college_team_id, hometown_team_id, hometown_team_ids_json
        FROM players
-       WHERE name LIKE ? OR student_id LIKE ? OR class_name LIKE ?
+       WHERE name LIKE ?
        ORDER BY id DESC LIMIT 12`,
-      [like, like, like]
+      [like]
     )
     .map((p) => {
       const st = playerStats.get(Number(p.id)) || { goals: 0, assists: 0, honors_count: 0 };
@@ -982,8 +993,6 @@ router.get('/search', (req, res) => {
       return {
         id: Number(p.id),
         name: p.name,
-        student_id: p.student_id || '',
-        class_name: p.class_name || '',
         photo_url: p.photo_url || '',
         jersey_number: p.jersey_number || '',
         career_status: p.career_status || '现役',
@@ -1001,7 +1010,7 @@ router.get('/search', (req, res) => {
 
   const referees = db
     .all(
-      `SELECT id, name, level, status FROM referees
+      `SELECT id, name, level, status, photo_url FROM referees
        WHERE name LIKE ? OR level LIKE ?
        ORDER BY CASE status WHEN '在任' THEN 0 ELSE 1 END, id ASC
        LIMIT 12`,
@@ -1012,6 +1021,7 @@ router.get('/search', (req, res) => {
       name: r.name || '',
       level: r.level || '校级裁判',
       status: r.status || '在任',
+      photo_url: r.photo_url || '',
     }));
 
   return res.json({ q, news, notices, resources, archives, teams, players, referees });

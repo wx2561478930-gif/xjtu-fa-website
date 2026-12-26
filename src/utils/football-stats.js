@@ -1460,7 +1460,8 @@ function getMatchDetail(matchId) {
   };
 }
 
-function getTeamDetail(teamId) {
+function getTeamDetail(teamId, options = {}) {
+  const includePrivate = Boolean(options && options.includePrivate);
   const row = db.get('SELECT * FROM teams WHERE id = ?', [teamId]);
   if (!row) return null;
 
@@ -1528,11 +1529,9 @@ function getTeamDetail(teamId) {
 
   const players = playerRows.map((p) => {
     const ps = playerStatsMap.get(Number(p.id)) || { goals: 0, assists: 0, honors_count: 0, yellow_cards: 0, red_cards: 0 };
-    return {
+    const item = {
       id: Number(p.id),
       name: p.name,
-      student_id: p.student_id,
-      class_name: p.class_name,
       photo_url: p.photo_url,
       jersey_number: p.jersey_number,
       career_status: p.career_status || '现役',
@@ -1543,6 +1542,11 @@ function getTeamDetail(teamId) {
       yellow_cards: ps.yellow_cards,
       red_cards: ps.red_cards,
     };
+    if (includePrivate) {
+      item.student_id = p.student_id || '';
+      item.class_name = p.class_name || '';
+    }
+    return item;
   });
 
   const tournaments = db.all(
@@ -1602,7 +1606,8 @@ function getTeamDetail(teamId) {
   };
 }
 
-function getPlayerDetail(playerId) {
+function getPlayerDetail(playerId, options = {}) {
+  const includePrivate = Boolean(options && options.includePrivate);
   const row = db.get('SELECT * FROM players WHERE id = ?', [playerId]);
   if (!row) return null;
 
@@ -1801,11 +1806,9 @@ function getPlayerDetail(playerId) {
     addArchTeamMatch(appsByArchTeam, k, Number(sr.match_id));
   }
 
-  return {
+  const detailObj = {
     id: Number(row.id),
     name: row.name,
-    student_id: row.student_id,
-    class_name: row.class_name,
     photo_url: row.photo_url,
     jersey_number: row.jersey_number,
     career_status: row.career_status || '现役',
@@ -1857,6 +1860,11 @@ function getPlayerDetail(playerId) {
       };
     }),
   };
+  if (includePrivate) {
+    detailObj.student_id = row.student_id || '';
+    detailObj.class_name = row.class_name || '';
+  }
+  return detailObj;
 }
 
 function getArchiveCompetitionData(archiveId, options = {}) {
@@ -1894,38 +1902,44 @@ function getArchiveCompetitionData(archiveId, options = {}) {
   for (const r of rosterRows) {
     const tid = Number(r.team_id);
     if (!rosterByTeam.has(tid)) rosterByTeam.set(tid, []);
-    rosterByTeam.get(tid).push({
+    const item = {
       id: Number(r.id),
       team_id: tid,
       player_id: Number(r.player_id),
       player_name: r.player_name,
-      student_id: r.student_id || '',
-      class_name: r.class_name || '',
       photo_url: r.photo_url || '',
       career_status: r.career_status || '现役',
       is_special_athlete: Number(r.is_special_athlete) === 1,
       is_captain: Number(r.is_captain) === 1,
       is_goalkeeper: Number(r.is_goalkeeper) === 1,
       jersey_number: r.jersey_number || r.default_jersey || '',
-    });
+    };
+    if (includePrivateContact) {
+      item.student_id = r.student_id || '';
+      item.class_name = r.class_name || '';
+    }
+    rosterByTeam.get(tid).push(item);
   }
 
   const officialsByTeam = new Map();
   for (const o of officialRows) {
     const tid = Number(o.team_id);
     if (!officialsByTeam.has(tid)) officialsByTeam.set(tid, []);
-    officialsByTeam.get(tid).push({
+    const offItem = {
       id: Number(o.id),
       archive_id: Number(o.archive_id),
       team_id: tid,
       role: o.role || '领队',
       name: o.name || '',
-      student_id: o.student_id || '',
-      class_name: o.class_name || '',
-      contact: includePrivateContact ? (o.contact || '') : '',
       photo_url: o.photo_url || '',
       sort_order: Number(o.sort_order || 0),
-    });
+    };
+    if (includePrivateContact) {
+      offItem.student_id = o.student_id || '';
+      offItem.class_name = o.class_name || '';
+      offItem.contact = o.contact || '';
+    }
+    officialsByTeam.get(tid).push(offItem);
   }
 
   const enrolledMap = new Map();
@@ -2802,7 +2816,7 @@ function getPublicCalendarData(filters = {}) {
   };
 }
 
-// 公开裁判员详情与历史执裁场次（严格不暴露学号与联系方式等隐私字段）
+// 公开裁判员详情与历史执裁场次（严格不暴露学号与联系方式等隐私字段；执裁记录严格按时间从近到远排列）
 function getPublicRefereeDetail(refereeId) {
   const rid = Number(refereeId);
   if (!Number.isInteger(rid) || rid <= 0) return null;
@@ -2814,20 +2828,50 @@ function getPublicRefereeDetail(refereeId) {
 
   const rawMatches = db.all(
     `SELECT * FROM matches
-     WHERE referee_id = ? OR assistant_referee_1_id = ? OR assistant_referee_2_id = ? OR fourth_official_id = ?
-     ORDER BY match_time DESC, id DESC`,
+     WHERE referee_id = ? OR assistant_referee_1_id = ? OR assistant_referee_2_id = ? OR fourth_official_id = ?`,
     [rid, rid, rid, rid]
   );
   const enriched = enrichMatchesList(rawMatches);
+
+  // 严格按比赛时间从近到远排序（空时间排最后，同时间按 id 倒序）
+  const parseTimeKey = (str) => {
+    const s = String(str || '').trim();
+    if (!s) return -1;
+    const normalized = s.replace(/\//g, '-').replace(' ', 'T');
+    const ms = Date.parse(normalized);
+    if (!Number.isNaN(ms)) return ms;
+    return 0;
+  };
+  enriched.sort((a, b) => {
+    const ta = parseTimeKey(a.match_time);
+    const tb = parseTimeKey(b.match_time);
+    if (tb !== ta) return tb - ta;
+    const cmp = String(b.match_time || '').localeCompare(String(a.match_time || ''));
+    if (cmp !== 0) return cmp;
+    return Number(b.id) - Number(a.id);
+  });
+
+  const archStatusMap = new Map(
+    db.all('SELECT id, event_status FROM archives').map((a) => [Number(a.id), a.event_status || '已结束'])
+  );
 
   let mainCount = 0;
   let ar1Count = 0;
   let ar2Count = 0;
   let fourthCount = 0;
+  let completedCount = 0;
+  let upcomingCount = 0;
+  let mainCompletedCount = 0;
+  let yellowIssued = 0;
+  let secondYellowRedIssued = 0;
+  let redIssued = 0;
+
+  const tourMap = new Map();
 
   const matches = enriched.map((m) => {
     const roles = [];
-    if (Number(m.referee_id) === rid) {
+    const isMain = Number(m.referee_id) === rid;
+    if (isMain) {
       roles.push('主裁判');
       mainCount += 1;
     }
@@ -2843,11 +2887,57 @@ function getPublicRefereeDetail(refereeId) {
       roles.push('第四官员');
       fourthCount += 1;
     }
+
+    if (m.status === 'completed') {
+      completedCount += 1;
+      if (isMain) {
+        mainCompletedCount += 1;
+        for (const ev of m.events || []) {
+          if (ev.event_type === 'yellow_card') yellowIssued += 1;
+          else if (ev.event_type === 'second_yellow_red') secondYellowRedIssued += 1;
+          else if (ev.event_type === 'red_card') redIssued += 1;
+        }
+      }
+    } else {
+      upcomingCount += 1;
+    }
+
+    if (m.archive_id) {
+      if (!tourMap.has(m.archive_id)) {
+        tourMap.set(m.archive_id, {
+          archive_id: m.archive_id,
+          archive_title: m.archive_title || '校园足球赛事',
+          academic_year: m.academic_year || '',
+          event_status: archStatusMap.get(m.archive_id) || '已结束',
+          matches_count: 0,
+          roles_set: new Set(),
+        });
+      }
+      const tEntry = tourMap.get(m.archive_id);
+      tEntry.matches_count += 1;
+      roles.forEach((rl) => tEntry.roles_set.add(rl));
+    }
+
     return {
       ...m,
       referee_role: roles.join(' / '),
     };
   });
+
+  const roleOrder = { 主裁判: 1, 第一助理裁判: 2, 第二助理裁判: 3, 第四官员: 4 };
+  const tournaments = Array.from(tourMap.values())
+    .map((t) => ({
+      archive_id: t.archive_id,
+      archive_title: t.archive_title,
+      academic_year: t.academic_year,
+      event_status: t.event_status,
+      matches_count: t.matches_count,
+      roles: Array.from(t.roles_set).sort((a, b) => (roleOrder[a] || 9) - (roleOrder[b] || 9)),
+    }))
+    .sort((a, b) => String(b.academic_year).localeCompare(String(a.academic_year)) || b.archive_id - a.archive_id);
+
+  const totalCardsIssued = yellowIssued + secondYellowRedIssued + redIssued;
+  const avgCardsPerMatch = mainCompletedCount > 0 ? Number((totalCardsIssued / mainCompletedCount).toFixed(2)) : 0;
 
   return {
     id: Number(row.id),
@@ -2863,7 +2953,16 @@ function getPublicRefereeDetail(refereeId) {
       assistant_count: ar1Count + ar2Count,
       fourth_count: fourthCount,
       total_count: matches.length,
+      completed_count: completedCount,
+      upcoming_count: upcomingCount,
+      tournaments_count: tournaments.length,
+      main_completed_count: mainCompletedCount,
+      yellow_cards_issued: yellowIssued,
+      second_yellow_red_issued: secondYellowRedIssued,
+      red_cards_issued: redIssued,
+      avg_cards_per_match: avgCardsPerMatch,
     },
+    tournaments,
     matches,
   };
 }

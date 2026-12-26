@@ -498,8 +498,8 @@
     `;
   }
 
-  /* ---------- 2. 比赛卡片（仅未开始标注、上方居中数字场序、去底部提示条、点击卡片直达比赛详情） ---------- */
-  function renderMatchCard(m, showArchiveLink = false, showOutcome = false) {
+  /* ---------- 2. 比赛卡片（仅未开始标注、上方居中数字场序、可选执裁职务徽标、点击卡片直达比赛详情） ---------- */
+  function renderMatchCard(m, showArchiveLink = false, showOutcome = false, extraRoleLabel = '') {
     const isCompleted = m.status === 'completed';
     const hasPen =
       isCompleted &&
@@ -515,11 +515,16 @@
       outcomeHtml = `<span class="outcome-pill ${cls}">${labelMap[m.outcome] || '未赛'}</span>`;
     }
 
+    const roleBadgeHtml = extraRoleLabel
+      ? `<span class="badge ${String(extraRoleLabel).includes('主裁判') ? 'badge-gold' : 'badge-green'}">${escapeHtml(extraRoleLabel)}</span>`
+      : '';
+
     return `
       <a href="#/matches/${m.id}" class="match-card match-card-link">
         <div class="match-card-head match-card-head-3col">
           <div class="match-card-head-left">
             ${outcomeHtml}
+            ${roleBadgeHtml}
             ${showArchiveLink && m.archive_title ? `<span style="font-weight:700;color:var(--xjtu-blue);">${escapeHtml(m.archive_title)}</span>` : ''}
             ${m.stage ? `<span class="badge badge-gray">${escapeHtml(m.stage)}</span>` : ''}
             ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
@@ -2026,7 +2031,7 @@
                           ${renderJerseyBadge(p.jersey_number, true)}<span class="player-name-text">${escapeHtml(p.player_name)}</span>${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete, isCaptain: p.is_captain, isGoalkeeper: p.is_goalkeeper })}
                         </div>
                         <div style="font-size:12px;color:var(--text-muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">
-                          ${escapeHtml(p.class_name || '') || '参赛球员'}
+                          ${escapeHtml(p.career_status || '现役')}
                         </div>
                       </div>
                     </a>
@@ -2669,7 +2674,7 @@
                   .join('')}
               </div>
               <form class="filter-search" id="playerSearchForm">
-                <input type="search" class="form-input" id="playerSearchInput" value="${escapeHtml(playerFilter.q || '')}" placeholder="搜索姓名、学号或班级...">
+                <input type="search" class="form-input" id="playerSearchInput" value="${escapeHtml(playerFilter.q || '')}" placeholder="搜索球员姓名...">
                 <button type="submit" class="btn btn-primary btn-sm">筛选</button>
               </form>
             </div>
@@ -2825,10 +2830,6 @@
             <h1 style="margin:0 0 8px;font-size:26px;font-weight:900;display:flex;align-items:center;gap:9px;flex-wrap:wrap;">
               ${renderJerseyBadge(p.jersey_number)}<span class="player-name-text">${escapeHtml(p.name)}</span>${renderPlayerRoleBadges({ isSpecial: p.is_special_athlete })}
             </h1>
-            <div style="display:flex;gap:18px;flex-wrap:wrap;font-size:14px;color:var(--text-secondary);margin-bottom:8px;">
-              ${p.student_id ? `<span><strong>学号：</strong>${escapeHtml(p.student_id)}</span>` : ''}
-              ${p.class_name ? `<span><strong>所属班级：</strong>${escapeHtml(p.class_name)}</span>` : ''}
-            </div>
             ${p.bio ? `<p style="margin:0;font-size:14px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(p.bio)}</p>` : ''}
           </div>
         </div>
@@ -3264,11 +3265,12 @@
     }
   }
 
-  /* ==================== 8. 裁判员中心（一级页面仅展示姓名、级别和状态，点击查看详情） ==================== */
+  /* ==================== 8. 裁判员中心（一级页面展示照片、姓名、级别和状态；二级档案页精细化统计与时间倒序执裁记录） ==================== */
   function renderRefereeSimpleCard(r) {
     const isInactive = r.status === '离任';
     return `
       <a href="#/referees/${r.id}" class="referee-simple-card">
+        <img src="${escapeHtml(r.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(r.name)}" class="referee-simple-photo" loading="lazy">
         <div class="referee-simple-name player-name-text">${escapeHtml(r.name)}</div>
         <div class="referee-simple-badges">
           <span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span>
@@ -3359,9 +3361,24 @@
     const data = await apiFetch(`/api/public/referees/${refereeId}`);
     const r = data.item;
     const st = r.stats || {};
+    const tournaments = Array.isArray(r.tournaments) ? r.tournaments : [];
     const matches = Array.isArray(r.matches) ? r.matches : [];
     const backHref = (returnInfo && returnInfo.href) || '#/referees';
     const backLabel = (returnInfo && returnInfo.label) || '← 返回裁判员列表';
+
+    const initSlice = matches.slice(0, INITIAL_MATCHES_VISIBLE);
+    const remainCount = matches.length - initSlice.length;
+
+    const assistantSub =
+      (st.assistant_1_count || 0) > 0 || (st.assistant_2_count || 0) > 0
+        ? `一助 ${st.assistant_1_count || 0} · 二助 ${st.assistant_2_count || 0}`
+        : '';
+    const totalSub =
+      (st.upcoming_count || 0) > 0
+        ? `已完赛 ${st.completed_count || 0} · 待执裁 ${st.upcoming_count || 0}`
+        : st.completed_count
+        ? `已完赛 ${st.completed_count} 场`
+        : '';
 
     mainEl.innerHTML = `
       <div class="container detail-container">
@@ -3376,49 +3393,126 @@
             <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
               <span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span>
               <span class="badge ${r.status === '离任' ? 'badge-gray' : 'badge-green'}">${escapeHtml(r.status || '在任')}</span>
+              <span class="badge badge-gray">累计执裁 ${st.total_count || 0} 场 · ${st.tournaments_count || 0} 届赛事</span>
             </div>
             <h1 class="player-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(r.name)}</h1>
             ${r.notes ? `<p style="margin:0;font-size:14px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(r.notes)}</p>` : ''}
           </div>
         </div>
 
-        <div class="team-stats-strip" style="margin-bottom:20px;">
-          <div class="team-stat-box">
-            <div class="team-stat-num">${st.total_count || 0}</div>
-            <div class="team-stat-lbl">总执裁</div>
+        <div class="football-stat-grid referee-stat-grid" style="margin-bottom:20px;">
+          <div class="football-stat-box">
+            <div class="football-stat-val">${st.total_count || 0}</div>
+            <div class="football-stat-label">总执裁${totalSub ? `<div class="referee-stat-sub">${escapeHtml(totalSub)}</div>` : ''}</div>
           </div>
-          <div class="team-stat-box">
-            <div class="team-stat-num" style="color:var(--xjtu-blue);">${st.main_count || 0}</div>
-            <div class="team-stat-lbl">主裁判</div>
+          <div class="football-stat-box" style="border-top-color:#d97706;">
+            <div class="football-stat-val" style="color:#b45309;">${st.main_count || 0}</div>
+            <div class="football-stat-label">主裁判</div>
           </div>
-          <div class="team-stat-box">
-            <div class="team-stat-num">${st.assistant_count || 0}</div>
-            <div class="team-stat-lbl">助理裁判</div>
+          <div class="football-stat-box" style="border-top-color:#15803d;">
+            <div class="football-stat-val" style="color:#15803d;">${st.assistant_count || 0}</div>
+            <div class="football-stat-label">助理裁判${assistantSub ? `<div class="referee-stat-sub">${escapeHtml(assistantSub)}</div>` : ''}</div>
           </div>
-          <div class="team-stat-box">
-            <div class="team-stat-num">${st.fourth_count || 0}</div>
-            <div class="team-stat-lbl">第四官员</div>
+          <div class="football-stat-box">
+            <div class="football-stat-val">${st.fourth_count || 0}</div>
+            <div class="football-stat-label">第四官员</div>
+          </div>
+          <div class="football-stat-box" style="border-top-color:#64748b;">
+            <div class="football-stat-val">${st.tournaments_count || 0}</div>
+            <div class="football-stat-label">执裁赛事</div>
           </div>
         </div>
 
-        <article class="detail-card">
-          <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">执裁记录（${matches.length} 场）</h2>
-          ${
-            matches.length
-              ? `<div class="match-card-list">
-                  ${matches
-                    .map(
-                      (m) => `
-                    <div style="display:flex;flex-direction:column;gap:6px;">
-                      <div style="display:flex;align-items:center;gap:8px;">
-                        <span class="badge ${m.referee_role && m.referee_role.includes('主裁判') ? 'badge-gold' : 'badge-blue'}">${escapeHtml(m.referee_role || '裁判员')}</span>
-                      </div>
-                      ${renderMatchCard(m, true, true)}
+        ${
+          (st.main_completed_count || 0) > 0
+            ? `
+              <article class="detail-card" style="margin-bottom:20px;">
+                <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:12px;">
+                  <h2 style="margin:0;font-size:18px;color:var(--xjtu-blue-dark);">主裁出牌统计</h2>
+                  <span style="font-size:12.5px;color:var(--text-muted);">基于担任主裁判的 ${st.main_completed_count} 场已完赛比赛</span>
+                </div>
+                <div class="referee-cards-bar">
+                  <div class="referee-card-metric">
+                    <span class="referee-card-swatch is-yellow"></span>
+                    <div>
+                      <div class="referee-card-num">${st.yellow_cards_issued || 0}</div>
+                      <div class="referee-card-lbl">黄牌</div>
                     </div>
+                  </div>
+                  <div class="referee-card-metric">
+                    <span class="referee-card-swatch is-2yr"></span>
+                    <div>
+                      <div class="referee-card-num">${st.second_yellow_red_issued || 0}</div>
+                      <div class="referee-card-lbl">双黄变一红</div>
+                    </div>
+                  </div>
+                  <div class="referee-card-metric">
+                    <span class="referee-card-swatch is-red"></span>
+                    <div>
+                      <div class="referee-card-num">${st.red_cards_issued || 0}</div>
+                      <div class="referee-card-lbl">直接红牌</div>
+                    </div>
+                  </div>
+                  <div class="referee-card-metric">
+                    <div>
+                      <div class="referee-card-num" style="color:var(--xjtu-blue);">${Number(st.avg_cards_per_match || 0).toFixed(2)}</div>
+                      <div class="referee-card-lbl">场均出牌</div>
+                    </div>
+                  </div>
+                </div>
+              </article>
+            `
+            : ''
+        }
+
+        ${
+          tournaments.length
+            ? `
+              <article class="detail-card" style="margin-bottom:20px;">
+                <h2 style="margin:0 0 14px;font-size:18px;color:var(--xjtu-blue-dark);">历届参与赛事（${tournaments.length} 届）</h2>
+                <div class="referee-tour-grid">
+                  ${tournaments
+                    .map(
+                      (tr) => `
+                    <a href="#/archives/${tr.archive_id}" class="referee-tour-card">
+                      <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:6px;">
+                        ${renderArchiveStatusBadge(tr.event_status || '已结束')}
+                        <span class="badge badge-blue">${escapeHtml(tr.academic_year || '')}</span>
+                      </div>
+                      <div class="referee-tour-title">${escapeHtml(tr.archive_title)}</div>
+                      <div class="referee-tour-meta">
+                        <span>执裁 <strong>${tr.matches_count}</strong> 场</span>
+                        <span>${escapeHtml((tr.roles || []).join('、'))}</span>
+                      </div>
+                    </a>
                   `
                     )
                     .join('')}
-                </div>`
+                </div>
+              </article>
+            `
+            : ''
+        }
+
+        <article class="detail-card">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+            <h2 style="margin:0;font-size:19px;color:var(--xjtu-blue-dark);">执裁记录（${matches.length} 场）</h2>
+            <span style="font-size:12.5px;color:var(--text-muted);">按比赛时间由近及远排列</span>
+          </div>
+          ${
+            matches.length
+              ? `
+                <div class="match-card-list" id="refMatchListMount">
+                  ${initSlice.map((m) => renderMatchCard(m, true, false, m.referee_role || '')).join('')}
+                </div>
+                ${
+                  remainCount > 0
+                    ? `<div id="refMatchesMoreWrap" style="margin-top:14px;text-align:center;">
+                        <button type="button" class="btn btn-outline btn-sm" id="loadMoreRefMatchesBtn">查看更多（还有 ${remainCount} 场）</button>
+                      </div>`
+                    : ''
+                }
+              `
               : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无执裁场次记录</p>'
           }
         </article>
@@ -3434,6 +3528,29 @@
           showToast('分享链接已复制，可直接发送至微信或 QQ', 'success');
         } catch (_) {
           window.prompt('复制以下链接分享：', url);
+        }
+      });
+    }
+
+    const moreBtn = document.getElementById('loadMoreRefMatchesBtn');
+    const listMount = document.getElementById('refMatchListMount');
+    const moreWrap = document.getElementById('refMatchesMoreWrap');
+    if (moreBtn && listMount && matches.length > INITIAL_MATCHES_VISIBLE) {
+      let shown = INITIAL_MATCHES_VISIBLE;
+      moreBtn.addEventListener('click', () => {
+        const nextSlice = matches.slice(shown, shown + LOAD_MORE_MATCHES_STEP);
+        if (nextSlice.length) {
+          listMount.insertAdjacentHTML(
+            'beforeend',
+            nextSlice.map((m) => renderMatchCard(m, true, false, m.referee_role || '')).join('')
+          );
+          shown += nextSlice.length;
+        }
+        const remain = matches.length - shown;
+        if (remain > 0) {
+          moreBtn.textContent = `查看更多（还有 ${remain} 场）`;
+        } else if (moreWrap) {
+          moreWrap.innerHTML = `<span style="font-size:12.5px;color:var(--text-muted);">已展示全部 ${matches.length} 场执裁记录</span>`;
         }
       });
     }
