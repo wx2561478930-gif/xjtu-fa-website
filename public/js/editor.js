@@ -229,14 +229,14 @@
     fileInput.addEventListener('change', async () => {
       const file = fileInput.files && fileInput.files[0];
       if (!file) return;
-      showToast('正在压缩并上传图片...', 'info', 2000);
       try {
-        const res = await uploadImageWithCompress(file, 1600);
+        const res = await uploadImageWithCompress(file, 1600, { aspect: null, title: '裁剪正文插图' });
         restoreSelection();
         const safeUrl = res.url.replace(/"/g, '&quot;');
         document.execCommand('insertHTML', false, `<p><img src="${safeUrl}" alt="配图"></p>`);
         showToast('图片已上传并插入正文', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '图片上传失败', 'error');
       }
     });

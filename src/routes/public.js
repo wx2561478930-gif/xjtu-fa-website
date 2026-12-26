@@ -13,6 +13,7 @@ const {
   getMatchDetail,
   getTeamDetail,
   getPlayerDetail,
+  getPublicRefereeDetail,
   getArchiveCompetitionData,
   getPublicCalendarData,
 } = require('../utils/football-stats');
@@ -822,11 +823,90 @@ router.get('/players/:id', (req, res) => {
   return res.json({ item: detail });
 });
 
+// 裁判员公开列表（一级页面仅展示姓名、级别和状态，不暴露隐私字段）
+router.get('/referees', (req, res) => {
+  const status = String(req.query.status || '').trim();
+  const level = String(req.query.level || '').trim();
+  const q = String(req.query.q || '').trim();
+
+  const buildResult = () => {
+    const where = [];
+    const params = [];
+    if (status && status !== '全部') {
+      where.push('status = ?');
+      params.push(status);
+    }
+    if (level && level !== '全部') {
+      where.push('level = ?');
+      params.push(level);
+    }
+    if (q) {
+      where.push('(name LIKE ? OR level LIKE ?)');
+      const like = `%${q}%`;
+      params.push(like, like);
+    }
+    const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+    const rows = db.all(
+      `SELECT id, name, level, status
+       FROM referees
+       ${whereSql}
+       ORDER BY
+         CASE status WHEN '在任' THEN 0 ELSE 1 END,
+         CASE level
+           WHEN '国家级裁判' THEN 1
+           WHEN '国家一级裁判' THEN 2
+           WHEN '国家二级裁判' THEN 3
+           WHEN '国家三级裁判' THEN 4
+           WHEN '校级裁判' THEN 5
+           WHEN '实习裁判' THEN 6
+           ELSE 9
+         END,
+         id ASC`,
+      params
+    );
+    const levelRows = db.all(
+      `SELECT DISTINCT level FROM referees WHERE level != ''
+       ORDER BY
+         CASE level
+           WHEN '国家级裁判' THEN 1
+           WHEN '国家一级裁判' THEN 2
+           WHEN '国家二级裁判' THEN 3
+           WHEN '国家三级裁判' THEN 4
+           WHEN '校级裁判' THEN 5
+           WHEN '实习裁判' THEN 6
+           ELSE 9
+         END, level ASC`
+    );
+    return {
+      items: rows.map((r) => ({
+        id: Number(r.id),
+        name: r.name || '',
+        level: r.level || '校级裁判',
+        status: r.status || '在任',
+      })),
+      levels: levelRows.map((l) => l.level),
+    };
+  };
+
+  return res.json(q ? buildResult() : getCached(`referees:${status || 'all'}:${level || 'all'}`, buildResult));
+});
+
+// 单个裁判员公开详情（含照片、级别、状态与历史执裁场次）
+router.get('/referees/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的裁判员 ID' });
+  }
+  const detail = getCached(`referee:${id}`, () => getPublicRefereeDetail(id));
+  if (!detail) return res.status(404).json({ error: '裁判员不存在' });
+  return res.json({ item: detail });
+});
+
 // 全站跨板块搜索
 router.get('/search', (req, res) => {
   const q = String(req.query.q || '').trim();
   if (!q) {
-    return res.json({ q: '', news: [], notices: [], resources: [], archives: [], teams: [], players: [] });
+    return res.json({ q: '', news: [], notices: [], resources: [], archives: [], teams: [], players: [], referees: [] });
   }
   const like = `%${q}%`;
 
@@ -919,7 +999,22 @@ router.get('/search', (req, res) => {
       };
     });
 
-  return res.json({ q, news, notices, resources, archives, teams, players });
+  const referees = db
+    .all(
+      `SELECT id, name, level, status FROM referees
+       WHERE name LIKE ? OR level LIKE ?
+       ORDER BY CASE status WHEN '在任' THEN 0 ELSE 1 END, id ASC
+       LIMIT 12`,
+      [like, like]
+    )
+    .map((r) => ({
+      id: Number(r.id),
+      name: r.name || '',
+      level: r.level || '校级裁判',
+      status: r.status || '在任',
+    }));
+
+  return res.json({ q, news, notices, resources, archives, teams, players, referees });
 });
 
 module.exports = router;

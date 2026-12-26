@@ -9,6 +9,7 @@
     formatDateTime,
     formatBytes,
     showToast,
+    copyText,
     uploadImageWithCompress,
     uploadRawFile,
   } = window.AppApi;
@@ -1095,13 +1096,13 @@
     coverInput.addEventListener('change', async () => {
       const file = coverInput.files && coverInput.files[0];
       if (!file) return;
-      showToast('正在压缩并上传封面...', 'info', 2000);
       try {
-        const res = await uploadImageWithCompress(file, 1920);
+        const res = await uploadImageWithCompress(file, 1920, { aspect: 16 / 9, title: '裁剪新闻封面' });
         document.getElementById('nwCoverUrl').value = res.url;
         document.getElementById('nwCoverPreview').src = res.url;
         showToast('新闻封面上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '封面上传失败', 'error');
       }
     });
@@ -2151,13 +2152,13 @@
     coverInput.addEventListener('change', async () => {
       const file = coverInput.files && coverInput.files[0];
       if (!file) return;
-      showToast('正在压缩并上传封面...', 'info', 2000);
       try {
-        const res = await uploadImageWithCompress(file, 1600);
+        const res = await uploadImageWithCompress(file, 1600, { aspect: 16 / 9, title: '裁剪赛事封面' });
         document.getElementById('arCoverUrl').value = res.url;
         document.getElementById('arCoverPreview').src = res.url;
         showToast('封面上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '封面上传失败', 'error');
       }
     });
@@ -2206,17 +2207,19 @@
     galInput.addEventListener('change', async () => {
       const files = Array.from(galInput.files || []);
       if (!files.length) return;
-      showToast(`正在压缩并上传 ${files.length} 张照片...`, 'info', 2500);
+      let uploaded = 0;
       for (const file of files) {
         try {
-          const res = await uploadImageWithCompress(file, 1600);
+          const res = await uploadImageWithCompress(file, 1600, { aspect: null, title: `裁剪图集照片：${file.name}` });
           gallery.push({ url: res.url, caption: '' });
+          uploaded += 1;
         } catch (err) {
+          if (err && err.cancelled) continue;
           showToast(`${file.name} 上传失败：${err.message}`, 'error');
         }
       }
       renderGalleryEditor();
-      showToast('照片上传处理完成', 'success');
+      if (uploaded > 0) showToast(`已成功上传 ${uploaded} 张照片`, 'success');
     });
 
     document.getElementById('arCancelBtn').addEventListener('click', closeModal);
@@ -2565,7 +2568,7 @@
     const introEditor = window.RichEditor.create(document.getElementById('stIntroEditor'), s.about_intro || '');
     const historyEditor = window.RichEditor.create(document.getElementById('stHistoryEditor'), s.about_history || '');
 
-    function bindImgUploader(btnId, fileId, urlId, prevId, maxEdge, onSuccess) {
+    function bindImgUploader(btnId, fileId, urlId, prevId, maxEdge, onSuccess, cropOpts = null) {
       const fileEl = document.getElementById(fileId);
       document.getElementById(btnId).addEventListener('click', () => {
         fileEl.value = '';
@@ -2574,14 +2577,14 @@
       fileEl.addEventListener('change', async () => {
         const file = fileEl.files && fileEl.files[0];
         if (!file) return;
-        showToast('正在上传图片...', 'info', 1800);
         try {
-          const res = await uploadImageWithCompress(file, maxEdge);
+          const res = await uploadImageWithCompress(file, maxEdge, cropOpts);
           document.getElementById(urlId).value = res.url;
           document.getElementById(prevId).src = res.url;
           if (typeof onSuccess === 'function') onSuccess(res.url);
           showToast('上传成功，请点击顶部「保存全部设置」生效', 'success');
         } catch (err) {
+          if (err && err.cancelled) return;
           showToast(err.message || '上传失败', 'error');
         }
       });
@@ -2637,16 +2640,16 @@
       probe.src = curImg;
     };
 
-    bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512, (url) => applyAdminLogo(url));
-    bindImgUploader('stNameImgBtn', 'stNameImgFile', 'stNameImgUrl', 'stNameImgPrev', 1600);
+    bindImgUploader('stLogoBtn', 'stLogoFile', 'stLogoUrl', 'stLogoPrev', 512, (url) => applyAdminLogo(url), { aspect: 1, title: '裁剪协会会徽' });
+    bindImgUploader('stNameImgBtn', 'stNameImgFile', 'stNameImgUrl', 'stNameImgPrev', 1600, null, { aspect: null, title: '裁剪协会名称图片' });
     bindImgUploader('stHeaderBgImgBtn', 'stHeaderBgImgFile', 'stHeaderBgImgUrl', 'stHeaderBgImgPrev', 1920, () => {
       const p = document.getElementById('stHeaderBgImgPrev');
       if (p) p.style.opacity = '1';
       refreshHeaderBgDetection();
-    });
-    bindImgUploader('stHeroBtn', 'stHeroFile', 'stHeroUrl', 'stHeroPrev', 1920);
-    bindImgUploader('stQrWxBtn', 'stQrWxFile', 'stQrWxUrl', 'stQrWxPrev', 800);
-    bindImgUploader('stQrGrpBtn', 'stQrGrpFile', 'stQrGrpUrl', 'stQrGrpPrev', 800);
+    }, { aspect: null, title: '裁剪页首背景图片' });
+    bindImgUploader('stHeroBtn', 'stHeroFile', 'stHeroUrl', 'stHeroPrev', 1920, null, { aspect: 16 / 9, title: '裁剪默认展板底图' });
+    bindImgUploader('stQrWxBtn', 'stQrWxFile', 'stQrWxUrl', 'stQrWxPrev', 800, null, { aspect: 1, title: '裁剪公众号二维码' });
+    bindImgUploader('stQrGrpBtn', 'stQrGrpFile', 'stQrGrpUrl', 'stQrGrpPrev', 800, null, { aspect: 1, title: '裁剪交流群二维码' });
 
     bgColorPicker.addEventListener('input', () => {
       bgColorText.value = bgColorPicker.value;
@@ -2731,7 +2734,7 @@
       const f = addHlFile.files && addHlFile.files[0];
       if (!f) return;
       try {
-        const res = await uploadImageWithCompress(f, 800);
+        const res = await uploadImageWithCompress(f, 800, { aspect: 1, title: '裁剪页首扩展标识' });
         headerExtraLogos.push({
           image_url: res.url,
           title: (res.originalName || f.name || '').replace(/\.[^.]+$/, ''),
@@ -2740,6 +2743,7 @@
         renderHeaderExtraLogosEditor();
         showToast('标识上传成功，请点击顶部「保存全部设置」生效', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '上传失败', 'error');
       }
     });
@@ -3349,12 +3353,12 @@
       const arr = getTargetFilesArray(scopeKey);
       const list = Array.from(files || []);
       if (!list.length) return;
-      showToast(`正在上传 ${list.length} 个文件...`, 'info', 2500);
+      let uploaded = 0;
       for (const file of list) {
         try {
           const isImg = (file.type && file.type.startsWith('image/')) || /\.(jpg|jpeg|png|webp|gif)$/i.test(file.name || '');
           if (isImg) {
-            const res = await uploadImageWithCompress(file, 1920);
+            const res = await uploadImageWithCompress(file, 1920, { aspect: null, title: `裁剪协会标识：${file.name}` });
             const cleanName = (res.originalName || file.name || '标识图片').replace(/\.[^.]+$/, '');
             arr.push({
               title: cleanName,
@@ -3365,6 +3369,7 @@
               file_ext: (file.name.split('.').pop() || 'IMG').toUpperCase(),
               file_size: res.size || 0,
             });
+            uploaded += 1;
           } else {
             const res = await uploadRawFile(file);
             arr.push({
@@ -3376,12 +3381,14 @@
               file_ext: res.ext || 'FILE',
               file_size: res.size || 0,
             });
+            uploaded += 1;
           }
         } catch (err) {
+          if (err && err.cancelled) continue;
           showToast(`${file.name} 上传失败：${err.message}`, 'error');
         }
       }
-      showToast('上传完成，请点击顶部「保存全部」生效', 'success');
+      if (uploaded > 0) showToast(`已上传 ${uploaded} 个文件，请点击顶部「保存全部」生效`, 'success');
       renderIdentityUI();
     }
 
@@ -4128,37 +4135,52 @@
           ${
             mediaReport.orphanFiles && mediaReport.orphanFiles.length
               ? `
-                <details>
-                  <summary style="cursor:pointer;font-weight:700;color:var(--xjtu-blue);font-size:13.5px;margin-bottom:10px;">展开查看 ${mediaReport.orphanFiles.length} 个未引用文件清单</summary>
+                <details open>
+                  <summary style="cursor:pointer;font-weight:700;color:var(--xjtu-blue);font-size:13.5px;margin-bottom:10px;">展开查看 ${mediaReport.orphanFiles.length} 个未引用文件清单（点击缩略图或「查看详情」可预览原图与详细信息）</summary>
                   <div class="table-responsive" style="margin-top:8px;">
                     <table class="admin-table">
                       <thead>
                         <tr>
-                          <th>文件路径</th>
-                          <th style="text-align:center;">目录</th>
-                          <th style="text-align:center;">大小</th>
-                          <th style="text-align:center;">更新时间</th>
-                          <th style="text-align:center;">操作</th>
+                          <th>内容预览</th>
+                          <th>文件名 / 路径</th>
+                          <th>目录</th>
+                          <th>大小</th>
+                          <th>更新时间</th>
+                          <th>操作</th>
                         </tr>
                       </thead>
                       <tbody>
                         ${mediaReport.orphanFiles
                           .slice(0, 100)
-                          .map(
-                            (f) => `
+                          .map((f, idx) => {
+                            const isImg =
+                              f.folder === 'images' ||
+                              /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(f.filename || f.url || '');
+                            return `
                           <tr>
-                            <td style="font-family:monospace;font-size:12.5px;word-break:break-all;">${escapeHtml(f.url)}</td>
-                            <td style="text-align:center;"><span class="badge badge-gray">${escapeHtml(f.folder)}</span></td>
-                            <td style="text-align:center;white-space:nowrap;">${formatBytes(f.size)}</td>
-                            <td style="text-align:center;white-space:nowrap;">${formatDateTime(f.mtime)}</td>
-                            <td style="text-align:center;">
+                            <td>
+                              ${
+                                isImg
+                                  ? `<button type="button" class="orphan-thumb-btn" data-view-orphan="${idx}" title="点击查看高清预览与详情"><img src="${escapeHtml(f.url)}" alt="${escapeHtml(f.filename || '')}" loading="lazy"></button>`
+                                  : `<button type="button" class="orphan-file-icon-btn" data-view-orphan="${idx}" title="点击查看文件详情">${escapeHtml(((f.filename || '').split('.').pop() || 'FILE').toUpperCase())}</button>`
+                              }
+                            </td>
+                            <td>
+                              <div style="font-weight:700;font-size:13px;word-break:break-all;">${escapeHtml(f.filename || f.url)}</div>
+                              <div style="font-family:monospace;font-size:11.5px;color:var(--text-muted);word-break:break-all;">${escapeHtml(f.url)}</div>
+                            </td>
+                            <td><span class="badge ${f.folder === 'images' ? 'badge-blue' : 'badge-gray'}">${f.folder === 'images' ? '图片目录' : '附件目录'}</span></td>
+                            <td style="white-space:nowrap;">${formatBytes(f.size)}</td>
+                            <td style="white-space:nowrap;">${formatDateTime(f.mtime)}</td>
+                            <td>
                               <div class="table-actions">
+                                <button type="button" class="btn btn-outline btn-sm" data-view-orphan="${idx}">查看详情</button>
                                 <button type="button" class="btn btn-danger-outline btn-sm" data-del-orphan="${escapeHtml(f.url)}">清理</button>
                               </div>
                             </td>
                           </tr>
-                        `
-                          )
+                        `;
+                          })
                           .join('')}
                       </tbody>
                     </table>
@@ -4228,6 +4250,134 @@
         showToast(err.message || '清理失败', 'error');
       }
     });
+    const orphanItems = Array.isArray(mediaReport.orphanFiles) ? mediaReport.orphanFiles.slice(0, 100) : [];
+
+    function openOrphanDetailModal(startIdx) {
+      if (!orphanItems.length) return;
+      let curIdx = Math.max(0, Math.min(orphanItems.length - 1, Number(startIdx) || 0));
+
+      function renderDetailView() {
+        const f = orphanItems[curIdx];
+        if (!f) return;
+        const isImg =
+          f.folder === 'images' || /\.(jpg|jpeg|png|webp|gif|svg)$/i.test(f.filename || f.url || '');
+        const ext = ((f.filename || '').split('.').pop() || 'FILE').toUpperCase();
+
+        openModal({
+          title: `未引用文件详情（${curIdx + 1} / ${orphanItems.length}）`,
+          bodyHtml: `
+            <div class="orphan-detail-stage">
+              ${
+                isImg
+                  ? `<img src="${escapeHtml(f.url)}" alt="${escapeHtml(f.filename || '')}" id="orphanDetailImg">`
+                  : `<div style="padding:36px 20px;text-align:center;">
+                      <div class="badge badge-blue" style="font-size:15px;padding:6px 14px;margin-bottom:10px;">${escapeHtml(ext)} 附件</div>
+                      <div style="font-size:13.5px;color:var(--text-secondary);">非图片文件暂不支持直接预览，可点击下方在新窗口打开或下载查看</div>
+                    </div>`
+              }
+            </div>
+            <div class="orphan-meta-grid">
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">文件名</div>
+                <div class="orphan-meta-val" style="word-break:break-all;">${escapeHtml(f.filename || '—')}</div>
+              </div>
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">所属目录 / 格式</div>
+                <div class="orphan-meta-val">${f.folder === 'images' ? '图片目录 (images)' : '附件目录 (files)'} · ${escapeHtml(ext)}</div>
+              </div>
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">文件大小</div>
+                <div class="orphan-meta-val">${formatBytes(f.size)}（${Number(f.size || 0).toLocaleString()} B）</div>
+              </div>
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">${isImg ? '图片分辨率' : '引用状态'}</div>
+                <div class="orphan-meta-val" id="orphanDetailDim">${isImg ? '正在读取尺寸...' : '未被数据库任何页面引用'}</div>
+              </div>
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">最后修改时间</div>
+                <div class="orphan-meta-val">${formatDateTime(f.mtime)}</div>
+              </div>
+              <div class="orphan-meta-item">
+                <div class="orphan-meta-label">引用状态</div>
+                <div class="orphan-meta-val" style="color:#b91c1c;font-weight:700;">未引用（可安全清理）</div>
+              </div>
+              <div class="orphan-meta-item" style="grid-column:1/-1;">
+                <div class="orphan-meta-label">相对访问路径</div>
+                <div class="orphan-meta-val" style="font-family:monospace;font-size:12.5px;word-break:break-all;">${escapeHtml(f.url)}</div>
+              </div>
+            </div>
+          `,
+          footerHtml: `
+            <div style="display:flex;align-items:center;justify-content:space-between;width:100%;gap:8px;flex-wrap:wrap;">
+              <div style="display:flex;gap:6px;">
+                <button type="button" class="btn btn-outline btn-sm" id="orphanPrevBtn" ${curIdx <= 0 ? 'disabled' : ''}>← 上一个</button>
+                <button type="button" class="btn btn-outline btn-sm" id="orphanNextBtn" ${curIdx >= orphanItems.length - 1 ? 'disabled' : ''}>下一个 →</button>
+              </div>
+              <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="orphanCopyUrlBtn">复制路径</button>
+                <a href="${escapeHtml(f.url)}" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">新窗口打开 ↗</a>
+                <button type="button" class="btn btn-danger-outline btn-sm" id="orphanDeleteOneBtn">清理此文件</button>
+                <button type="button" class="btn btn-primary btn-sm" id="orphanCloseBtn">关闭</button>
+              </div>
+            </div>
+          `,
+        });
+
+        const imgEl = document.getElementById('orphanDetailImg');
+        const dimEl = document.getElementById('orphanDetailDim');
+        if (imgEl && dimEl) {
+          const updateDim = () => {
+            if (imgEl.naturalWidth && imgEl.naturalHeight) {
+              dimEl.textContent = `${imgEl.naturalWidth} × ${imgEl.naturalHeight} px`;
+            }
+          };
+          if (imgEl.complete) updateDim();
+          imgEl.addEventListener('load', updateDim);
+          imgEl.addEventListener('error', () => {
+            dimEl.textContent = '图片加载失败';
+          });
+        }
+
+        document.getElementById('orphanPrevBtn').addEventListener('click', () => {
+          if (curIdx > 0) {
+            curIdx -= 1;
+            renderDetailView();
+          }
+        });
+        document.getElementById('orphanNextBtn').addEventListener('click', () => {
+          if (curIdx < orphanItems.length - 1) {
+            curIdx += 1;
+            renderDetailView();
+          }
+        });
+        document.getElementById('orphanCopyUrlBtn').addEventListener('click', async () => {
+          const ok = await copyText(f.url);
+          showToast(ok ? '相对路径已复制' : '复制失败，请手动复制', ok ? 'success' : 'warning');
+        });
+        document.getElementById('orphanDeleteOneBtn').addEventListener('click', async () => {
+          if (!window.confirm(`确定永久清理未引用文件 ${f.filename || f.url} 吗？`)) return;
+          try {
+            const res = await apiFetch('/api/admin/system/media/cleanup', { method: 'POST', body: { urls: [f.url] } });
+            showToast(`${res.message}（释放 ${formatBytes(res.freedBytes)}）`, 'success');
+            closeModal();
+            renderBackupPanel();
+          } catch (err) {
+            showToast(err.message || '清理失败', 'error');
+          }
+        });
+        document.getElementById('orphanCloseBtn').addEventListener('click', closeModal);
+      }
+
+      renderDetailView();
+    }
+
+    adminContent.querySelectorAll('[data-view-orphan]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const idx = parseInt(btn.getAttribute('data-view-orphan'), 10) || 0;
+        openOrphanDetailModal(idx);
+      });
+    });
+
     adminContent.querySelectorAll('[data-del-orphan]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         const u = btn.getAttribute('data-del-orphan');

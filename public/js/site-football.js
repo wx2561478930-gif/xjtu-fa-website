@@ -755,14 +755,14 @@
                     ${refereeCrew
                       .map(
                         (rf) => `
-                      <div class="match-referee-card">
+                      <a href="#/referees/${rf.id}" class="match-referee-card">
                         <img src="${escapeHtml(rf.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(rf.name)}" class="match-referee-photo" loading="lazy">
                         <div class="match-referee-info">
                           <span class="badge ${rf.role === '主裁判' ? 'badge-gold' : 'badge-gray'}" style="margin-bottom:4px;">${escapeHtml(rf.role)}</span>
                           <div class="match-referee-name player-name-text">${escapeHtml(rf.name)}</div>
                           <span class="badge badge-blue">${escapeHtml(rf.level || '校级裁判')}</span>
                         </div>
-                      </div>
+                      </a>
                     `
                       )
                       .join('')}
@@ -798,7 +798,6 @@
           <section class="detail-card">
             <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
               <h2 style="margin:0;font-size:19px;color:var(--xjtu-blue-dark);">历史交锋记录${h2hTotal ? `（共 ${h2hTotal} 场）` : ''}</h2>
-              ${h2hTotal ? `<span style="font-size:13px;color:var(--text-muted);">总进球 ${h2h.home_goals || 0} : ${h2h.away_goals || 0}</span>` : ''}
             </div>
             ${
               h2hTotal
@@ -3265,6 +3264,181 @@
     }
   }
 
+  /* ==================== 8. 裁判员中心（一级页面仅展示姓名、级别和状态，点击查看详情） ==================== */
+  function renderRefereeSimpleCard(r) {
+    const isInactive = r.status === '离任';
+    return `
+      <a href="#/referees/${r.id}" class="referee-simple-card">
+        <div class="referee-simple-name player-name-text">${escapeHtml(r.name)}</div>
+        <div class="referee-simple-badges">
+          <span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span>
+          <span class="badge ${isInactive ? 'badge-gray' : 'badge-green'}">${escapeHtml(r.status || '在任')}</span>
+        </div>
+      </a>
+    `;
+  }
+
+  async function renderRefereesPage(mainEl, filterState, onReload) {
+    const activeStatus = filterState.status || '全部';
+    const activeLevel = filterState.level || '全部';
+    const q = filterState.q || '';
+
+    const params = new URLSearchParams();
+    if (activeStatus && activeStatus !== '全部') params.set('status', activeStatus);
+    if (activeLevel && activeLevel !== '全部') params.set('level', activeLevel);
+    if (q) params.set('q', q);
+
+    const existingMount = document.getElementById('refereesGridMount');
+    if (existingMount) {
+      existingMount.classList.add('soft-loading');
+    } else {
+      mainEl.innerHTML = '<div class="loading-box">正在加载裁判员信息...</div>';
+    }
+
+    const data = await apiFetch(`/api/public/referees${params.toString() ? `?${params.toString()}` : ''}`);
+    const items = Array.isArray(data.items) ? data.items : [];
+    const levels = Array.isArray(data.levels) ? data.levels : [];
+
+    const gridHtml = items.length
+      ? `<div class="referee-list-grid">${items.map(renderRefereeSimpleCard).join('')}</div>`
+      : '<div class="card empty-state"><div class="empty-state-title">暂无符合条件的裁判员记录</div></div>';
+
+    if (existingMount) {
+      existingMount.classList.remove('soft-loading');
+      existingMount.innerHTML = gridHtml;
+      return;
+    }
+
+    mainEl.innerHTML = `
+      <div class="page-banner">
+        <div class="container">
+          <h1>裁判员</h1>
+        </div>
+      </div>
+
+      <div class="container">
+        <form class="filter-toolbar" id="refereeFilterForm">
+          <select class="form-select" id="refereeStatusFilter" style="width:130px;">
+            <option value="全部" ${activeStatus === '全部' ? 'selected' : ''}>全部状态</option>
+            <option value="在任" ${activeStatus === '在任' ? 'selected' : ''}>在任</option>
+            <option value="离任" ${activeStatus === '离任' ? 'selected' : ''}>离任</option>
+          </select>
+          <select class="form-select" id="refereeLevelFilter" style="width:160px;">
+            <option value="全部" ${activeLevel === '全部' ? 'selected' : ''}>全部级别</option>
+            ${levels
+              .map(
+                (lv) =>
+                  `<option value="${escapeHtml(lv)}" ${activeLevel === lv ? 'selected' : ''}>${escapeHtml(lv)}</option>`
+              )
+              .join('')}
+          </select>
+          <input type="search" class="form-input" id="refereeSearchInput" value="${escapeHtml(q)}" placeholder="搜索裁判员姓名或级别..." style="flex:1;min-width:180px;">
+          <button type="submit" class="btn btn-primary btn-sm">筛选</button>
+        </form>
+
+        <div id="refereesGridMount">${gridHtml}</div>
+      </div>
+    `;
+
+    const applyFilter = () => {
+      filterState.status = document.getElementById('refereeStatusFilter').value;
+      filterState.level = document.getElementById('refereeLevelFilter').value;
+      filterState.q = document.getElementById('refereeSearchInput').value.trim();
+      onReload();
+    };
+    document.getElementById('refereeStatusFilter').addEventListener('change', applyFilter);
+    document.getElementById('refereeLevelFilter').addEventListener('change', applyFilter);
+    document.getElementById('refereeFilterForm').addEventListener('submit', (e) => {
+      e.preventDefault();
+      applyFilter();
+    });
+  }
+
+  async function renderRefereeDetailPage(mainEl, refereeId, returnInfo = null) {
+    mainEl.innerHTML = '<div class="loading-box">正在加载裁判员档案...</div>';
+    const data = await apiFetch(`/api/public/referees/${refereeId}`);
+    const r = data.item;
+    const st = r.stats || {};
+    const matches = Array.isArray(r.matches) ? r.matches : [];
+    const backHref = (returnInfo && returnInfo.href) || '#/referees';
+    const backLabel = (returnInfo && returnInfo.label) || '← 返回裁判员列表';
+
+    mainEl.innerHTML = `
+      <div class="container detail-container">
+        <div class="detail-breadcrumb">
+          <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <button type="button" class="btn btn-ghost btn-sm" id="copyRefereeShareBtn">复制本页分享链接</button>
+        </div>
+
+        <div class="player-hero-card">
+          <img src="${escapeHtml(r.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(r.name)}" class="player-hero-photo">
+          <div style="flex:1;min-width:220px;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px;">
+              <span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span>
+              <span class="badge ${r.status === '离任' ? 'badge-gray' : 'badge-green'}">${escapeHtml(r.status || '在任')}</span>
+            </div>
+            <h1 class="player-name-text" style="margin:0 0 8px;font-size:26px;font-weight:900;">${escapeHtml(r.name)}</h1>
+            ${r.notes ? `<p style="margin:0;font-size:14px;color:var(--text-secondary);line-height:1.7;white-space:pre-line;">${escapeHtml(r.notes)}</p>` : ''}
+          </div>
+        </div>
+
+        <div class="team-stats-strip" style="margin-bottom:20px;">
+          <div class="team-stat-box">
+            <div class="team-stat-num">${st.total_count || 0}</div>
+            <div class="team-stat-lbl">总执裁</div>
+          </div>
+          <div class="team-stat-box">
+            <div class="team-stat-num" style="color:var(--xjtu-blue);">${st.main_count || 0}</div>
+            <div class="team-stat-lbl">主裁判</div>
+          </div>
+          <div class="team-stat-box">
+            <div class="team-stat-num">${st.assistant_count || 0}</div>
+            <div class="team-stat-lbl">助理裁判</div>
+          </div>
+          <div class="team-stat-box">
+            <div class="team-stat-num">${st.fourth_count || 0}</div>
+            <div class="team-stat-lbl">第四官员</div>
+          </div>
+        </div>
+
+        <article class="detail-card">
+          <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">执裁记录（${matches.length} 场）</h2>
+          ${
+            matches.length
+              ? `<div class="match-card-list">
+                  ${matches
+                    .map(
+                      (m) => `
+                    <div style="display:flex;flex-direction:column;gap:6px;">
+                      <div style="display:flex;align-items:center;gap:8px;">
+                        <span class="badge ${m.referee_role && m.referee_role.includes('主裁判') ? 'badge-gold' : 'badge-blue'}">${escapeHtml(m.referee_role || '裁判员')}</span>
+                      </div>
+                      ${renderMatchCard(m, true, true)}
+                    </div>
+                  `
+                    )
+                    .join('')}
+                </div>`
+              : '<p style="margin:0;color:var(--text-muted);font-size:14px;">暂无执裁场次记录</p>'
+          }
+        </article>
+      </div>
+    `;
+
+    const shareBtn = document.getElementById('copyRefereeShareBtn');
+    if (shareBtn) {
+      shareBtn.addEventListener('click', async () => {
+        const url = `${global.location.origin}/share/referees/${r.id}`;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('分享链接已复制，可直接发送至微信或 QQ', 'success');
+        } catch (_) {
+          window.prompt('复制以下链接分享：', url);
+        }
+      });
+    }
+  }
+
   global.SiteFootball = {
     formatDateRange,
     renderJerseyBadge,
@@ -3293,6 +3467,9 @@
     renderPlayerCard,
     renderPlayersPage,
     renderPlayerDetailPage,
+    renderRefereeSimpleCard,
+    renderRefereesPage,
+    renderRefereeDetailPage,
     renderCalendarPage,
   };
 })(window);

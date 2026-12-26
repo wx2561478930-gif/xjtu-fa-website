@@ -1247,21 +1247,22 @@ function enrichMatchesList(rows) {
     const refAr1 = m.assistant_referee_1_id ? refMap.get(Number(m.assistant_referee_1_id)) : null;
     const refAr2 = m.assistant_referee_2_id ? refMap.get(Number(m.assistant_referee_2_id)) : null;
     const refFourth = m.fourth_official_id ? refMap.get(Number(m.fourth_official_id)) : null;
-    const makeRefObj = (r, roleLabel) =>
+    const makeRefObj = (r, roleLabel, shortRoleLabel) =>
       r
         ? {
             id: Number(r.id),
             role: roleLabel,
+            short_role: shortRoleLabel || roleLabel,
             name: r.name || '',
             level: r.level || '校级裁判',
             photo_url: r.photo_url || '',
           }
         : null;
     const refereeCrew = [
-      makeRefObj(refMain, '主裁判'),
-      makeRefObj(refAr1, '助理裁判'),
-      makeRefObj(refAr2, '助理裁判'),
-      makeRefObj(refFourth, '四官'),
+      makeRefObj(refMain, '主裁判', '主裁'),
+      makeRefObj(refAr1, '第一助理裁判', '一助'),
+      makeRefObj(refAr2, '第二助理裁判', '二助'),
+      makeRefObj(refFourth, '第四官员', '四官'),
     ].filter(Boolean);
     const lu = lineupsByMatch.get(mid) || { home: [], away: [] };
     return {
@@ -2801,6 +2802,72 @@ function getPublicCalendarData(filters = {}) {
   };
 }
 
+// 公开裁判员详情与历史执裁场次（严格不暴露学号与联系方式等隐私字段）
+function getPublicRefereeDetail(refereeId) {
+  const rid = Number(refereeId);
+  if (!Number.isInteger(rid) || rid <= 0) return null;
+  const row = db.get(
+    'SELECT id, name, level, photo_url, status, notes FROM referees WHERE id = ?',
+    [rid]
+  );
+  if (!row) return null;
+
+  const rawMatches = db.all(
+    `SELECT * FROM matches
+     WHERE referee_id = ? OR assistant_referee_1_id = ? OR assistant_referee_2_id = ? OR fourth_official_id = ?
+     ORDER BY match_time DESC, id DESC`,
+    [rid, rid, rid, rid]
+  );
+  const enriched = enrichMatchesList(rawMatches);
+
+  let mainCount = 0;
+  let ar1Count = 0;
+  let ar2Count = 0;
+  let fourthCount = 0;
+
+  const matches = enriched.map((m) => {
+    const roles = [];
+    if (Number(m.referee_id) === rid) {
+      roles.push('主裁判');
+      mainCount += 1;
+    }
+    if (Number(m.assistant_referee_1_id) === rid) {
+      roles.push('第一助理裁判');
+      ar1Count += 1;
+    }
+    if (Number(m.assistant_referee_2_id) === rid) {
+      roles.push('第二助理裁判');
+      ar2Count += 1;
+    }
+    if (Number(m.fourth_official_id) === rid) {
+      roles.push('第四官员');
+      fourthCount += 1;
+    }
+    return {
+      ...m,
+      referee_role: roles.join(' / '),
+    };
+  });
+
+  return {
+    id: Number(row.id),
+    name: row.name || '',
+    level: row.level || '校级裁判',
+    photo_url: row.photo_url || '',
+    status: row.status || '在任',
+    notes: row.notes || '',
+    stats: {
+      main_count: mainCount,
+      assistant_1_count: ar1Count,
+      assistant_2_count: ar2Count,
+      assistant_count: ar1Count + ar2Count,
+      fourth_count: fourthCount,
+      total_count: matches.length,
+    },
+    matches,
+  };
+}
+
 module.exports = {
   EVENT_TYPE_LABELS,
   parseHometownTeamIds,
@@ -2814,6 +2881,7 @@ module.exports = {
   getMatchDetail,
   getTeamDetail,
   getPlayerDetail,
+  getPublicRefereeDetail,
   getArchiveCompetitionData,
   getPublicCalendarData,
 };

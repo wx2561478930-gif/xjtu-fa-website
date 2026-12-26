@@ -234,8 +234,20 @@
     });
   }
 
-  async function uploadImageWithCompress(file, maxEdge = 1600) {
-    const processed = await compressImageFile(file, maxEdge, 0.88);
+  async function uploadImageWithCompress(file, maxEdge = 1600, cropOptions = null) {
+    let targetFile = file;
+    const shouldCrop =
+      !(cropOptions && cropOptions.skipCrop) &&
+      global.ImageCropper &&
+      typeof global.ImageCropper.open === 'function' &&
+      file &&
+      file.type &&
+      file.type.startsWith('image/') &&
+      file.type !== 'image/gif';
+    if (shouldCrop) {
+      targetFile = await global.ImageCropper.open(file, cropOptions || {});
+    }
+    const processed = await compressImageFile(targetFile, maxEdge, 0.88);
     const fd = new FormData();
     fd.append('file', processed);
     return apiFetch('/api/admin/upload/image', {

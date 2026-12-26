@@ -13,6 +13,7 @@
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     teamFilter: { category: '书院足球队', q: '' },
     playerFilter: { category: '全部', teamId: 0, q: '' },
+    refereeFilter: { status: '全部', level: '全部', q: '' },
     calendarFilter: { month: new Date().toISOString().slice(0, 7), venue: '全部', status: 'all', day: '' },
     lastRouteSection: '',
     navStack: [],
@@ -52,6 +53,7 @@
       pathname === '/calendar' ||
       pathname === '/teams' ||
       pathname === '/players' ||
+      pathname === '/referees' ||
       pathname === '/resources' ||
       pathname === '/search'
     ) {
@@ -115,6 +117,8 @@
     if (/^\/teams\/\d+$/.test(pathPart)) return '← 返回球队详情';
     if (pathPart === '/players') return '← 返回球员列表';
     if (/^\/players\/\d+$/.test(pathPart)) return '← 返回球员档案';
+    if (pathPart === '/referees') return '← 返回裁判员列表';
+    if (/^\/referees\/\d+$/.test(pathPart)) return '← 返回裁判员档案';
     if (pathPart === '/resources') return '← 返回资料下载';
     if (pathPart === '/search') return '← 返回搜索结果';
     return '← 返回上一页';
@@ -1827,6 +1831,18 @@
     await window.SiteFootball.renderPlayerDetailPage(mainEl, id, getStackReturnInfo());
   }
 
+  async function renderReferees() {
+    updateActiveNav('referees');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderRefereesPage(mainEl, state.refereeFilter, renderReferees);
+  }
+
+  async function renderRefereeDetail(id) {
+    updateActiveNav('referees');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderRefereeDetailPage(mainEl, id, getStackReturnInfo());
+  }
+
   async function renderSearch(q) {
     updateActiveNav('');
     await ensureSiteSettings();
@@ -1836,8 +1852,15 @@
     const newsList = Array.isArray(data.news) ? data.news : [];
     const teamsList = Array.isArray(data.teams) ? data.teams : [];
     const playersList = Array.isArray(data.players) ? data.players : [];
+    const refereesList = Array.isArray(data.referees) ? data.referees : [];
     const totalCount =
-      newsList.length + data.notices.length + data.resources.length + data.archives.length + teamsList.length + playersList.length;
+      newsList.length +
+      data.notices.length +
+      data.resources.length +
+      data.archives.length +
+      teamsList.length +
+      playersList.length +
+      refereesList.length;
 
     mainEl.innerHTML = `
       <div class="page-banner">
@@ -1900,6 +1923,14 @@
                   ? `<section class="section-block">
                       <div class="section-header"><h2 class="section-title">相关球员（${playersList.length}）</h2></div>
                       <div class="player-grid">${playersList.map((p) => window.SiteFootball.renderPlayerCard(p)).join('')}</div>
+                    </section>`
+                  : ''
+              }
+              ${
+                refereesList.length
+                  ? `<section class="section-block">
+                      <div class="section-header"><h2 class="section-title">相关裁判员（${refereesList.length}）</h2></div>
+                      <div class="referee-list-grid">${refereesList.map((r) => window.SiteFootball.renderRefereeSimpleCard(r)).join('')}</div>
                     </section>`
                   : ''
               }
@@ -2163,6 +2194,11 @@
       } else if (/^\/players\/(\d+)$/.test(pathname)) {
         const id = pathname.match(/^\/players\/(\d+)$/)[1];
         await renderPlayerDetail(id);
+      } else if (pathname === '/referees') {
+        await renderReferees();
+      } else if (/^\/referees\/(\d+)$/.test(pathname)) {
+        const id = pathname.match(/^\/referees\/(\d+)$/)[1];
+        await renderRefereeDetail(id);
       } else if (pathname === '/search') {
         await renderSearch(query.get('q') || '');
       } else {

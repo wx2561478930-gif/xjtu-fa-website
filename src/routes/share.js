@@ -1,6 +1,6 @@
 const express = require('express');
 const db = require('../db/database');
-const { getMatchDetail, getTeamDetail, getPlayerDetail } = require('../utils/football-stats');
+const { getMatchDetail, getTeamDetail, getPlayerDetail, getPublicRefereeDetail } = require('../utils/football-stats');
 
 const router = express.Router();
 
@@ -279,6 +279,28 @@ router.get('/players/:id', (req, res) => {
     description: desc,
     image: p.photo_url,
     hashTarget: `#/players/${id}`,
+  });
+});
+
+router.get('/referees/:id', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  const r = Number.isInteger(id) && id > 0 ? getPublicRefereeDetail(id) : null;
+  if (!r) {
+    return sendSharePage(req, res, { title: '裁判员名录', description: '', image: '', hashTarget: '#/referees' });
+  }
+  const st = r.stats || {};
+  const desc = [
+    r.level || '校级裁判',
+    r.status || '在任',
+    `累计执裁 ${st.total_count || 0} 场（主裁 ${st.main_count || 0} / 边裁 ${st.assistant_count || 0} / 第四官员 ${st.fourth_count || 0}）`,
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return sendSharePage(req, res, {
+    title: `${r.name} · 裁判员档案`,
+    description: desc,
+    image: r.photo_url,
+    hashTarget: `#/referees/${id}`,
   });
 });
 

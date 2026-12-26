@@ -521,11 +521,12 @@
       const f = logoFile.files && logoFile.files[0];
       if (!f) return;
       try {
-        const res = await uploadImageWithCompress(f, 512);
+        const res = await uploadImageWithCompress(f, 512, { aspect: 1, title: '裁剪球队队徽' });
         document.getElementById('tmLogoUrl').value = res.url;
         document.getElementById('tmLogoPrev').src = res.url;
         showToast('队徽上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '上传失败', 'error');
       }
     });
@@ -881,11 +882,12 @@
       const f = photoFile.files && photoFile.files[0];
       if (!f) return;
       try {
-        const res = await uploadImageWithCompress(f, 800);
+        const res = await uploadImageWithCompress(f, 800, { aspect: 3 / 4, title: '裁剪球员照片' });
         document.getElementById('plPhotoUrl').value = res.url;
         document.getElementById('plPhotoPrev').src = res.url;
         showToast('照片上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '上传失败', 'error');
       }
     });
@@ -1366,11 +1368,12 @@
       const f = fEl.files && fEl.files[0];
       if (!f) return;
       try {
-        const res = await uploadImageWithCompress(f, 600);
+        const res = await uploadImageWithCompress(f, 600, { aspect: 3 / 4, title: '裁剪裁判员照片' });
         document.getElementById('rfPhotoUrl').value = res.url;
         document.getElementById('rfPhotoPrev').src = res.url;
         showToast('照片上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '上传失败', 'error');
       }
     });
@@ -2893,11 +2896,12 @@
       const f = photoFile.files && photoFile.files[0];
       if (!f) return;
       try {
-        const res = await uploadImageWithCompress(f, 800);
+        const res = await uploadImageWithCompress(f, 800, { aspect: 3 / 4, title: '裁剪球队官员照片' });
         document.getElementById('offPhotoUrl').value = res.url;
         document.getElementById('offPhotoPrev').src = res.url;
         showToast('照片上传成功', 'success');
       } catch (err) {
+        if (err && err.cancelled) return;
         showToast(err.message || '上传失败', 'error');
       }
     });
@@ -3295,18 +3299,18 @@
                 <select class="form-select" id="mtRefMain">${buildRefOpts(existing ? existing.referee_id : 0)}</select>
               </div>
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="mtRefFourth">四官</label>
-                <select class="form-select" id="mtRefFourth">${buildRefOpts(existing ? existing.fourth_official_id : 0)}</select>
+                <label class="form-label" for="mtRefAr1">第一助理裁判</label>
+                <select class="form-select" id="mtRefAr1">${buildRefOpts(existing ? existing.assistant_referee_1_id : 0)}</select>
               </div>
             </div>
             <div class="form-row-2">
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="mtRefAr1">第一助理裁判</label>
-                <select class="form-select" id="mtRefAr1">${buildRefOpts(existing ? existing.assistant_referee_1_id : 0)}</select>
-              </div>
-              <div class="form-group" style="margin-bottom:0;">
                 <label class="form-label" for="mtRefAr2">第二助理裁判</label>
                 <select class="form-select" id="mtRefAr2">${buildRefOpts(existing ? existing.assistant_referee_2_id : 0)}</select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mtRefFourth">第四官员</label>
+                <select class="form-select" id="mtRefFourth">${buildRefOpts(existing ? existing.fourth_official_id : 0)}</select>
               </div>
             </div>
           </div>
