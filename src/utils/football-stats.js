@@ -1231,7 +1231,7 @@ function enrichMatchesList(rows) {
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
   const archRows = db.all('SELECT id, title, academic_year, half_time_minutes FROM archives');
   const archMap = new Map(archRows.map((a) => [Number(a.id), a]));
-  const refRows = db.all('SELECT id, name, level FROM referees');
+  const refRows = db.all('SELECT id, name, level, photo_url FROM referees');
   const refMap = new Map(refRows.map((r) => [Number(r.id), r]));
 
   const matchIds = rows.map((r) => Number(r.id));
@@ -1247,6 +1247,22 @@ function enrichMatchesList(rows) {
     const refAr1 = m.assistant_referee_1_id ? refMap.get(Number(m.assistant_referee_1_id)) : null;
     const refAr2 = m.assistant_referee_2_id ? refMap.get(Number(m.assistant_referee_2_id)) : null;
     const refFourth = m.fourth_official_id ? refMap.get(Number(m.fourth_official_id)) : null;
+    const makeRefObj = (r, roleLabel) =>
+      r
+        ? {
+            id: Number(r.id),
+            role: roleLabel,
+            name: r.name || '',
+            level: r.level || '校级裁判',
+            photo_url: r.photo_url || '',
+          }
+        : null;
+    const refereeCrew = [
+      makeRefObj(refMain, '主裁判'),
+      makeRefObj(refAr1, '助理裁判'),
+      makeRefObj(refAr2, '助理裁判'),
+      makeRefObj(refFourth, '四官'),
+    ].filter(Boolean);
     const lu = lineupsByMatch.get(mid) || { home: [], away: [] };
     return {
       id: mid,
@@ -1279,6 +1295,7 @@ function enrichMatchesList(rows) {
       assistant_referee_2_name: refAr2 ? refAr2.name : '',
       fourth_official_id: m.fourth_official_id ? Number(m.fourth_official_id) : null,
       fourth_official_name: refFourth ? refFourth.name : '',
+      referee_crew: refereeCrew,
       status: m.status,
       notes: m.notes || '',
       sort_order: Number(m.sort_order || 0),
@@ -2658,6 +2675,7 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     : { golden_boot: null, fmvp: null };
 
   return {
+    event_status: (archMetaRow && archMetaRow.event_status) || '已结束',
     teams: teamsList,
     matches,
     top_scorers: topScorers,

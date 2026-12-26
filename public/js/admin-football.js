@@ -633,7 +633,7 @@
             <button type="button" class="btn btn-outline btn-sm" id="adminPlayerSearchBtn">筛选</button>
           </div>
           <div style="display:flex;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="batchImportPlayersBtn">批量导入 CSV</button>
+            <button type="button" class="btn btn-outline btn-sm" id="batchImportPlayersBtn">批量导入 Excel/CSV</button>
             <button type="button" class="btn btn-primary" id="addPlayerBtn">+ 新增球员</button>
           </div>
         </div>
@@ -978,7 +978,7 @@
   function mapParsedPlayerRows(matrix) {
     if (!Array.isArray(matrix) || !matrix.length) return [];
     const headerRow = matrix[0].map((h) => String(h || '').trim().toLowerCase());
-    const looksLikeHeader = headerRow.some((h) => ['姓名', 'name', '学号', '球衣号码', '号码', '书院足球队'].includes(h));
+    const looksLikeHeader = headerRow.some((h) => ['姓名', 'name', '学号', '球衣号码', '号码', '照片', '书院足球队'].includes(h));
     const dataRows = looksLikeHeader ? matrix.slice(1) : matrix;
 
     const findCol = (aliases, fallbackIdx) => {
@@ -993,42 +993,45 @@
     const idxJersey = findCol(['号码', 'jersey', '号'], 1);
     const idxSid = findCol(['学号', 'student'], 2);
     const idxClass = findCol(['班级', 'class'], 3);
-    const idxStatus = findCol(['状态', 'career', '现役'], 4);
-    const idxSpecial = findCol(['特长生', 'special'], 5);
-    const idxCollege = findCol(['书院', 'college'], 6);
-    const idxHometown = findCol(['老乡', 'hometown'], 7);
-    const idxBio = findCol(['简介', 'bio', '备注'], 8);
+    const idxPhoto = findCol(['照片', '头像', 'photo', 'avatar', '图片'], 4);
+    const idxStatus = findCol(['状态', 'career', '现役'], 5);
+    const idxSpecial = findCol(['特长生', 'special'], 6);
+    const idxCollege = findCol(['书院', 'college'], 7);
+    const idxHometown = findCol(['老乡', 'hometown'], 8);
 
     const getCell = (r, i) => (i >= 0 && i < r.length ? String(r[i] || '').trim() : '');
     return dataRows
-      .map((r) => ({
-        name: getCell(r, idxName),
-        jersey_number: getCell(r, idxJersey),
-        student_id: getCell(r, idxSid),
-        class_name: getCell(r, idxClass),
-        career_status: getCell(r, idxStatus) || '现役',
-        is_special_athlete: getCell(r, idxSpecial),
-        college_team: getCell(r, idxCollege),
-        hometown_teams: getCell(r, idxHometown),
-        bio: getCell(r, idxBio),
-      }))
+      .map((r) => {
+        const rawPhoto = getCell(r, idxPhoto);
+        return {
+          name: getCell(r, idxName),
+          jersey_number: getCell(r, idxJersey),
+          student_id: getCell(r, idxSid),
+          class_name: getCell(r, idxClass),
+          photo_url: /^(\/uploads\/|https?:\/\/)/i.test(rawPhoto) ? rawPhoto : '',
+          career_status: getCell(r, idxStatus) === '退役' ? '退役' : '现役',
+          is_special_athlete: getCell(r, idxSpecial),
+          college_team: getCell(r, idxCollege),
+          hometown_teams: getCell(r, idxHometown),
+        };
+      })
       .filter((item) => Boolean(item.name));
   }
 
   function openBatchImportPlayersModal(_teams, onSaved) {
     let parsedRows = [];
     ctx.openModal({
-      title: '批量导入球员（CSV / Excel 粘贴）',
+      title: '批量导入球员（Excel / CSV）',
       bodyHtml: `
         <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--radius-sm);background:#f8fbff;border:1px solid #cbdcf5;">
-          <span style="font-size:13px;color:var(--text-secondary);">支持上传 Excel 导出的 <code>.csv</code> 文件，或直接从 Excel 复制整块单元格粘贴到下方。</span>
-          <a href="/api/admin/players/import-template" class="btn btn-outline btn-sm">下载标准模板 (.csv)</a>
+          <span style="font-size:13px;color:var(--text-secondary);">推荐使用原生 <code>.xlsx</code> 模板（学号已设为文本格式，生涯状态与足球特长生支持下拉选择，照片列支持直接嵌入图片或粘贴链接）。</span>
+          <a href="/api/admin/players/import-template" download="xjtufa-players-template.xlsx" class="btn btn-outline btn-sm">下载 Excel 模板 (.xlsx)</a>
         </div>
 
         <div class="form-row-2">
           <div class="form-group">
-            <label class="form-label" for="biCsvFile">上传 CSV 文件</label>
-            <input type="file" class="form-input" id="biCsvFile" accept=".csv,.txt,text/csv">
+            <label class="form-label" for="biExcelFile">上传 Excel (.xlsx) 或 CSV 文件</label>
+            <input type="file" class="form-input" id="biExcelFile" accept=".xlsx,.csv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv">
           </div>
           <div class="form-group">
             <label class="form-label" for="biDupMode">重复球员处理策略（按学号或姓名+书院队判定）</label>
@@ -1040,12 +1043,12 @@
         </div>
 
         <div class="form-group">
-          <label class="form-label" for="biPasteInput">或直接粘贴表格内容（含表头：姓名,球衣号码,学号,班级,生涯状态,足球特长生,书院足球队,老乡杯足球队,个人简介）</label>
-          <textarea class="form-textarea" id="biPasteInput" style="min-height:120px;font-family:monospace;font-size:12.5px;" placeholder="可直接从 Excel 选中多行 Ctrl+C 复制后粘贴至此..."></textarea>
+          <label class="form-label" for="biPasteInput">或直接粘贴表格内容（表头：姓名,球衣号码,学号,班级,照片,生涯状态,足球特长生,书院足球队,老乡杯足球队）</label>
+          <textarea class="form-textarea" id="biPasteInput" style="min-height:110px;font-family:monospace;font-size:12.5px;" placeholder="可直接从 Excel 选中多行 Ctrl+C 复制后粘贴至此（如需导入单元格内嵌照片，请通过上方上传 .xlsx 文件）..."></textarea>
         </div>
 
-        <div id="biPreviewBox" style="max-height:220px;overflow:auto;border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:10px;background:#fafcff;font-size:12.5px;color:var(--text-muted);">
-          尚未解析数据，请上传文件或粘贴内容。
+        <div id="biPreviewBox" style="max-height:240px;overflow:auto;border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:10px;background:#fafcff;font-size:12.5px;color:var(--text-muted);">
+          尚未解析数据，请上传 .xlsx / .csv 文件或粘贴内容。
         </div>
       `,
       footerHtml: `
@@ -1054,24 +1057,26 @@
       `,
     });
 
-    const fileInput = document.getElementById('biCsvFile');
+    const fileInput = document.getElementById('biExcelFile');
     const pasteInput = document.getElementById('biPasteInput');
     const previewBox = document.getElementById('biPreviewBox');
     const submitBtn = document.getElementById('biSubmitBtn');
 
-    function refreshPreview(rawText) {
-      parsedRows = mapParsedPlayerRows(parseDelimitedTable(rawText));
+    function renderParsedPreview(rows, extractedPhotosCount = 0) {
+      parsedRows = Array.isArray(rows) ? rows : [];
       submitBtn.disabled = parsedRows.length === 0;
       submitBtn.textContent = `确认导入（${parsedRows.length} 人）`;
       if (!parsedRows.length) {
         previewBox.innerHTML = '未识别到有效球员行（至少需包含姓名列）。';
         return;
       }
+      const photoNote = extractedPhotosCount > 0 ? `，已自动提取 ${extractedPhotosCount} 张内嵌照片` : '';
       previewBox.innerHTML = `
-        <div style="margin-bottom:6px;font-weight:700;color:var(--xjtu-blue-dark);">已识别 ${parsedRows.length} 名球员（预览前 10 条）：</div>
+        <div style="margin-bottom:6px;font-weight:700;color:var(--xjtu-blue-dark);">已识别 ${parsedRows.length} 名球员${photoNote}（预览前 10 条）：</div>
         <table class="admin-table" style="font-size:12px;">
           <thead>
             <tr>
+              <th style="text-align:center;">照片</th>
               <th>姓名</th>
               <th>号码</th>
               <th>学号 / 班级</th>
@@ -1086,6 +1091,13 @@
               .map(
                 (r) => `
               <tr>
+                <td style="text-align:center;">
+                  ${
+                    r.photo_url
+                      ? `<img src="${escapeHtml(r.photo_url)}" alt="" style="width:28px;height:34px;object-fit:cover;border-radius:4px;border:1px solid var(--border-color);display:inline-block;">`
+                      : '<span style="color:var(--text-muted);">—</span>'
+                  }
+                </td>
                 <td><strong>${escapeHtml(r.name)}</strong></td>
                 <td>${escapeHtml(r.jersey_number || '—')}</td>
                 <td>${escapeHtml([r.student_id, r.class_name].filter(Boolean).join(' · ') || '—')}</td>
@@ -1101,9 +1113,39 @@
       `;
     }
 
+    function refreshPreviewFromText(rawText) {
+      renderParsedPreview(mapParsedPlayerRows(parseDelimitedTable(rawText)), 0);
+    }
+
     fileInput.addEventListener('change', async () => {
       const f = fileInput.files && fileInput.files[0];
       if (!f) return;
+      const lower = String(f.name || '').toLowerCase();
+      if (lower.endsWith('.xlsx')) {
+        previewBox.innerHTML = '正在解析 Excel 文件并提取内嵌照片，请稍候...';
+        submitBtn.disabled = true;
+        try {
+          const fd = new FormData();
+          fd.append('file', f);
+          const resp = await fetch('/api/admin/players/parse-xlsx', {
+            method: 'POST',
+            credentials: 'same-origin',
+            body: fd,
+          });
+          const data = await resp.json().catch(() => null);
+          if (!resp.ok || !data || !data.ok) {
+            throw new Error((data && data.error) || `解析失败（状态码 ${resp.status}）`);
+          }
+          pasteInput.value = '';
+          renderParsedPreview(data.rows || [], Number(data.extracted_photos_count || 0));
+          showToast(`已解析 ${data.rows ? data.rows.length : 0} 名球员${data.extracted_photos_count ? `，提取照片 ${data.extracted_photos_count} 张` : ''}`, 'success');
+        } catch (err) {
+          previewBox.innerHTML = `<span style="color:#b91c1c;">${escapeHtml(err.message || 'Excel 解析失败')}</span>`;
+          showToast(err.message || 'Excel 解析失败', 'error');
+        }
+        return;
+      }
+
       try {
         const buf = await f.arrayBuffer();
         let text = '';
@@ -1113,13 +1155,13 @@
           text = new TextDecoder('gb18030').decode(buf);
         }
         pasteInput.value = text;
-        refreshPreview(text);
+        refreshPreviewFromText(text);
       } catch (err) {
-        showToast('读取文件失败，请确认文件格式为 CSV', 'error');
+        showToast('读取文件失败，请确认文件格式为 .xlsx 或 .csv', 'error');
       }
     });
 
-    pasteInput.addEventListener('input', () => refreshPreview(pasteInput.value));
+    pasteInput.addEventListener('input', () => refreshPreviewFromText(pasteInput.value));
     document.getElementById('biCancelBtn').addEventListener('click', ctx.closeModal);
     submitBtn.addEventListener('click', async () => {
       if (!parsedRows.length) return;
@@ -1178,7 +1220,7 @@
                 <th style="text-align:center;">裁判等级</th>
                 <th style="text-align:center;">状态</th>
                 <th style="text-align:center;">学号 / 联系方式</th>
-                <th style="text-align:center;">执裁场次（主裁/边裁/第四）</th>
+                <th style="text-align:center;">执裁场次（主裁/边裁/四官）</th>
                 <th style="text-align:center;">操作</th>
               </tr>
             </thead>
@@ -1670,10 +1712,11 @@
         }
       }
 
-      const discSusp = discipline && Array.isArray(discipline.suspended) ? discipline.suspended : [];
-      const discWarn = discipline && Array.isArray(discipline.warned) ? discipline.warned : [];
+      const isArchiveOngoing = String(archive.event_status || '') === '进行中';
+      const discSusp = isArchiveOngoing && discipline && Array.isArray(discipline.suspended) ? discipline.suspended : [];
+      const discWarn = isArchiveOngoing && discipline && Array.isArray(discipline.warned) ? discipline.warned : [];
       const discAlertHtml =
-        discSusp.length || discWarn.length
+        isArchiveOngoing && (discSusp.length || discWarn.length)
           ? `
             <div class="panel-card" style="margin-bottom:16px;">
               <div class="panel-header">
@@ -3252,7 +3295,7 @@
                 <select class="form-select" id="mtRefMain">${buildRefOpts(existing ? existing.referee_id : 0)}</select>
               </div>
               <div class="form-group" style="margin-bottom:0;">
-                <label class="form-label" for="mtRefFourth">第四官员</label>
+                <label class="form-label" for="mtRefFourth">四官</label>
                 <select class="form-select" id="mtRefFourth">${buildRefOpts(existing ? existing.fourth_official_id : 0)}</select>
               </div>
             </div>

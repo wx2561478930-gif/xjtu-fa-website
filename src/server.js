@@ -25,8 +25,8 @@ async function bootstrap() {
 
   const app = express();
 
-  // 适配 Cloudflare / Nginx / Altare 反向代理
-  app.set('trust proxy', 1);
+  // 适配 Cloudflare / Nginx / Altare 多层反向代理，确保 HTTPS 与真实来源正确识别
+  app.set('trust proxy', true);
   app.disable('x-powered-by');
 
   app.use(
@@ -126,26 +126,59 @@ async function bootstrap() {
     return 0.299 * r + 0.587 * g + 0.114 * b < 150;
   }
 
-  function sendBrandedHtml(res, fileName) {
+  function getRequestOrigin(req) {
+    let proto = String((req && req.headers['x-forwarded-proto']) || '')
+      .split(',')[0]
+      .trim()
+      .toLowerCase();
+    if (!proto && req && req.headers['cf-visitor']) {
+      try {
+        const parsed = JSON.parse(String(req.headers['cf-visitor']));
+        if (parsed && parsed.scheme) proto = String(parsed.scheme).toLowerCase();
+      } catch (_) {
+        // ignore
+      }
+    }
+    if (proto !== 'https' && proto !== 'http') {
+      proto = req && (req.secure || req.protocol === 'https') ? 'https' : 'http';
+    }
+    const host = String((req && (req.headers['x-forwarded-host'] || req.get('host'))) || 'localhost')
+      .split(',')[0]
+      .trim();
+    return `${proto}://${host}`;
+  }
+
+  function isRasterUrl(url) {
+    const raw = String(url || '').trim();
+    if (!raw) return false;
+    const clean = raw.split(/[?#]/)[0].toLowerCase();
+    if (clean.endsWith('.svg')) return false;
+    return /^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(raw);
+  }
+
+  function sendBrandedHtml(req, res, fileName) {
     const ver = db.getDataVersion();
     if (ver !== brandedCacheVersion) {
       brandedHtmlCache.clear();
       brandedCacheVersion = ver;
     }
 
-    let html = brandedHtmlCache.get(fileName);
+    const origin = getRequestOrigin(req);
+    const cacheKey = `${fileName}|${origin}`;
+    let html = brandedHtmlCache.get(cacheKey);
     if (!html) {
       html = getRawHtmlTemplate(fileName);
       const rows = db.all(
         `SELECT key, value FROM site_settings
          WHERE key IN (
-           'logo_url', 'name_image_url', 'hero_image_url', 'site_subtitle', 'footer_copyright',
+           'site_name', 'logo_url', 'name_image_url', 'hero_image_url', 'site_subtitle', 'footer_copyright',
            'header_bg_color', 'header_bg_image', 'header_bg_dark', 'header_bg_dark_key', 'header_extra_logos', 'contact_extra'
          )`
       );
       const map = {};
       for (const r of rows) map[r.key] = r.value;
 
+      const siteName = map.site_name || '西安交通大学学生足球协会官方网站';
       const logoUrl = escapeAttr(map.logo_url || '/assets/logo-default.svg');
       const nameImgUrl = escapeAttr(map.name_image_url || '/assets/name-default.svg');
       const slogan = map.site_subtitle !== undefined ? String(map.site_subtitle) : '精勤求学 · 敦笃励志 · 绿茵筑梦 · 以球会友';
@@ -182,6 +215,40 @@ async function bootstrap() {
 
       // 注入页首品牌横栏背景设置（根据背景色与已采样入库的背景图亮度在首字节直接决定反白状态）与右侧其他标识
       if (fileName === 'index.html') {
+        // 微信 / QQ 分享首页直链卡片元信息（强制使用绝对 HTTPS 位图 URL，绝不输出 SVG）
+        const shareImgCandidate = [map.logo_url, map.hero_image_url, '/assets/share-default.png'].find((u) => isRasterUrl(u)) || '/assets/share-default.png';
+        const absShareImg = /^https?:\/\//i.test(shareImgCandidate)
+          ? shareImgCandidate
+          : `${origin}${shareImgCandidate.startsWith('/') ? shareImgCandidate : `/${shareImgCandidate}`}`;
+        const safeSiteName = escapeAttr(siteName);
+        const safeAbsShareImg = escapeAttr(absShareImg);
+        const safeOrigin = escapeAttr(`${origin}/`);
+        const shareMetaBlock = [
+          `<meta itemprop="name" content="${safeSiteName}">`,
+          `<meta itemprop="description" content="${safeSlogan}">`,
+          `<meta itemprop="image" content="${safeAbsShareImg}">`,
+          `<meta property="og:type" content="website">`,
+          `<meta property="og:site_name" content="${safeSiteName}">`,
+          `<meta property="og:title" content="${safeSiteName}">`,
+          `<meta property="og:description" content="${safeSlogan}">`,
+          `<meta property="og:image" content="${safeAbsShareImg}">`,
+          `<meta property="og:image:width" content="400">`,
+          `<meta property="og:image:height" content="400">`,
+          `<meta property="og:url" content="${safeOrigin}">`,
+          `<meta name="twitter:card" content="summary_large_image">`,
+          `<meta name="twitter:title" content="${safeSiteName}">`,
+          `<meta name="twitter:description" content="${safeSlogan}">`,
+          `<meta name="twitter:image" content="${safeAbsShareImg}">`,
+        ].join('\n  ');
+        html = html.replace(
+          /<meta property="og:title"[^>]*>\s*<meta property="og:image"[^>]*>/,
+          shareMetaBlock
+        );
+        html = html.replace(
+          '<body>',
+          `<body>\n  <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;width:400px;height:400px;overflow:hidden;pointer-events:none;"><img id="wechatShareThumb" src="${safeAbsShareImg}" alt="" width="400" height="400"></div>`
+        );
+
         const bgColorRaw = String(map.header_bg_color || '').trim();
         const safeBgColor = /^#[0-9a-fA-F]{3,8}$/.test(bgColorRaw) ? bgColorRaw : '#ffffff';
         const bgImgRaw = String(map.header_bg_image || '').trim();
@@ -254,7 +321,8 @@ async function bootstrap() {
         html = html.replace('</head>', `  ${preloadTags.join('\n  ')}\n</head>`);
       }
 
-      brandedHtmlCache.set(fileName, html);
+      if (brandedHtmlCache.size > 16) brandedHtmlCache.clear();
+      brandedHtmlCache.set(cacheKey, html);
     }
 
     res.setHeader('Content-Type', 'text/html; charset=utf-8');
@@ -274,8 +342,8 @@ async function bootstrap() {
   });
 
   // 官网与后台 HTML 均走实时品牌注入，确保首屏与标签页缩略图直接渲染正式会徽与名称图
-  app.get(['/', '/index.html'], (_req, res) => sendBrandedHtml(res, 'index.html'));
-  app.get(['/admin', '/admin/', '/admin.html'], (_req, res) => sendBrandedHtml(res, 'admin.html'));
+  app.get(['/', '/index.html'], (req, res) => sendBrandedHtml(req, res, 'index.html'));
+  app.get(['/admin', '/admin/', '/admin.html'], (req, res) => sendBrandedHtml(req, res, 'admin.html'));
 
   // 带 ?v= 版本参数的 CSS / JS 放开强缓存（浏览器本地 0ms 命中 + Cloudflare 边缘 HIT），更新版本号即自动刷新
   app.use((req, res, next) => {
@@ -311,7 +379,7 @@ async function bootstrap() {
   });
 
   // 其余前端路径回退到带实时品牌注入的官网首页
-  app.get('*', (_req, res) => sendBrandedHtml(res, 'index.html'));
+  app.get('*', (req, res) => sendBrandedHtml(req, res, 'index.html'));
 
   // 统一错误处理中间件（含 Multer 上传超限/格式拦截）
   // eslint-disable-next-line no-unused-vars

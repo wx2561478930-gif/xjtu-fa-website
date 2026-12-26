@@ -370,6 +370,41 @@
   }
 }
 
+@media (max-width: 760px) {
+  .header-brand-row {
+    flex-wrap: nowrap;
+    gap: 8px;
+    min-height: 58px;
+    padding-top: 8px;
+    padding-bottom: 8px;
+  }
+  .brand-link {
+    gap: 8px;
+    min-width: 0;
+    flex: 1 1 auto;
+  }
+  .brand-logo {
+    width: 36px;
+    height: 36px;
+    border-radius: 6px;
+  }
+  .brand-name-img {
+    height: 30px;
+    max-width: 100%;
+    min-width: 0;
+  }
+  .header-extra-logos {
+    flex-wrap: nowrap;
+    gap: 6px;
+    flex-shrink: 0;
+    margin-left: auto;
+  }
+  .header-extra-logo-img {
+    height: 34px;
+    max-width: 92px;
+  }
+}
+
 @media (max-width: 600px) {
   .top-accent-inner {
     flex-wrap: wrap;
@@ -378,6 +413,20 @@
   .top-tool-btn {
     padding: 2px 8px;
     font-size: 11.5px;
+  }
+}
+
+@media (max-width: 420px) {
+  .brand-logo {
+    width: 30px;
+    height: 30px;
+  }
+  .brand-name-img {
+    height: 24px;
+  }
+  .header-extra-logo-img {
+    height: 28px;
+    max-width: 70px;
   }
 }
 
@@ -4316,11 +4365,14 @@ a.honor-pill-other:hover {
   flex-wrap: wrap;
 }
 
-/* ================= 比赛详情页「赛况 / 首发阵容」双栏切换与首发名单 ================= */
+/* ================= 比赛详情页横向可拖动分栏（赛况 / 首发阵容 / 裁判组 / 历史交锋） ================= */
 .match-detail-tabs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
+  display: flex;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+  gap: 6px;
   padding: 6px;
   margin-bottom: 18px;
   background: #ffffff;
@@ -4329,8 +4381,15 @@ a.honor-pill-other:hover {
   box-shadow: var(--shadow-xs);
 }
 
+.match-detail-tabs::-webkit-scrollbar {
+  display: none;
+}
+
 .match-detail-tab {
-  padding: 10px 16px;
+  flex: 1 0 auto;
+  white-space: nowrap;
+  min-width: max-content;
+  padding: 10px 18px;
   border: none;
   border-radius: var(--radius-md);
   background: transparent;
@@ -4339,6 +4398,47 @@ a.honor-pill-other:hover {
   font-weight: 800;
   cursor: pointer;
   transition: background var(--transition), color var(--transition), box-shadow var(--transition);
+}
+
+.match-referee-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 14px;
+}
+
+.match-referee-card {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 14px;
+  border: 1px solid var(--border-color);
+  border-radius: var(--radius-md);
+  background: #fafcff;
+}
+
+.match-referee-photo {
+  width: 56px;
+  height: 68px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-color);
+  background: #ffffff;
+  flex-shrink: 0;
+}
+
+.match-referee-info {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 5px;
+  min-width: 0;
+}
+
+.match-referee-name {
+  font-size: 16px;
+  font-weight: 900;
+  color: #000000;
+  line-height: 1.25;
 }
 
 .match-detail-tab:hover {
@@ -6169,6 +6269,7 @@ a.ko-team-name:hover {
 [data-theme="dark"] .h2h-form-box,
 [data-theme="dark"] .h2h-summary-wrap,
 [data-theme="dark"] .h2h-match-row,
+[data-theme="dark"] .match-referee-card,
 [data-theme="dark"] .discipline-box,
 [data-theme="dark"] .discipline-row,
 [data-theme="dark"] .cal-match-card,

@@ -1,6 +1,6 @@
 /* =========================================================
-   西交大足协官网 - Canvas 赛果战报图 & 球员生涯荣誉卡生成器
-   （纯客户端 Canvas 合成，零外部依赖，兼容严格 CSP）
+   西交大足协官网 - Canvas 赛果战报图 / 赛事预告海报生成器
+   （纯客户端 Canvas 合成，长姓名自动换行完整展示，零外部依赖，兼容严格 CSP）
    ========================================================= */
 (function (global) {
   function loadImageSafe(src) {
@@ -38,27 +38,35 @@
     if (!img || !img.naturalWidth || !img.naturalHeight) return;
     const iw = img.naturalWidth;
     const ih = img.naturalHeight;
-    if (mode === 'cover') {
-      const scale = Math.max(w / iw, h / ih);
-      const sw = iw * scale;
-      const sh = ih * scale;
-      ctx.drawImage(img, x + (w - sw) / 2, y + (h - sh) / 2, sw, sh);
-    } else {
-      const scale = Math.min(w / iw, h / ih);
-      const sw = iw * scale;
-      const sh = ih * scale;
-      ctx.drawImage(img, x + (w - sw) / 2, y + (h - sh) / 2, sw, sh);
-    }
+    const scale = mode === 'cover' ? Math.max(w / iw, h / ih) : Math.min(w / iw, h / ih);
+    const sw = iw * scale;
+    const sh = ih * scale;
+    ctx.drawImage(img, x + (w - sw) / 2, y + (h - sh) / 2, sw, sh);
   }
 
-  function truncateText(ctx, text, maxWidth) {
-    const s = String(text || '');
-    if (ctx.measureText(s).width <= maxWidth) return s;
-    let out = s;
-    while (out.length > 1 && ctx.measureText(`${out}…`).width > maxWidth) {
-      out = out.slice(0, -1);
+  // 自动换行拆行（永不截断人名或队名）
+  function wrapTextLines(ctx, text, maxWidth) {
+    const raw = String(text || '').trim();
+    if (!raw) return [];
+    const lines = [];
+    let current = '';
+    for (let i = 0; i < raw.length; i++) {
+      const ch = raw[i];
+      if (ch === '\n') {
+        if (current) lines.push(current);
+        current = '';
+        continue;
+      }
+      const next = current + ch;
+      if (ctx.measureText(next).width > maxWidth && current.length > 0) {
+        lines.push(current.trimEnd());
+        current = ch === ' ' ? '' : ch;
+      } else {
+        current = next;
+      }
     }
-    return `${out}…`;
+    if (current) lines.push(current.trimEnd());
+    return lines;
   }
 
   function drawCircleBadgeImage(ctx, img, cx, cy, radius, fallbackText = '队') {
@@ -131,12 +139,65 @@
     return (logo && logo.getAttribute('src')) || '/assets/logo-default.svg';
   }
 
-  /* ==================== 1. 生成比赛赛果战报图 / 赛前海报 ==================== */
+  /* ==================== 生成比赛赛果战报图 / 赛事预告海报 ==================== */
   async function openMatchPoster(matchData, customLogoUrl) {
     if (!matchData) return;
     const isCompleted = matchData.status === 'completed';
     const W = 1080;
-    const H = 1440;
+
+    // 预测量文本换行行数，动态扩展画布高度，确保所有队名与长姓名进球者完整显示不截断
+    const measureCanvas = document.createElement('canvas');
+    const mctx = measureCanvas.getContext('2d');
+
+    const homeName = matchData.home_team_name || '主队';
+    const awayName = matchData.away_team_name || '客队';
+    mctx.font = 'bold 31px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const homeNameLines = wrapTextLines(mctx, homeName, 310);
+    const awayNameLines = wrapTextLines(mctx, awayName, 310);
+    const teamNameExtraH = Math.max(0, Math.max(homeNameLines.length, awayNameLines.length) - 1) * 38;
+
+    const events = Array.isArray(matchData.events) ? matchData.events : [];
+    const goalTypes = new Set(['goal', 'penalty_goal', 'own_goal']);
+    const homeGoalEntries = [];
+    const awayGoalEntries = [];
+
+    const GOAL_FONT = 'bold 24px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const GOAL_LINE_H = 34;
+    const GOAL_ITEM_GAP = 14;
+    const GOAL_COL_W = 408;
+
+    mctx.font = GOAL_FONT;
+    for (const ev of events) {
+      if (!goalTypes.has(ev.event_type)) continue;
+      const isHomeCredit =
+        (ev.event_type === 'own_goal' && Number(ev.team_id) === Number(matchData.away_team_id)) ||
+        (ev.event_type !== 'own_goal' && Number(ev.team_id) === Number(matchData.home_team_id));
+      const minLabel = ev.minute_label || `${ev.minute || 0}'`;
+      const numStr = ev.player_jersey ? `${ev.player_jersey} ` : '';
+      const suffix = ev.event_type === 'penalty_goal' ? ' (点)' : ev.event_type === 'own_goal' ? ' (乌龙)' : '';
+      const fullText = `${minLabel}  ${numStr}${ev.player_name || '球员'}${suffix}`;
+      const wrapped = wrapTextLines(mctx, fullText, GOAL_COL_W);
+      if (isHomeCredit) homeGoalEntries.push(wrapped);
+      else awayGoalEntries.push(wrapped);
+    }
+
+    const calcColHeight = (entries) => {
+      if (!entries.length) return 0;
+      let h = 0;
+      entries.forEach((lines, idx) => {
+        h += lines.length * GOAL_LINE_H;
+        if (idx < entries.length - 1) h += GOAL_ITEM_GAP;
+      });
+      return h;
+    };
+
+    const scoreCardY = 326;
+    const scoreCardH = 396 + teamNameExtraH;
+    const goalsCardY = scoreCardY + scoreCardH + 34;
+    const maxGoalsColH = Math.max(calcColHeight(homeGoalEntries), calcColHeight(awayGoalEntries));
+    const goalsCardH = isCompleted ? Math.max(400, 128 + maxGoalsColH + 46) : 420;
+    const H = Math.max(1440, goalsCardY + goalsCardH + 150);
+
     const canvas = document.createElement('canvas');
     canvas.width = W;
     canvas.height = H;
@@ -156,16 +217,16 @@
     ctx.fillStyle = bgGrad;
     ctx.fillRect(0, 0, W, H);
 
-    // 装饰几何光晕与球场中圈线
+    // 装饰球场中圈线
     ctx.save();
     ctx.strokeStyle = 'rgba(255, 255, 255, 0.06)';
     ctx.lineWidth = 3;
     ctx.beginPath();
-    ctx.arc(W / 2, 560, 290, 0, Math.PI * 2);
+    ctx.arc(W / 2, scoreCardY + 210, 290, 0, Math.PI * 2);
     ctx.stroke();
     ctx.beginPath();
-    ctx.moveTo(0, 560);
-    ctx.lineTo(W, 560);
+    ctx.moveTo(0, scoreCardY + 210);
+    ctx.lineTo(W, scoreCardY + 210);
     ctx.stroke();
     ctx.restore();
 
@@ -186,24 +247,27 @@
     ctx.font = 'bold 21px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.fillText(isCompleted ? 'OFFICIAL MATCH RESULT · 赛事战报' : 'MATCHDAY PREVIEW · 赛事预告', 170, 120);
 
-    // 赛事标签胶囊
+    // 赛事名称与轮次（自动换行不截断）
     const archiveLine = [matchData.academic_year, matchData.archive_title].filter(Boolean).join(' · ') || '校园足球赛事';
     const roundLine = [matchData.stage, matchData.round_name, matchData.match_no ? `第 ${matchData.match_no} 场` : ''].filter(Boolean).join(' · ');
 
     ctx.textAlign = 'center';
     ctx.fillStyle = '#f8e29a';
-    ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(truncateText(ctx, archiveLine, 940), W / 2, 224);
+    ctx.font = 'bold 33px "Microsoft YaHei", "PingFang SC", sans-serif';
+    const archLines = wrapTextLines(ctx, archiveLine, 940).slice(0, 2);
+    archLines.forEach((ln, idx) => {
+      ctx.fillText(ln, W / 2, (archLines.length > 1 ? 204 : 222) + idx * 40);
+    });
 
     if (roundLine) {
       ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-      ctx.font = '600 25px "Microsoft YaHei", "PingFang SC", sans-serif';
-      ctx.fillText(truncateText(ctx, roundLine, 920), W / 2, 272);
+      ctx.font = '600 24px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.fillText(roundLine, W / 2, 286);
     }
 
     // 中央主比分卡片
     ctx.save();
-    roundRectPath(ctx, 64, 326, W - 128, 396, 28);
+    roundRectPath(ctx, 64, scoreCardY, W - 128, scoreCardH, 28);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
     ctx.fill();
     ctx.lineWidth = 2;
@@ -211,21 +275,25 @@
     ctx.stroke();
     ctx.restore();
 
-    // 主客队队徽与队名
-    drawCircleBadgeImage(ctx, homeLogo, 240, 480, 92, matchData.home_team_name);
-    drawCircleBadgeImage(ctx, awayLogo, W - 240, 480, 92, matchData.away_team_name);
+    // 主客队队徽与完整换行队名
+    drawCircleBadgeImage(ctx, homeLogo, 240, scoreCardY + 150, 90, homeName);
+    drawCircleBadgeImage(ctx, awayLogo, W - 240, scoreCardY + 150, 90, awayName);
 
     ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 34px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.font = 'bold 31px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(truncateText(ctx, matchData.home_team_name || '主队', 300), 240, 622);
-    ctx.fillText(truncateText(ctx, matchData.away_team_name || '客队', 300), W - 240, 622);
+    homeNameLines.forEach((ln, idx) => {
+      ctx.fillText(ln, 240, scoreCardY + 286 + idx * 38);
+    });
+    awayNameLines.forEach((ln, idx) => {
+      ctx.fillText(ln, W - 240, scoreCardY + 286 + idx * 38);
+    });
 
     // 比分或 VS
     if (isCompleted) {
       ctx.fillStyle = '#ffffff';
-      ctx.font = '900 112px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillText(`${matchData.home_score ?? 0} : ${matchData.away_score ?? 0}`, W / 2, 492);
+      ctx.font = '900 110px "Segoe UI", "Microsoft YaHei", sans-serif';
+      ctx.fillText(`${matchData.home_score ?? 0} : ${matchData.away_score ?? 0}`, W / 2, scoreCardY + 162);
 
       const hasPen =
         matchData.home_penalty_score !== null &&
@@ -234,7 +302,7 @@
         matchData.away_penalty_score !== undefined;
 
       if (hasPen) {
-        roundRectPath(ctx, W / 2 - 135, 568, 270, 44, 22);
+        roundRectPath(ctx, W / 2 - 135, scoreCardY + 236, 270, 44, 22);
         ctx.fillStyle = 'rgba(243, 211, 122, 0.22)';
         ctx.fill();
         ctx.strokeStyle = '#f3d37a';
@@ -242,337 +310,129 @@
         ctx.stroke();
         ctx.fillStyle = '#fde68a';
         ctx.font = 'bold 24px "Microsoft YaHei", sans-serif';
-        ctx.fillText(`点球大战 ${matchData.home_penalty_score} : ${matchData.away_penalty_score}`, W / 2, 591);
+        ctx.fillText(`点球大战 ${matchData.home_penalty_score} : ${matchData.away_penalty_score}`, W / 2, scoreCardY + 259);
       } else {
-        roundRectPath(ctx, W / 2 - 74, 568, 148, 38, 19);
+        roundRectPath(ctx, W / 2 - 74, scoreCardY + 236, 148, 38, 19);
         ctx.fillStyle = 'rgba(34, 197, 94, 0.25)';
         ctx.fill();
         ctx.fillStyle = '#bbf7d0';
         ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
-        ctx.fillText('FULL TIME', W / 2, 588);
+        ctx.fillText('FULL TIME', W / 2, scoreCardY + 256);
       }
     } else {
       ctx.fillStyle = '#f8e29a';
       ctx.font = '900 84px "Segoe UI", sans-serif';
-      ctx.fillText('VS', W / 2, 488);
-      roundRectPath(ctx, W / 2 - 86, 568, 172, 40, 20);
+      ctx.fillText('VS', W / 2, scoreCardY + 158);
+      roundRectPath(ctx, W / 2 - 86, scoreCardY + 236, 172, 40, 20);
       ctx.fillStyle = 'rgba(243, 211, 122, 0.24)';
       ctx.fill();
       ctx.fillStyle = '#fde68a';
       ctx.font = 'bold 22px "Microsoft YaHei", sans-serif';
-      ctx.fillText('即将开赛', W / 2, 589);
+      ctx.fillText('即将开赛', W / 2, scoreCardY + 257);
     }
 
-    // 比赛时间、场地、裁判组信息
+    // 比赛时间、场地
     const metaParts = [matchData.match_time, matchData.venue].filter(Boolean);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.85)';
-    ctx.font = '600 23px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(truncateText(ctx, metaParts.join('  |  ') || '时间场地待定', 920), W / 2, 684);
+    ctx.font = '600 22px "Microsoft YaHei", "PingFang SC", sans-serif';
+    ctx.fillText(metaParts.join('  |  ') || '时间场地待定', W / 2, scoreCardY + scoreCardH - 36);
 
-    // 下方进球榜单 / 赛况焦点卡片
+    // 下方进球榜单 / 比赛信息卡片（高度自适应，过长姓名自动换行完整展示）
     ctx.save();
-    roundRectPath(ctx, 64, 760, W - 128, 520, 24);
+    roundRectPath(ctx, 64, goalsCardY, W - 128, goalsCardH, 24);
     ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
     ctx.fill();
     ctx.restore();
 
-    const events = Array.isArray(matchData.events) ? matchData.events : [];
-    const goalTypes = new Set(['goal', 'penalty_goal', 'own_goal']);
-    const homeGoals = [];
-    const awayGoals = [];
-    for (const ev of events) {
-      if (!goalTypes.has(ev.event_type)) continue;
-      const isHomeCredit =
-        (ev.event_type === 'own_goal' && Number(ev.team_id) === Number(matchData.away_team_id)) ||
-        (ev.event_type !== 'own_goal' && Number(ev.team_id) === Number(matchData.home_team_id));
-      const suffix = ev.event_type === 'penalty_goal' ? ' (点)' : ev.event_type === 'own_goal' ? ' (乌龙)' : '';
-      const numStr = ev.player_jersey ? `${ev.player_jersey} ` : '';
-      const line = `${ev.minute_label || `${ev.minute}'`}  ${numStr}${ev.player_name || '球员'}${suffix}`;
-      if (isHomeCredit) homeGoals.push(line);
-      else awayGoals.push(line);
-    }
-
     ctx.fillStyle = '#004e97';
     ctx.font = 'bold 28px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText(isCompleted ? '本场进球记录' : '比赛信息概览', W / 2, 814);
+    ctx.fillText(isCompleted ? '本场进球记录' : '比赛信息概览', W / 2, goalsCardY + 52);
 
-    // 分割线
     ctx.strokeStyle = '#e2e8f0';
     ctx.lineWidth = 2;
     ctx.beginPath();
-    ctx.moveTo(104, 846);
-    ctx.lineTo(W - 104, 846);
+    ctx.moveTo(104, goalsCardY + 84);
+    ctx.lineTo(W - 104, goalsCardY + 84);
     ctx.stroke();
 
     if (isCompleted) {
-      if (!homeGoals.length && !awayGoals.length) {
+      if (!homeGoalEntries.length && !awayGoalEntries.length) {
         ctx.fillStyle = '#64748b';
         ctx.font = '600 26px "Microsoft YaHei", sans-serif';
         ctx.textAlign = 'center';
-        ctx.fillText('本场比赛暂无详细进球时间记录', W / 2, 1020);
+        ctx.fillText('本场比赛暂无详细进球时间记录', W / 2, goalsCardY + goalsCardH / 2 + 24);
       } else {
-        // 中轴虚线
+        const listStartY = goalsCardY + 124;
+        const dividerEndY = Math.max(listStartY + 160, listStartY + maxGoalsColH - 8);
         ctx.save();
         ctx.setLineDash([6, 6]);
         ctx.strokeStyle = '#cbd5e1';
         ctx.beginPath();
-        ctx.moveTo(W / 2, 870);
-        ctx.lineTo(W / 2, 1210);
+        ctx.moveTo(W / 2, listStartY - 14);
+        ctx.lineTo(W / 2, dividerEndY);
         ctx.stroke();
         ctx.restore();
 
-        ctx.font = 'bold 25px "Microsoft YaHei", "PingFang SC", sans-serif';
+        ctx.font = GOAL_FONT;
         ctx.fillStyle = '#0f172a';
+
+        // 左侧主队进球（右对齐，自动多行完整显示人名）
         ctx.textAlign = 'right';
-        homeGoals.slice(0, 8).forEach((line, idx) => {
-          ctx.fillText(truncateText(ctx, line, 400), W / 2 - 36, 902 + idx * 42);
+        let hy = listStartY;
+        homeGoalEntries.forEach((lines) => {
+          lines.forEach((ln) => {
+            ctx.fillText(ln, W / 2 - 32, hy);
+            hy += GOAL_LINE_H;
+          });
+          hy += GOAL_ITEM_GAP;
         });
+
+        // 右侧客队进球（左对齐，自动多行完整显示人名）
         ctx.textAlign = 'left';
-        awayGoals.slice(0, 8).forEach((line, idx) => {
-          ctx.fillText(truncateText(ctx, line, 400), W / 2 + 36, 902 + idx * 42);
+        let ay = listStartY;
+        awayGoalEntries.forEach((lines) => {
+          lines.forEach((ln) => {
+            ctx.fillText(ln, W / 2 + 32, ay);
+            ay += GOAL_LINE_H;
+          });
+          ay += GOAL_ITEM_GAP;
         });
       }
     } else {
-      const infoLines = [
-        `对阵双方：${matchData.home_team_name} vs ${matchData.away_team_name}`,
+      const infoItems = [
+        `对阵双方：${homeName} vs ${awayName}`,
         matchData.match_time ? `开球时间：${matchData.match_time}` : '',
         matchData.venue ? `比赛场地：${matchData.venue}` : '',
-        matchData.referee_name ? `主裁判：${matchData.referee_name}` : '',
         matchData.notes ? `赛事备注：${matchData.notes}` : '',
       ].filter(Boolean);
       ctx.fillStyle = '#1e293b';
-      ctx.font = '600 27px "Microsoft YaHei", "PingFang SC", sans-serif';
+      ctx.font = '600 26px "Microsoft YaHei", "PingFang SC", sans-serif';
       ctx.textAlign = 'center';
-      infoLines.forEach((ln, idx) => {
-        ctx.fillText(truncateText(ctx, ln, 840), W / 2, 924 + idx * 58);
+      let iy = goalsCardY + 144;
+      infoItems.forEach((txt) => {
+        wrapTextLines(ctx, txt, 860).forEach((ln) => {
+          ctx.fillText(ln, W / 2, iy);
+          iy += 42;
+        });
+        iy += 14;
       });
-    }
-
-    if (matchData.referee_name && isCompleted) {
-      const refText = [
-        `主裁：${matchData.referee_name}`,
-        matchData.assistant_referee_1_name || matchData.assistant_referee_2_name
-          ? `助理：${[matchData.assistant_referee_1_name, matchData.assistant_referee_2_name].filter(Boolean).join(' / ')}`
-          : '',
-      ]
-        .filter(Boolean)
-        .join('  ·  ');
-      ctx.fillStyle = '#64748b';
-      ctx.font = '600 21px "Microsoft YaHei", sans-serif';
-      ctx.textAlign = 'center';
-      ctx.fillText(truncateText(ctx, refText, 860), W / 2, 1246);
     }
 
     // 底部官方落款
     ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
     ctx.font = '600 24px "Microsoft YaHei", "PingFang SC", sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('西安交通大学学生足球协会官方网站 · xjtufa.org', W / 2, 1362);
+    ctx.fillText('西安交通大学学生足球协会官方网站 · xjtufa.org', W / 2, H - 82);
     ctx.fillStyle = 'rgba(248, 226, 154, 0.72)';
     ctx.font = '500 19px "Segoe UI", sans-serif';
-    ctx.fillText('XJTU STUDENT FOOTBALL ASSOCIATION OFFICIAL MATCH REPORT', W / 2, 1398);
+    ctx.fillText('XJTU STUDENT FOOTBALL ASSOCIATION OFFICIAL MATCH REPORT', W / 2, H - 46);
 
-    const safeFile = `战报_${matchData.home_team_name || '主队'}_vs_${matchData.away_team_name || '客队'}.png`.replace(/[\\/:*?"<>|]/g, '_');
+    const safeFile = `战报_${homeName}_vs_${awayName}.png`.replace(/[\\/:*?"<>|]/g, '_');
     showPosterModal(canvas, safeFile, isCompleted ? '赛果战报图预览' : '赛事预告海报预览');
-  }
-
-  /* ==================== 2. 生成球员生涯荣誉卡 ==================== */
-  async function openPlayerCardPoster(playerData, customLogoUrl) {
-    if (!playerData) return;
-    const W = 1080;
-    const H = 1350;
-    const canvas = document.createElement('canvas');
-    canvas.width = W;
-    canvas.height = H;
-    const ctx = canvas.getContext('2d');
-
-    const st = playerData.stats || {};
-    const teamLogoSrc =
-      (playerData.college_team && playerData.college_team.logo_url) ||
-      (playerData.hometown_team && playerData.hometown_team.logo_url) ||
-      '';
-
-    const [siteLogo, photoImg, teamLogo] = await Promise.all([
-      loadImageSafe(customLogoUrl || getDefaultSiteLogoUrl()),
-      loadImageSafe(playerData.photo_url || '/assets/player-default.svg'),
-      loadImageSafe(teamLogoSrc),
-    ]);
-
-    // 皇家交大蓝 + 荣誉金卡面渐变
-    const bgGrad = ctx.createLinearGradient(0, 0, W, H);
-    bgGrad.addColorStop(0, '#071d3b');
-    bgGrad.addColorStop(0.45, '#004e97');
-    bgGrad.addColorStop(1, '#0b2242');
-    ctx.fillStyle = bgGrad;
-    ctx.fillRect(0, 0, W, H);
-
-    // 外框金边
-    ctx.save();
-    roundRectPath(ctx, 36, 36, W - 72, H - 72, 34);
-    ctx.strokeStyle = 'rgba(243, 211, 122, 0.65)';
-    ctx.lineWidth = 4;
-    ctx.stroke();
-    ctx.restore();
-
-    // 顶栏标识
-    if (siteLogo) {
-      drawCircleBadgeImage(ctx, siteLogo, 118, 114, 36, '足');
-    }
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 30px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.textAlign = 'left';
-    ctx.textBaseline = 'middle';
-    ctx.fillText('西交大足协 · 球员生涯档案', 172, 102);
-    ctx.fillStyle = '#f8e29a';
-    ctx.font = 'bold 19px "Segoe UI", sans-serif';
-    ctx.fillText('XJTUFA OFFICIAL PLAYER CAREER CARD', 172, 134);
-
-    if (teamLogo) {
-      drawCircleBadgeImage(ctx, teamLogo, W - 118, 114, 40, '队');
-    }
-
-    // 球员圆形头像（居中 + 金环）
-    const photoCx = W / 2;
-    const photoCy = 340;
-    const photoR = 136;
-    ctx.save();
-    ctx.beginPath();
-    ctx.arc(photoCx, photoCy, photoR + 8, 0, Math.PI * 2);
-    const ringGrad = ctx.createLinearGradient(photoCx - photoR, photoCy - photoR, photoCx + photoR, photoCy + photoR);
-    ringGrad.addColorStop(0, '#fde047');
-    ringGrad.addColorStop(1, '#b45309');
-    ctx.fillStyle = ringGrad;
-    ctx.fill();
-
-    ctx.beginPath();
-    ctx.arc(photoCx, photoCy, photoR, 0, Math.PI * 2);
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fill();
-    ctx.clip();
-    if (photoImg) {
-      drawClippedImage(ctx, photoImg, photoCx - photoR, photoCy - photoR, photoR * 2, photoR * 2, 'cover');
-    }
-    ctx.restore();
-
-    // 球衣号码胶囊 + 姓名 + 特长生标记
-    const nameStr = `${playerData.jersey_number ? `${playerData.jersey_number}  ` : ''}${playerData.name || '球员'}${playerData.is_special_athlete ? '  [T]' : ''}`;
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '900 54px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText(truncateText(ctx, nameStr, 860), W / 2, 540);
-
-    const teamNames = [];
-    if (playerData.college_team && playerData.college_team.name) teamNames.push(playerData.college_team.name);
-    const hts = Array.isArray(playerData.hometown_teams) ? playerData.hometown_teams : [];
-    hts.forEach((ht) => { if (ht && ht.name) teamNames.push(ht.name); });
-    const subLine = [playerData.career_status || '现役', teamNames.join(' · '), playerData.class_name].filter(Boolean).join('  |  ');
-
-    ctx.fillStyle = '#f8e29a';
-    ctx.font = '600 26px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.fillText(truncateText(ctx, subLine, 880), W / 2, 598);
-
-    // 4 格核心数据
-    const statItems = [
-      { label: '出场 / 首发', val: `${st.appearances || 0} / ${st.starts || 0}`, accent: '#38bdf8' },
-      { label: '生涯进球', val: `${st.goals || 0}`, accent: '#4ade80' },
-      { label: '生涯助攻', val: `${st.assists || 0}`, accent: '#a78bfa' },
-      { label: '荣誉数量', val: `${st.honors_count || 0}`, accent: '#fbbf24' },
-    ];
-    const cardW = 216;
-    const cardH = 148;
-    const gap = 20;
-    const startX = (W - (cardW * 4 + gap * 3)) / 2;
-    const statY = 656;
-    statItems.forEach((item, idx) => {
-      const x = startX + idx * (cardW + gap);
-      ctx.save();
-      roundRectPath(ctx, x, statY, cardW, cardH, 20);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.11)';
-      ctx.fill();
-      ctx.strokeStyle = 'rgba(255, 255, 255, 0.2)';
-      ctx.lineWidth = 2;
-      ctx.stroke();
-      ctx.fillStyle = item.accent;
-      ctx.fillRect(x + 48, statY, cardW - 96, 5);
-      ctx.restore();
-
-      ctx.textAlign = 'center';
-      ctx.fillStyle = '#ffffff';
-      ctx.font = '900 48px "Segoe UI", "Microsoft YaHei", sans-serif';
-      ctx.fillText(item.val, x + cardW / 2, statY + 62);
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.78)';
-      ctx.font = '600 22px "Microsoft YaHei", sans-serif';
-      ctx.fillText(item.label, x + cardW / 2, statY + 114);
-    });
-
-    // 荣誉展示面板
-    ctx.save();
-    roundRectPath(ctx, 76, 844, W - 152, 366, 24);
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
-    ctx.fill();
-    ctx.restore();
-
-    ctx.fillStyle = '#004e97';
-    ctx.font = 'bold 28px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('生涯荣誉墙', W / 2, 896);
-
-    ctx.strokeStyle = '#e2e8f0';
-    ctx.lineWidth = 2;
-    ctx.beginPath();
-    ctx.moveTo(116, 926);
-    ctx.lineTo(W - 116, 926);
-    ctx.stroke();
-
-    const allHonors = [
-      ...(Array.isArray(playerData.auto_honors_list) ? playerData.auto_honors_list : []),
-      ...(Array.isArray(playerData.honors_list) ? playerData.honors_list : []),
-    ];
-
-    if (!allHonors.length) {
-      ctx.fillStyle = '#64748b';
-      ctx.font = '600 26px "Microsoft YaHei", sans-serif';
-      ctx.fillText('绿茵征程正当时 · 期待更多精彩荣誉', W / 2, 1068);
-    } else {
-      const shown = allHonors.slice(0, 6);
-      shown.forEach((h, idx) => {
-        const col = idx % 2;
-        const row = Math.floor(idx / 2);
-        const bx = 112 + col * 440;
-        const by = 954 + row * 78;
-        const bw = 416;
-        const bh = 60;
-        ctx.save();
-        roundRectPath(ctx, bx, by, bw, bh, 14);
-        const isPersonal = h.kind === 'personal' || /(金靴|FMVP|MVP|最佳)/i.test(h.title || '');
-        ctx.fillStyle = isPersonal ? '#eff6ff' : '#fffbeb';
-        ctx.fill();
-        ctx.strokeStyle = isPersonal ? '#93c5fd' : '#fcd34d';
-        ctx.lineWidth = 2;
-        ctx.stroke();
-        ctx.restore();
-
-        ctx.fillStyle = isPersonal ? '#1e40af' : '#92400e';
-        ctx.font = 'bold 22px "Microsoft YaHei", "PingFang SC", sans-serif';
-        ctx.textAlign = 'center';
-        const label = `${h.year ? `${h.year} ` : ''}${h.title || ''}`;
-        ctx.fillText(truncateText(ctx, label, bw - 28), bx + bw / 2, by + bh / 2 + 1);
-      });
-    }
-
-    // 底部官方落款
-    ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
-    ctx.font = '600 23px "Microsoft YaHei", "PingFang SC", sans-serif';
-    ctx.textAlign = 'center';
-    ctx.fillText('西安交通大学学生足球协会官方网站 · xjtufa.org', W / 2, 1266);
-
-    const safeFile = `球员生涯卡_${playerData.name || '球员'}.png`.replace(/[\\/:*?"<>|]/g, '_');
-    showPosterModal(canvas, safeFile, '球员生涯荣誉卡预览');
   }
 
   global.PosterGenerator = {
     openMatchPoster,
-    openPlayerCardPoster,
   };
 })(window);

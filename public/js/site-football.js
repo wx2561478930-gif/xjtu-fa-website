@@ -583,14 +583,11 @@
 
     const backHref = (returnInfo && returnInfo.href) || `#/archives/${m.archive_id}`;
     const backLabel = (returnInfo && returnInfo.label) || '← 返回赛事详情';
+    // 历史交锋仅在比赛未开始（且赛事未结束）时显示，赛后隐藏
+    const showH2H = !isCompleted && m.event_status !== '已结束';
     const h2h = m.h2h && typeof m.h2h === 'object' ? m.h2h : { total: 0, home_wins: 0, draws: 0, away_wins: 0, home_goals: 0, away_goals: 0, matches: [] };
     const recentForm = m.recent_form && typeof m.recent_form === 'object' ? m.recent_form : { home: [], away: [] };
-
-    const refParts = [];
-    if (m.referee_name) refParts.push(`主裁判：${m.referee_name}`);
-    const assistants = [m.assistant_referee_1_name, m.assistant_referee_2_name].filter(Boolean);
-    if (assistants.length) refParts.push(`助理裁判：${assistants.join(' / ')}`);
-    if (m.fourth_official_name) refParts.push(`第四官员：${m.fourth_official_name}`);
+    const refereeCrew = Array.isArray(m.referee_crew) ? m.referee_crew : [];
 
     const renderFormPills = (list) => {
       if (!Array.isArray(list) || !list.length) {
@@ -702,7 +699,6 @@
           <div class="match-detail-meta">
             ${m.match_time ? `<span>比赛时间：${escapeHtml(m.match_time)}</span>` : ''}
             ${m.venue ? `<span>比赛场地：${escapeHtml(m.venue)}</span>` : ''}
-            ${refParts.length ? `<span>裁判组：${escapeHtml(refParts.join(' · '))}</span>` : ''}
             ${m.notes ? `<span>备注：${escapeHtml(m.notes)}</span>` : ''}
           </div>
         </article>
@@ -710,7 +706,8 @@
         <div class="match-detail-tabs" id="matchDetailTabs" role="tablist">
           <button type="button" class="match-detail-tab active" data-match-tab="events" role="tab" aria-selected="true">赛况</button>
           <button type="button" class="match-detail-tab" data-match-tab="lineups" role="tab" aria-selected="false">首发阵容</button>
-          <button type="button" class="match-detail-tab" data-match-tab="h2h" role="tab" aria-selected="false">历史交锋</button>
+          <button type="button" class="match-detail-tab" data-match-tab="referees" role="tab" aria-selected="false">裁判组</button>
+          ${showH2H ? '<button type="button" class="match-detail-tab" data-match-tab="h2h" role="tab" aria-selected="false">历史交锋</button>' : ''}
         </div>
 
         <div data-match-panel="events">
@@ -749,7 +746,35 @@
           </section>
         </div>
 
-        <div data-match-panel="h2h" class="hidden">
+        <div data-match-panel="referees" class="hidden">
+          <section class="detail-card">
+            <h2 style="margin:0 0 16px;font-size:19px;color:var(--xjtu-blue-dark);">裁判组</h2>
+            ${
+              refereeCrew.length
+                ? `<div class="match-referee-grid">
+                    ${refereeCrew
+                      .map(
+                        (rf) => `
+                      <div class="match-referee-card">
+                        <img src="${escapeHtml(rf.photo_url || '/assets/player-default.svg')}" alt="${escapeHtml(rf.name)}" class="match-referee-photo" loading="lazy">
+                        <div class="match-referee-info">
+                          <span class="badge ${rf.role === '主裁判' ? 'badge-gold' : 'badge-gray'}" style="margin-bottom:4px;">${escapeHtml(rf.role)}</span>
+                          <div class="match-referee-name player-name-text">${escapeHtml(rf.name)}</div>
+                          <span class="badge badge-blue">${escapeHtml(rf.level || '校级裁判')}</span>
+                        </div>
+                      </div>
+                    `
+                      )
+                      .join('')}
+                  </div>`
+                : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">暂未指派本场比赛裁判组</div>'
+            }
+          </section>
+        </div>
+
+        ${
+          showH2H
+            ? `<div data-match-panel="h2h" class="hidden">
           <section class="detail-card" style="margin-bottom:18px;">
             <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">近期状态</h2>
             <div class="h2h-form-grid">
@@ -830,7 +855,9 @@
                 : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">两队暂无历史已完赛交锋记录</div>'
             }
           </section>
-        </div>
+        </div>`
+            : ''
+        }
       </div>
     `;
 
@@ -1222,7 +1249,9 @@
     const groupStandings = Array.isArray(comp.group_standings) ? comp.group_standings : [];
     const knockout = comp.knockout && comp.knockout.enabled ? comp.knockout : null;
     const discipline = comp.discipline && typeof comp.discipline === 'object' ? comp.discipline : null;
+    const isArchiveOngoing = String(comp.event_status || '') === '进行中';
     const hasDiscipline =
+      isArchiveOngoing &&
       discipline &&
       ((Array.isArray(discipline.suspended) && discipline.suspended.length > 0) ||
         (Array.isArray(discipline.warned) && discipline.warned.length > 0));
@@ -1671,10 +1700,6 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
         </div>
 
         <article class="detail-card" style="margin-bottom:20px;">
@@ -1867,10 +1892,6 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
         </div>
 
         <article class="detail-card">
@@ -2189,10 +2210,7 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="copyTeamShareBtn">复制本页分享链接</button>
         </div>
 
         <div class="team-hero-card">
@@ -2341,6 +2359,19 @@
       </div>
     `;
 
+    const shareTeamBtn = document.getElementById('copyTeamShareBtn');
+    if (shareTeamBtn) {
+      shareTeamBtn.addEventListener('click', async () => {
+        const url = `${global.location.origin}/share/teams/${t.id}`;
+        try {
+          await navigator.clipboard.writeText(url);
+          showToast('分享链接已复制，可直接发送至微信或 QQ', 'success');
+        } catch (_) {
+          window.prompt('复制以下链接分享：', url);
+        }
+      });
+    }
+
     const sortedRecent = sortMatchesDesc(t.recent_matches || []);
     const moreBtn = document.getElementById('loadMoreTeamMatchesBtn');
     const teamMount = document.getElementById('teamMatchListMount');
@@ -2379,10 +2410,6 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
         </div>
 
         <div class="team-hero-card">
@@ -2508,10 +2535,6 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
         </div>
 
         <div class="team-hero-card">
@@ -2783,10 +2806,7 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
-            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
-          </div>
+          <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
         </div>
 
         <div class="player-hero-card">
@@ -2936,10 +2956,6 @@
       </div>
     `;
 
-    const cardBtn = document.getElementById('genPlayerCardBtn');
-    if (cardBtn && global.PosterGenerator) {
-      cardBtn.addEventListener('click', () => global.PosterGenerator.openPlayerCardPoster(p));
-    }
     const sharePlayerBtn = document.getElementById('copyPlayerShareBtn');
     if (sharePlayerBtn) {
       sharePlayerBtn.addEventListener('click', async () => {
@@ -2950,7 +2966,10 @@
     }
   }
 
-  /* ---------- 8. 跨赛事「比赛日历」页（按月份/场地/状态筛选 + 导出 .ics 导入手机日历） ---------- */
+  /* ---------- 8. 跨赛事「比赛日历」页（无闪烁局部更新 + 导出 .ics 导入手机日历） ---------- */
+  let calCacheKey = '';
+  let calCacheItems = [];
+
   function shiftMonthStr(ym, delta) {
     const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
     const now = new Date();
@@ -2972,58 +2991,7 @@
     return `${dateStr} ${wk}${tag}`;
   }
 
-  async function renderCalendarPage(mainEl, calFilter, onReload) {
-    const activeMonth = calFilter.month || new Date().toISOString().slice(0, 7);
-    const activeVenue = calFilter.venue || '全部';
-    const activeStatus = calFilter.status || 'all';
-    const activeDay = calFilter.day || '';
-
-    const params = new URLSearchParams();
-    if (activeMonth && activeMonth !== 'all') params.set('month', activeMonth);
-    if (activeVenue && activeVenue !== '全部') params.set('venue', activeVenue);
-    if (activeStatus && activeStatus !== 'all') params.set('status', activeStatus);
-
-    mainEl.innerHTML = '<div class="loading-box">正在加载比赛日历...</div>';
-    const data = await apiFetch(`/api/public/calendar?${params.toString()}`);
-    const items = Array.isArray(data.items) ? data.items : [];
-    const presets = ['全部', '兴庆校区-东南足球场', '兴庆校区-西南足球场', '创新港校区-1号巨构东侧足球场', '其他'];
-
-    // 构建当月可视化日历格
-    let calGridHtml = '';
-    if (activeMonth !== 'all' && /^\d{4}-\d{2}$/.test(activeMonth)) {
-      const [yy, mm] = activeMonth.split('-').map((n) => parseInt(n, 10));
-      const firstDay = new Date(yy, mm - 1, 1);
-      const startDow = (firstDay.getDay() + 6) % 7; // 周一=0 ... 周日=6
-      const daysInMonth = new Date(yy, mm, 0).getDate();
-      const countByDate = new Map();
-      items.forEach((m) => {
-        if (m.date_str) countByDate.set(m.date_str, (countByDate.get(m.date_str) || 0) + 1);
-      });
-      const todayStr = new Date().toISOString().slice(0, 10);
-      const cells = [];
-      for (let i = 0; i < startDow; i++) cells.push('<div class="cal-cell is-pad"></div>');
-      for (let d = 1; d <= daysInMonth; d++) {
-        const ds = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-        const cnt = countByDate.get(ds) || 0;
-        const isToday = ds === todayStr;
-        const isSel = activeDay === ds;
-        cells.push(`
-          <button type="button" class="cal-cell ${cnt > 0 ? 'has-match' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${ds}" ${cnt > 0 ? '' : 'disabled'}>
-            <span class="cal-day-num">${d}</span>
-            ${cnt > 0 ? `<span class="cal-day-dot">${cnt} 场</span>` : ''}
-          </button>
-        `);
-      }
-      calGridHtml = `
-        <div class="detail-card cal-grid-card">
-          <div class="cal-weekdays">
-            <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
-          </div>
-          <div class="cal-days-grid">${cells.join('')}</div>
-        </div>
-      `;
-    }
-
+  function buildCalListHtml(items, activeDay) {
     const visibleItems = activeDay ? items.filter((m) => m.date_str === activeDay) : items;
     const byDate = new Map();
     visibleItems.forEach((m) => {
@@ -3031,8 +2999,9 @@
       if (!byDate.has(key)) byDate.set(key, []);
       byDate.get(key).push(m);
     });
-    const dateGroupsHtml = Array.from(byDate.entries())
-      .map(([dStr, list]) => `
+    const groupsHtml = Array.from(byDate.entries())
+      .map(
+        ([dStr, list]) => `
         <div class="cal-day-group">
           <div class="cal-day-group-head">${escapeHtml(formatCalDayHeader(dStr === '待定' ? '' : dStr))} <span class="badge badge-gray">${list.length} 场</span></div>
           <div class="cal-match-list">
@@ -3093,112 +3062,207 @@
               .join('')}
           </div>
         </div>
-      `)
+      `
+      )
       .join('');
+    return (
+      groupsHtml ||
+      '<div class="card empty-state"><div class="empty-state-title">该条件下暂无比赛安排</div><p style="margin:0;font-size:13px;">可切换月份、场地或查看「全部月份」</p></div>'
+    );
+  }
 
-    mainEl.innerHTML = `
-      <div class="page-banner">
-        <div class="container" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
-          <h1>赛程日历</h1>
-          <a href="#/archives" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35);">← 返回赛事中心</a>
+  function buildCalGridHtml(activeMonth, items, activeDay) {
+    if (activeMonth === 'all' || !/^\d{4}-\d{2}$/.test(activeMonth)) return '';
+    const [yy, mm] = activeMonth.split('-').map((n) => parseInt(n, 10));
+    const firstDay = new Date(yy, mm - 1, 1);
+    const startDow = (firstDay.getDay() + 6) % 7;
+    const daysInMonth = new Date(yy, mm, 0).getDate();
+    const countByDate = new Map();
+    items.forEach((m) => {
+      if (m.date_str) countByDate.set(m.date_str, (countByDate.get(m.date_str) || 0) + 1);
+    });
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const cells = [];
+    for (let i = 0; i < startDow; i++) cells.push('<div class="cal-cell is-pad"></div>');
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const cnt = countByDate.get(ds) || 0;
+      const isToday = ds === todayStr;
+      const isSel = activeDay === ds;
+      cells.push(`
+        <button type="button" class="cal-cell ${cnt > 0 ? 'has-match' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${ds}" ${cnt > 0 ? '' : 'disabled'}>
+          <span class="cal-day-num">${d}</span>
+          ${cnt > 0 ? `<span class="cal-day-dot">${cnt} 场</span>` : ''}
+        </button>
+      `);
+    }
+    return `
+      <div class="detail-card cal-grid-card">
+        <div class="cal-weekdays">
+          <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
         </div>
-      </div>
-
-      <div class="container">
-        <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
-            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
-              <button type="button" class="btn btn-outline btn-sm" id="calPrevMonthBtn">‹ 上月</button>
-              <strong style="font-size:16px;min-width:108px;text-align:center;color:var(--xjtu-blue-dark);">${activeMonth === 'all' ? '全部月份' : escapeHtml(activeMonth)}</strong>
-              <button type="button" class="btn btn-outline btn-sm" id="calNextMonthBtn">下月 ›</button>
-              <button type="button" class="btn btn-ghost btn-sm" id="calThisMonthBtn">本月</button>
-              <button type="button" class="btn ${activeMonth === 'all' ? 'btn-primary' : 'btn-outline'} btn-sm" id="calAllMonthsBtn">全部月份</button>
-            </div>
-            <div class="filter-pills">
-              ${[
-                { k: 'all', l: '全部' },
-                { k: 'scheduled', l: '未开始' },
-                { k: 'completed', l: '已完赛' },
-              ]
-                .map(
-                  (st) =>
-                    `<button type="button" class="filter-pill ${activeStatus === st.k ? 'active' : ''}" data-cal-status="${st.k}">${st.l}</button>`
-                )
-                .join('')}
-            </div>
-          </div>
-
-          <div class="filter-pills">
-            <span style="font-size:13px;font-weight:700;color:var(--text-muted);">场地：</span>
-            ${presets
-              .map(
-                (v) =>
-                  `<button type="button" class="filter-pill ${activeVenue === v ? 'active' : ''}" data-cal-venue="${escapeHtml(v)}">${v === '全部' ? '全部场地' : escapeHtml(v)}</button>`
-              )
-              .join('')}
-            ${activeDay ? `<button type="button" class="btn btn-ghost btn-sm" id="calClearDayBtn">清除日期筛选（${escapeHtml(activeDay)}）</button>` : ''}
-          </div>
-        </div>
-
-        ${calGridHtml}
-
-        <div style="margin-top:16px;">
-          ${
-            dateGroupsHtml ||
-            '<div class="card empty-state"><div class="empty-state-title">该条件下暂无比赛安排</div><p style="margin:0;font-size:13px;">可切换月份、场地或查看「全部月份」</p></div>'
-          }
-        </div>
+        <div class="cal-days-grid">${cells.join('')}</div>
       </div>
     `;
+  }
 
-    document.getElementById('calPrevMonthBtn').addEventListener('click', () => {
-      calFilter.month = shiftMonthStr(activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : activeMonth, -1);
-      calFilter.day = '';
-      onReload();
-    });
-    document.getElementById('calNextMonthBtn').addEventListener('click', () => {
-      calFilter.month = shiftMonthStr(activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : activeMonth, 1);
-      calFilter.day = '';
-      onReload();
-    });
-    document.getElementById('calThisMonthBtn').addEventListener('click', () => {
-      calFilter.month = new Date().toISOString().slice(0, 7);
-      calFilter.day = '';
-      onReload();
-    });
-    document.getElementById('calAllMonthsBtn').addEventListener('click', () => {
-      calFilter.month = activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : 'all';
-      calFilter.day = '';
-      onReload();
-    });
-    const clearDayBtn = document.getElementById('calClearDayBtn');
-    if (clearDayBtn) {
-      clearDayBtn.addEventListener('click', () => {
+  async function renderCalendarPage(mainEl, calFilter, onReload) {
+    const activeMonth = calFilter.month || new Date().toISOString().slice(0, 7);
+    const activeVenue = calFilter.venue || '全部';
+    const activeStatus = calFilter.status || 'all';
+    const activeDay = calFilter.day || '';
+    const presets = ['全部', '兴庆校区-东南足球场', '兴庆校区-西南足球场', '创新港校区-1号巨构东侧足球场', '其他'];
+
+    const existingListMount = document.getElementById('calListMount');
+    if (!existingListMount) {
+      mainEl.innerHTML = `
+        <div class="page-banner">
+          <div class="container" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+            <h1>赛程日历</h1>
+            <a href="#/archives" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35);">← 返回赛事中心</a>
+          </div>
+        </div>
+
+        <div class="container">
+          <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+              <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <button type="button" class="btn btn-outline btn-sm" id="calPrevMonthBtn">‹ 上月</button>
+                <strong id="calMonthLabel" style="font-size:16px;min-width:108px;text-align:center;color:var(--xjtu-blue-dark);"></strong>
+                <button type="button" class="btn btn-outline btn-sm" id="calNextMonthBtn">下月 ›</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="calThisMonthBtn">本月</button>
+                <button type="button" class="btn btn-outline btn-sm" id="calAllMonthsBtn">全部月份</button>
+              </div>
+              <div class="filter-pills" id="calStatusPills">
+                ${[
+                  { k: 'all', l: '全部' },
+                  { k: 'scheduled', l: '未开始' },
+                  { k: 'completed', l: '已完赛' },
+                ]
+                  .map((st) => `<button type="button" class="filter-pill" data-cal-status="${st.k}">${st.l}</button>`)
+                  .join('')}
+              </div>
+            </div>
+
+            <div class="filter-pills" id="calVenuePills">
+              <span style="font-size:13px;font-weight:700;color:var(--text-muted);">场地：</span>
+              ${presets
+                .map((v) => `<button type="button" class="filter-pill" data-cal-venue="${escapeHtml(v)}">${v === '全部' ? '全部场地' : escapeHtml(v)}</button>`)
+                .join('')}
+              <button type="button" class="btn btn-ghost btn-sm hidden" id="calClearDayBtn"></button>
+            </div>
+          </div>
+
+          <div id="calGridMount"></div>
+          <div id="calListMount" style="margin-top:16px;"><div class="loading-box">正在加载比赛日历...</div></div>
+        </div>
+      `;
+
+      document.getElementById('calPrevMonthBtn').addEventListener('click', () => {
+        const curM = calFilter.month || new Date().toISOString().slice(0, 7);
+        calFilter.month = shiftMonthStr(curM === 'all' ? new Date().toISOString().slice(0, 7) : curM, -1);
         calFilter.day = '';
         onReload();
       });
-    }
-    mainEl.querySelectorAll('[data-cal-status]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      document.getElementById('calNextMonthBtn').addEventListener('click', () => {
+        const curM = calFilter.month || new Date().toISOString().slice(0, 7);
+        calFilter.month = shiftMonthStr(curM === 'all' ? new Date().toISOString().slice(0, 7) : curM, 1);
+        calFilter.day = '';
+        onReload();
+      });
+      document.getElementById('calThisMonthBtn').addEventListener('click', () => {
+        calFilter.month = new Date().toISOString().slice(0, 7);
+        calFilter.day = '';
+        onReload();
+      });
+      document.getElementById('calAllMonthsBtn').addEventListener('click', () => {
+        calFilter.month = calFilter.month === 'all' ? new Date().toISOString().slice(0, 7) : 'all';
+        calFilter.day = '';
+        onReload();
+      });
+      document.getElementById('calClearDayBtn').addEventListener('click', () => {
+        calFilter.day = '';
+        onReload();
+      });
+      document.getElementById('calStatusPills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cal-status]');
+        if (!btn) return;
         calFilter.status = btn.getAttribute('data-cal-status');
         calFilter.day = '';
         onReload();
       });
-    });
-    mainEl.querySelectorAll('[data-cal-venue]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      document.getElementById('calVenuePills').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cal-venue]');
+        if (!btn) return;
         calFilter.venue = btn.getAttribute('data-cal-venue');
         calFilter.day = '';
         onReload();
       });
-    });
-    mainEl.querySelectorAll('[data-cal-day]').forEach((btn) => {
-      btn.addEventListener('click', () => {
+      document.getElementById('calGridMount').addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-cal-day]');
+        if (!btn || btn.disabled) return;
         const d = btn.getAttribute('data-cal-day');
         calFilter.day = calFilter.day === d ? '' : d;
         onReload();
       });
+    }
+
+    // 同步顶部筛选栏高亮状态（零重建，无闪烁）
+    const monthLbl = document.getElementById('calMonthLabel');
+    if (monthLbl) monthLbl.textContent = activeMonth === 'all' ? '全部月份' : activeMonth;
+    const allBtn = document.getElementById('calAllMonthsBtn');
+    if (allBtn) {
+      allBtn.classList.toggle('btn-primary', activeMonth === 'all');
+      allBtn.classList.toggle('btn-outline', activeMonth !== 'all');
+    }
+    mainEl.querySelectorAll('[data-cal-status]').forEach((el) => {
+      el.classList.toggle('active', el.getAttribute('data-cal-status') === activeStatus);
     });
+    mainEl.querySelectorAll('[data-cal-venue]').forEach((el) => {
+      el.classList.toggle('active', el.getAttribute('data-cal-venue') === activeVenue);
+    });
+    const clearDayBtn = document.getElementById('calClearDayBtn');
+    if (clearDayBtn) {
+      clearDayBtn.classList.toggle('hidden', !activeDay);
+      if (activeDay) clearDayBtn.textContent = `清除日期筛选（${activeDay}）`;
+    }
+
+    const params = new URLSearchParams();
+    if (activeMonth && activeMonth !== 'all') params.set('month', activeMonth);
+    if (activeVenue && activeVenue !== '全部') params.set('venue', activeVenue);
+    if (activeStatus && activeStatus !== 'all') params.set('status', activeStatus);
+    const queryKey = params.toString();
+
+    const gridMount = document.getElementById('calGridMount');
+    const listMount = document.getElementById('calListMount');
+
+    // 同月内点选具体日期时直接复用当前缓存，0ms 无闪烁切换
+    if (existingListMount && queryKey === calCacheKey) {
+      if (gridMount) {
+        gridMount.querySelectorAll('[data-cal-day]').forEach((cell) => {
+          cell.classList.toggle('is-selected', cell.getAttribute('data-cal-day') === activeDay);
+        });
+      }
+      if (listMount) {
+        listMount.innerHTML = buildCalListHtml(calCacheItems, activeDay);
+      }
+      return;
+    }
+
+    if (existingListMount && listMount) {
+      listMount.classList.add('soft-loading');
+    }
+
+    const data = await apiFetch(`/api/public/calendar?${queryKey}`);
+    const items = Array.isArray(data.items) ? data.items : [];
+    calCacheKey = queryKey;
+    calCacheItems = items;
+
+    if (gridMount) gridMount.innerHTML = buildCalGridHtml(activeMonth, items, activeDay);
+    if (listMount) {
+      listMount.classList.remove('soft-loading');
+      listMount.innerHTML = buildCalListHtml(items, activeDay);
+    }
   }
 
   global.SiteFootball = {

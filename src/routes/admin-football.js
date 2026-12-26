@@ -1,6 +1,7 @@
 const express = require('express');
 const db = require('../db/database');
 const { requireAuth, requireRoles } = require('../middleware/auth');
+const { uploadSpreadsheet } = require('../middleware/upload');
 const { sanitizeUrl } = require('../utils/sanitize');
 const {
   parseHometownTeamIds,
@@ -11,6 +12,7 @@ const {
   getArchiveCompetitionData,
 } = require('../utils/football-stats');
 const { generateOrderBookDocxBuffer } = require('../utils/order-book-docx');
+const { buildPlayerImportTemplateXlsx, parsePlayerImportXlsx } = require('../utils/player-import-xlsx');
 
 const router = express.Router();
 router.use(requireAuth);
@@ -433,24 +435,41 @@ router.get('/players', (req, res) => {
   });
 });
 
-// 下载球员批量导入 CSV 模板（UTF-8 BOM，Excel 直接打开无乱码）
+// 下载球员批量导入原生 Excel (.xlsx) 模板（学号/号码强制文本格式、含照片列、生涯状态/特长生原生下拉、不含个人简介）
 router.get('/players/import-template', (_req, res) => {
-  const header = '姓名,球衣号码,学号,班级,生涯状态,足球特长生,书院足球队,老乡杯足球队,个人简介';
-  const sample1 = '张三,10,2231234567,电类2301,现役,否,彭康书院足球队,陕西队,前场多面手';
-  const sample2 = '李四,1,2247654321,计试2401,现役,是,仲英书院足球队,江苏队/上海队,主力门将';
-  const csv = '\uFEFF' + [header, sample1, sample2].join('\r\n') + '\r\n';
-  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
-  res.setHeader('Content-Disposition', 'attachment; filename="xjtufa-players-template.csv"');
-  return res.send(csv);
+  const buf = buildPlayerImportTemplateXlsx();
+  res.setHeader(
+    'Content-Type',
+    'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
+  );
+  res.setHeader('Content-Disposition', 'attachment; filename="xjtufa-players-template.xlsx"');
+  return res.send(buf);
 });
 
-// 批量导入球员（自动匹配书院队与多支老乡杯球队，按学号或姓名+书院队自动去重）
+// 解析上传的 Excel (.xlsx) 文件（自动提取表格内容及单元格内嵌照片）
+router.post('/players/parse-xlsx', uploadSpreadsheet.single('file'), (req, res) => {
+  if (!req.file || !req.file.buffer) {
+    return res.status(400).json({ error: '请先选择要上传的 .xlsx 文件' });
+  }
+  try {
+    const parsed = parsePlayerImportXlsx(req.file.buffer);
+    return res.json({
+      ok: true,
+      rows: parsed.rows,
+      extracted_photos_count: parsed.extractedPhotosCount,
+    });
+  } catch (err) {
+    return res.status(400).json({ error: err.message || 'Excel 文件解析失败' });
+  }
+});
+
+// 批量导入球员（自动匹配书院队与多支老乡杯球队，支持导入照片，按学号或姓名+书院队自动去重）
 router.post('/players/batch-import', (req, res) => {
   const body = req.body || {};
   const rows = Array.isArray(body.rows) ? body.rows.slice(0, 800) : [];
   const duplicateMode = body.duplicate_mode === 'update' ? 'update' : 'skip';
   if (!rows.length) {
-    return res.status(400).json({ error: '导入数据为空，请先上传 CSV 文件或粘贴表格内容' });
+    return res.status(400).json({ error: '导入数据为空，请先上传 Excel/CSV 文件或粘贴表格内容' });
   }
 
   const allTeams = db.all('SELECT id, name, category FROM teams');
@@ -473,14 +492,17 @@ router.post('/players/batch-import', (req, res) => {
     return null;
   };
 
-  const existingPlayers = db.all('SELECT id, name, student_id, college_team_id FROM players');
+  const existingPlayers = db.all('SELECT id, name, student_id, college_team_id, photo_url FROM players');
   const byStudentId = new Map();
   const byNameTeam = new Map();
+  const existingPhotoById = new Map();
   for (const p of existingPlayers) {
+    const pid = Number(p.id);
+    existingPhotoById.set(pid, p.photo_url || '');
     const sid = String(p.student_id || '').trim().toLowerCase();
-    if (sid) byStudentId.set(sid, Number(p.id));
+    if (sid) byStudentId.set(sid, pid);
     const ntKey = `${String(p.name || '').trim().toLowerCase()}::${Number(p.college_team_id || 0)}`;
-    byNameTeam.set(ntKey, Number(p.id));
+    byNameTeam.set(ntKey, pid);
   }
 
   let created = 0;
@@ -501,10 +523,10 @@ router.post('/players/batch-import', (req, res) => {
       const jerseyNumber = String(raw.jersey_number || '').trim().slice(0, 12);
       const studentId = String(raw.student_id || '').trim().slice(0, 40);
       const className = String(raw.class_name || '').trim().slice(0, 60);
+      const photoUrl = sanitizeUrl(raw.photo_url || '');
       const careerStatus = String(raw.career_status || '').trim() === '退役' ? '退役' : '现役';
       const specRaw = String(raw.is_special_athlete || '').trim().toLowerCase();
       const isSpecial = ['是', '1', 'true', 'yes', 'y', 't', '特长生'].includes(specRaw) ? 1 : 0;
-      const bio = String(raw.bio || '').trim().slice(0, 500);
 
       const collegeTeamId = findTeamId(raw.college_team, collegeTeamByName);
       const htParts = String(raw.hometown_teams || '')
@@ -523,28 +545,30 @@ router.post('/players/batch-import', (req, res) => {
 
       if (dupId) {
         if (duplicateMode === 'update') {
+          const nextPhoto = photoUrl || existingPhotoById.get(dupId) || '';
           db.run(
             `UPDATE players
-             SET name = ?, student_id = ?, class_name = ?, jersey_number = ?, career_status = ?,
+             SET name = ?, student_id = ?, class_name = ?, photo_url = ?, jersey_number = ?, career_status = ?,
                  is_special_athlete = ?, college_team_id = ?, hometown_team_id = ?, hometown_team_ids_json = ?,
-                 bio = ?, updated_at = ?
+                 updated_at = ?
              WHERE id = ?`,
             [
               name,
               studentId,
               className,
+              nextPhoto,
               jerseyNumber,
               careerStatus,
               isSpecial,
               collegeTeamId,
               firstHtId,
               htJson,
-              bio,
               now,
               dupId,
             ],
             { persist: false }
           );
+          if (nextPhoto) existingPhotoById.set(dupId, nextPhoto);
           if (jerseyNumber) {
             db.run('UPDATE archive_rosters SET jersey_number = ? WHERE player_id = ?', [jerseyNumber, dupId], { persist: false });
           }
@@ -560,24 +584,25 @@ router.post('/players/batch-import', (req, res) => {
           name, student_id, class_name, photo_url, position, jersey_number,
           career_status, is_special_athlete, college_team_id, hometown_team_id, hometown_team_ids_json,
           base_goals, base_assists, base_honors, honors_json, bio, created_at, updated_at
-        ) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, 0, 0, 0, '[]', ?, ?, ?)`,
+        ) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?, 0, 0, 0, '[]', '', ?, ?)`,
         [
           name,
           studentId,
           className,
+          photoUrl,
           jerseyNumber,
           careerStatus,
           isSpecial,
           collegeTeamId,
           firstHtId,
           htJson,
-          bio,
           now,
           now,
         ],
         { persist: false }
       );
       const newId = ins.lastInsertRowid;
+      existingPhotoById.set(newId, photoUrl);
       if (sidKey) byStudentId.set(sidKey, newId);
       byNameTeam.set(ntKey, newId);
       created += 1;

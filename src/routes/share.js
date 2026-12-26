@@ -21,6 +21,55 @@ function stripTags(html, maxLen = 140) {
   return plain.length > maxLen ? `${plain.slice(0, maxLen)}…` : plain;
 }
 
+function getRequestOrigin(req) {
+  let proto = String(req.headers['x-forwarded-proto'] || '')
+    .split(',')[0]
+    .trim()
+    .toLowerCase();
+  if (!proto && req.headers['cf-visitor']) {
+    try {
+      const parsed = JSON.parse(String(req.headers['cf-visitor']));
+      if (parsed && parsed.scheme) proto = String(parsed.scheme).toLowerCase();
+    } catch (_) {
+      // ignore malformed header
+    }
+  }
+  if (proto !== 'https' && proto !== 'http') {
+    proto = req.secure || req.protocol === 'https' ? 'https' : 'http';
+  }
+  const host = String(req.headers['x-forwarded-host'] || req.get('host') || 'localhost')
+    .split(',')[0]
+    .trim();
+  return `${proto}://${host}`;
+}
+
+function isRasterImageUrl(url) {
+  const raw = String(url || '').trim();
+  if (!raw) return false;
+  // 微信与 QQ 链接卡片抓取器均不支持 SVG 缩略图，必须使用 PNG/JPG/WebP/GIF 等位图
+  const cleanPath = raw.split(/[?#]/)[0].toLowerCase();
+  if (cleanPath.endsWith('.svg')) return false;
+  if (/^data:image\/svg/i.test(raw)) return false;
+  return /^(\/uploads\/|\/assets\/|https?:\/\/)/i.test(raw);
+}
+
+function extractFirstRasterFromHtml(html) {
+  const s = String(html || '');
+  const re = /<img\b[^>]*\bsrc=["']([^"']+)["']/gi;
+  let m;
+  while ((m = re.exec(s)) !== null) {
+    if (isRasterImageUrl(m[1])) return m[1];
+  }
+  return '';
+}
+
+function pickRasterShareImage(candidates) {
+  for (const c of candidates) {
+    if (isRasterImageUrl(c)) return String(c).trim();
+  }
+  return '/assets/share-default.png';
+}
+
 function getSiteShareDefaults() {
   const rows = db.all(
     "SELECT key, value FROM site_settings WHERE key IN ('site_name', 'site_subtitle', 'logo_url', 'hero_image_url')"
@@ -36,22 +85,35 @@ function getSiteShareDefaults() {
 }
 
 function toAbsoluteUrl(req, maybeRel) {
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = getRequestOrigin(req);
   const raw = String(maybeRel || '').trim();
-  if (!raw) return `${origin}/assets/logo-default.svg`;
+  if (!raw) return `${origin}/assets/share-default.png`;
   if (/^https?:\/\//i.test(raw)) return raw;
   return `${origin}${raw.startsWith('/') ? raw : `/${raw}`}`;
 }
 
-function sendSharePage(req, res, { title, description, image, hashTarget }) {
+function sendSharePage(req, res, { title, description, image, fallbackImages = [], hashTarget }) {
   const defaults = getSiteShareDefaults();
-  const origin = `${req.protocol}://${req.get('host')}`;
+  const origin = getRequestOrigin(req);
+  const shortTitle = title || defaults.siteName;
   const pageTitle = title ? `${title} - ${defaults.siteName}` : defaults.siteName;
   const desc = description || defaults.subtitle;
-  const imgUrl = toAbsoluteUrl(req, image || defaults.logoUrl || defaults.heroUrl);
+  const rasterImageRel = pickRasterShareImage([
+    image,
+    ...fallbackImages,
+    defaults.logoUrl,
+    defaults.heroUrl,
+    '/assets/share-default.png',
+  ]);
+  const imgUrl = toAbsoluteUrl(req, rasterImageRel);
   const shareUrl = `${origin}${req.originalUrl}`;
   const targetUrl = `/${hashTarget.startsWith('#') ? hashTarget : `#${hashTarget}`}`;
 
+  // 关键兼容说明：
+  // 1. 移除 <meta http-equiv="refresh"> —— 否则 QQ/微信服务端爬虫会跟随跳回通用 index.html，丢失本页标题与缩略图；
+  //    真实浏览器仍会通过外部脚本 /js/share-redirect.js 毫秒级自动跳转至 SPA 目标页。
+  // 2. 同时输出 Schema.org itemprop（QQ 卡片核心字段）、Open Graph（微信/社交平台通用字段）与 Twitter Card。
+  // 3. 在 <body> 顶部放置不可见但非 display:none 的 400x400 位图 <img>，确保微信直接抓取首图尺寸 >= 300x300。
   const html = `<!DOCTYPE html>
 <html lang="zh-CN">
 <head>
@@ -59,23 +121,33 @@ function sendSharePage(req, res, { title, description, image, hashTarget }) {
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>${escapeHtml(pageTitle)}</title>
   <meta name="description" content="${escapeHtml(desc)}">
+  <meta itemprop="name" content="${escapeHtml(shortTitle)}">
+  <meta itemprop="description" content="${escapeHtml(desc)}">
+  <meta itemprop="image" content="${escapeHtml(imgUrl)}">
   <meta property="og:type" content="article">
   <meta property="og:site_name" content="${escapeHtml(defaults.siteName)}">
-  <meta property="og:title" content="${escapeHtml(title || defaults.siteName)}">
+  <meta property="og:title" content="${escapeHtml(shortTitle)}">
   <meta property="og:description" content="${escapeHtml(desc)}">
   <meta property="og:image" content="${escapeHtml(imgUrl)}">
+  <meta property="og:image:width" content="400">
+  <meta property="og:image:height" content="400">
   <meta property="og:url" content="${escapeHtml(shareUrl)}">
   <meta name="twitter:card" content="summary_large_image">
-  <meta name="twitter:title" content="${escapeHtml(title || defaults.siteName)}">
+  <meta name="twitter:title" content="${escapeHtml(shortTitle)}">
   <meta name="twitter:description" content="${escapeHtml(desc)}">
   <meta name="twitter:image" content="${escapeHtml(imgUrl)}">
   <meta name="x-share-target" content="${escapeHtml(targetUrl)}">
-  <meta http-equiv="refresh" content="0;url=${escapeHtml(targetUrl)}">
-  <link rel="icon" href="${escapeHtml(defaults.logoUrl)}">
+  <link rel="canonical" href="${escapeHtml(shareUrl)}">
+  <link rel="icon" href="${escapeHtml(toAbsoluteUrl(req, defaults.logoUrl))}">
 </head>
 <body style="font-family:system-ui,-apple-system,sans-serif;text-align:center;padding:60px 20px;color:#1e293b;">
-  <p style="font-size:16px;font-weight:700;margin:0 0 12px;">${escapeHtml(title || defaults.siteName)}</p>
-  <p style="font-size:13.5px;color:#64748b;margin:0 0 20px;">正在跳转到西安交通大学学生足球协会官方网站...</p>
+  <div aria-hidden="true" style="position:absolute;left:-9999px;top:-9999px;width:400px;height:400px;overflow:hidden;pointer-events:none;">
+    <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(shortTitle)}" width="400" height="400">
+  </div>
+  <img src="${escapeHtml(imgUrl)}" alt="${escapeHtml(shortTitle)}" style="width:96px;height:96px;object-fit:cover;border-radius:14px;box-shadow:0 6px 20px rgba(0,78,151,.16);margin-bottom:14px;">
+  <p style="font-size:17px;font-weight:700;margin:0 0 10px;">${escapeHtml(shortTitle)}</p>
+  <p style="font-size:13.5px;color:#475569;max-width:480px;margin:0 auto 14px;line-height:1.6;">${escapeHtml(desc)}</p>
+  <p style="font-size:12.5px;color:#64748b;margin:0 0 20px;">正在跳转到西安交通大学学生足球协会官方网站...</p>
   <a href="${escapeHtml(targetUrl)}" style="display:inline-block;padding:8px 18px;border-radius:6px;background:#004e97;color:#fff;text-decoration:none;font-weight:600;">立即查看</a>
   <script src="/js/share-redirect.js"></script>
 </body>
@@ -96,6 +168,7 @@ router.get('/news/:id', (req, res) => {
     title: row.title,
     description: row.summary || stripTags(row.content_html, 120),
     image: row.cover_image,
+    fallbackImages: [extractFirstRasterFromHtml(row.content_html)],
     hashTarget: `#/news/${id}`,
   });
 });
@@ -109,7 +182,7 @@ router.get('/notices/:id', (req, res) => {
   return sendSharePage(req, res, {
     title: row.title,
     description: row.summary || stripTags(row.content_html, 120),
-    image: '',
+    image: extractFirstRasterFromHtml(row.content_html),
     hashTarget: `#/notices/${id}`,
   });
 });
@@ -131,6 +204,7 @@ router.get('/archives/:id', (req, res) => {
     title: row.title,
     description: descParts.join(' · ') || stripTags(row.content_html, 120),
     image: row.cover_image,
+    fallbackImages: [extractFirstRasterFromHtml(row.content_html)],
     hashTarget: `#/archives/${id}`,
   });
 });
@@ -154,7 +228,8 @@ router.get('/matches/:id', (req, res) => {
   return sendSharePage(req, res, {
     title,
     description: desc,
-    image: m.home_team_logo || m.away_team_logo,
+    image: m.home_team_logo,
+    fallbackImages: [m.away_team_logo],
     hashTarget: `#/matches/${id}`,
   });
 });

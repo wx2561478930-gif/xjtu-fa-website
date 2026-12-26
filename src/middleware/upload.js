@@ -102,9 +102,22 @@ const uploadBackup = multer({
   },
 });
 
+const uploadSpreadsheet = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 25 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    if (!['.xlsx', '.csv', '.txt'].includes(ext)) {
+      return cb(new Error('仅支持上传 .xlsx 或 .csv 格式的球员导入表格'));
+    }
+    return cb(null, true);
+  },
+});
+
 module.exports = {
   uploadImage,
   uploadFile,
   uploadBackup,
+  uploadSpreadsheet,
   decodeOriginalFilename,
 };
