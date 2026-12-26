@@ -183,7 +183,7 @@ const USER_ROLE_LABELS = {
 
 router.get('/users', (_req, res) => {
   const rows = db.all(
-    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, department, role, must_change_password, is_active, created_at, last_login_at
+    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, COALESCE(owner_name, '') AS owner_name, department, role, must_change_password, is_active, created_at, last_login_at
      FROM users
      ORDER BY CASE role WHEN 'superadmin' THEN 0 WHEN 'admin' THEN 1 ELSE 2 END, id ASC`
   );
@@ -192,6 +192,7 @@ router.get('/users', (_req, res) => {
       ...u,
       id: Number(u.id),
       account_uid: String(u.account_uid || '').trim(),
+      owner_name: String(u.owner_name || '').trim(),
       must_change_password: Number(u.must_change_password) === 1,
       is_active: Number(u.is_active) === 1,
     })),
@@ -201,6 +202,7 @@ router.get('/users', (_req, res) => {
 router.post('/users', (req, res) => {
   const body = req.body || {};
   const username = String(body.username || '').trim();
+  const ownerName = String(body.owner_name || '').trim().slice(0, 40);
   const department = String(body.department || '').trim();
   const role = VALID_USER_ROLES.has(body.role) ? body.role : 'admin';
   const password = String(body.password || '');
@@ -212,18 +214,19 @@ router.post('/users', (req, res) => {
     return res.status(400).json({ error: '初始密码长度需在 6~64 位之间' });
   }
 
-  const dup = db.get('SELECT id FROM users WHERE username = ?', [username]);
+  const dup = db.get('SELECT id FROM users WHERE LOWER(username) = LOWER(?)', [username]);
   if (dup) {
-    return res.status(409).json({ error: '该用户名已存在，请换一个' });
+    return res.status(409).json({ error: '该用户名已存在（不区分大小写），请换一个' });
   }
 
   const now = db.nowIso();
   // 新增账号时不设置唯一 ID（account_uid 为 NULL），由该账号首次登录后台时自行绑定且永久不可更改
   const result = db.run(
-    `INSERT INTO users (username, account_uid, display_name, department, role, password_hash, must_change_password, is_active, created_at)
-     VALUES (?, NULL, '', ?, ?, ?, 1, 1, ?)`,
+    `INSERT INTO users (username, account_uid, owner_name, display_name, department, role, password_hash, must_change_password, is_active, created_at)
+     VALUES (?, NULL, ?, '', ?, ?, ?, 1, 1, ?)`,
     [
       username,
+      ownerName,
       department.slice(0, 40),
       role,
       hashPassword(password),
@@ -231,7 +234,7 @@ router.post('/users', (req, res) => {
     ]
   );
 
-  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}（权限：${USER_ROLE_LABELS[role] || role}）`);
+  db.recordAudit(req.user, 'CREATE_USER', `新增账号 ${username}${ownerName ? `（所有人：${ownerName}）` : ''}（权限：${USER_ROLE_LABELS[role] || role}）`);
   return res.status(201).json({ id: result.lastInsertRowid, message: '管理员账号创建成功' });
 });
 
@@ -243,6 +246,7 @@ router.put('/users/:id', (req, res) => {
   const body = req.body || {};
   const nextUsername =
     body.username !== undefined ? String(body.username).trim() : String(existing.username);
+  const ownerName = String(body.owner_name !== undefined ? body.owner_name : (existing.owner_name || '')).trim().slice(0, 40);
   const department = String(body.department !== undefined ? body.department : existing.department).trim();
   const role = VALID_USER_ROLES.has(body.role) ? body.role : existing.role;
   const isActive = body.is_active !== undefined ? (body.is_active ? 1 : 0) : Number(existing.is_active);
@@ -251,10 +255,10 @@ router.put('/users/:id', (req, res) => {
   if (!/^[a-zA-Z0-9_.-]{3,32}$/.test(nextUsername)) {
     return res.status(400).json({ error: '用户名需为 3~32 位字母、数字、下划线或点号' });
   }
-  if (nextUsername !== existing.username) {
-    const dup = db.get('SELECT id FROM users WHERE username = ? AND id != ?', [nextUsername, id]);
+  if (nextUsername.toLowerCase() !== String(existing.username).toLowerCase()) {
+    const dup = db.get('SELECT id FROM users WHERE LOWER(username) = LOWER(?) AND id != ?', [nextUsername, id]);
     if (dup) {
-      return res.status(409).json({ error: '该用户名已被其他账号使用，请换一个' });
+      return res.status(409).json({ error: '该用户名已被其他账号使用（不区分大小写），请换一个' });
     }
   }
 
@@ -279,18 +283,18 @@ router.put('/users/:id', (req, res) => {
       return res.status(400).json({ error: '重置密码长度需在 6~64 位之间' });
     }
     db.run(
-      `UPDATE users SET username = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
-      [nextUsername, department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
+      `UPDATE users SET username = ?, owner_name = ?, department = ?, role = ?, is_active = ?, password_hash = ?, must_change_password = 1 WHERE id = ?`,
+      [nextUsername, ownerName, department.slice(0, 40), role, isActive, hashPassword(newPassword), id]
     );
   } else {
     db.run(
-      `UPDATE users SET username = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
-      [nextUsername, department.slice(0, 40), role, isActive, id]
+      `UPDATE users SET username = ?, owner_name = ?, department = ?, role = ?, is_active = ? WHERE id = ?`,
+      [nextUsername, ownerName, department.slice(0, 40), role, isActive, id]
     );
   }
 
   const renameNote = nextUsername !== existing.username ? `，用户名：${existing.username} → ${nextUsername}` : '';
-  const actorUser = id === req.user.id ? { ...req.user, username: nextUsername } : req.user;
+  const actorUser = id === req.user.id ? { ...req.user, username: nextUsername, owner_name: ownerName } : req.user;
   db.recordAudit(
     actorUser,
     'UPDATE_USER',
@@ -302,6 +306,7 @@ router.put('/users/:id', (req, res) => {
       id,
       username: nextUsername,
       account_uid: String(existing.account_uid || '').trim(),
+      owner_name: ownerName,
       department: department.slice(0, 40),
       role,
       is_active: isActive === 1,

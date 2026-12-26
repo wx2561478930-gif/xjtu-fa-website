@@ -9,6 +9,7 @@ CREATE TABLE IF NOT EXISTS users (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   username TEXT NOT NULL UNIQUE,
   account_uid TEXT,
+  owner_name TEXT NOT NULL DEFAULT '',
   display_name TEXT NOT NULL DEFAULT '',
   department TEXT NOT NULL DEFAULT '',
   role TEXT NOT NULL CHECK(role IN ('superadmin', 'admin', 'match_admin')),
@@ -479,6 +480,9 @@ function runSchemaMigrations(instance) {
   const userCols = getTableColumns(instance, 'users');
   if (!userCols.has('account_uid')) {
     instance.run('ALTER TABLE users ADD COLUMN account_uid TEXT');
+  }
+  if (!userCols.has('owner_name')) {
+    instance.run("ALTER TABLE users ADD COLUMN owner_name TEXT NOT NULL DEFAULT ''");
   }
   instance.run(
     "CREATE UNIQUE INDEX IF NOT EXISTS idx_users_account_uid ON users(account_uid) WHERE account_uid IS NOT NULL AND account_uid != ''"

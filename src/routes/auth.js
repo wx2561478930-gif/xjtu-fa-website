@@ -57,7 +57,14 @@ router.post('/login', (req, res) => {
     return res.status(400).json({ error: '请输入用户名和密码' });
   }
 
-  const userRow = db.get('SELECT * FROM users WHERE username = ?', [username]);
+  // 用户名匹配忽略大小写（优先精确匹配）
+  const userRow = db.get(
+    `SELECT * FROM users
+     WHERE LOWER(username) = LOWER(?)
+     ORDER BY CASE WHEN username = ? THEN 0 ELSE 1 END, id ASC
+     LIMIT 1`,
+    [username, username]
+  );
   if (!userRow || !verifyPassword(password, userRow.password_hash)) {
     recordLoginFailure(req);
     return res.status(401).json({ error: '用户名或密码错误' });
@@ -76,6 +83,7 @@ router.post('/login', (req, res) => {
     id: Number(userRow.id),
     username: userRow.username,
     account_uid: accountUid,
+    owner_name: String(userRow.owner_name || '').trim(),
     needs_account_uid: !accountUid,
     department: userRow.department || '',
     role: userRow.role,

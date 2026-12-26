@@ -96,7 +96,7 @@ function resolveUserFromRequest(req) {
   if (!payload) return null;
 
   const user = db.get(
-    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, department, role, must_change_password, is_active, created_at, last_login_at
+    `SELECT id, username, COALESCE(account_uid, '') AS account_uid, COALESCE(owner_name, '') AS owner_name, department, role, must_change_password, is_active, created_at, last_login_at
      FROM users WHERE id = ?`,
     [payload.uid]
   );
@@ -108,6 +108,7 @@ function resolveUserFromRequest(req) {
     id: Number(user.id),
     username: user.username,
     account_uid: accountUid,
+    owner_name: String(user.owner_name || '').trim(),
     needs_account_uid: !accountUid,
     department: user.department || '',
     role: user.role,

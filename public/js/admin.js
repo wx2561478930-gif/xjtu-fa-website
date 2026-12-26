@@ -1453,7 +1453,10 @@
             <input type="search" class="form-input" id="adminResSearch" value="${escapeHtml(q)}" placeholder="搜索资料名称..." style="width:210px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminResSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-green" id="addResBtn">+ 上传 / 新增资料</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="resManagePubBtn">发布部门管理</button>
+            <button type="button" class="btn btn-green" id="addResBtn">+ 上传 / 新增资料</button>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -1461,11 +1464,11 @@
             <thead>
               <tr>
                 <th>资料名称</th>
-                <th>分类</th>
+                <th style="text-align:center;">分类</th>
                 <th>存储方式</th>
                 <th>格式/大小</th>
                 <th>下载次数</th>
-                <th>发布人</th>
+                <th style="text-align:center;">发布部门</th>
                 <th style="text-align:center;">操作</th>
               </tr>
             </thead>
@@ -1480,11 +1483,11 @@
                         ${r.is_featured ? '<span class="badge badge-gold" style="margin-right:4px;">首页推荐</span>' : ''}
                         <strong>${escapeHtml(r.title)}</strong>
                       </td>
-                      <td><span class="badge badge-blue">${escapeHtml(r.category)}</span></td>
+                      <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(r.category)}</span></td>
                       <td>${r.storage_type === 'external' ? '<span class="badge badge-gray">外部链接</span>' : '<span class="badge badge-green">本地文件</span>'}</td>
                       <td style="white-space:nowrap;">${escapeHtml(r.file_ext || 'FILE')} · ${r.storage_type === 'external' ? (r.external_code ? `码:${escapeHtml(r.external_code)}` : '外链') : formatBytes(r.file_size)}</td>
                       <td>${r.download_count}</td>
-                      <td>${escapeHtml(r.author_name)}</td>
+                      <td style="text-align:center;">${escapeHtml(r.author_name || '—')}</td>
                       <td style="text-align:center;">
                         <div class="table-actions">
                           <button type="button" class="btn btn-outline btn-sm" data-edit-res="${r.id}">编辑</button>
@@ -1510,6 +1513,7 @@
       );
     };
 
+    document.getElementById('resManagePubBtn').addEventListener('click', () => window.AdminFootball.openPublishersModal('发布部门'));
     document.getElementById('addResBtn').addEventListener('click', () => openResourceModal(null));
     document.getElementById('adminResCatFilter').addEventListener('change', reloadRes);
     document.getElementById('adminResSearchBtn').addEventListener('click', reloadRes);
@@ -1540,9 +1544,10 @@
     });
   }
 
-  function openResourceModal(existing) {
+  async function openResourceModal(existing) {
     const isEdit = Boolean(existing);
     const initialMode = existing ? existing.storage_type : 'local';
+    const publishers = await window.AdminFootball.fetchPublishers();
 
     openModal({
       title: isEdit ? '编辑资料文件' : '上传 / 新增资料文件',
@@ -1552,7 +1557,7 @@
           <input type="text" class="form-input" id="rsTitle" value="${escapeHtml(existing ? existing.title : '')}" placeholder="例如：2026年「交大杯」足球联赛球队报名表" required>
         </div>
 
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="rsCategory">资料分类</label>
             <select class="form-select" id="rsCategory">
@@ -1560,6 +1565,15 @@
                 .map((c) => `<option value="${c}" ${existing && existing.category === c ? 'selected' : ''}>${c}</option>`)
                 .join('')}
             </select>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rsAuthor">发布部门</label>
+            <div style="display:flex;gap:6px;">
+              <select class="form-select" id="rsAuthor" style="flex:1;min-width:0;">
+                ${window.AdminFootball.buildPublisherOptionsHtml(publishers, existing ? existing.author_name : '')}
+              </select>
+              <button type="button" class="btn btn-outline btn-sm" id="rsAddPubBtn" style="white-space:nowrap;">+ 新增</button>
+            </div>
           </div>
           <div class="form-group">
             <label class="form-label" for="rsStorageType">存储方式</label>
@@ -1623,6 +1637,7 @@
       `,
     });
 
+    window.AdminFootball.bindInlineAddPublisher('rsAuthor', 'rsAddPubBtn', '发布部门');
     const storageSelect = document.getElementById('rsStorageType');
     storageSelect.addEventListener('change', () => {
       const isLocal = storageSelect.value === 'local';
@@ -1664,6 +1679,7 @@
       const payload = {
         title: document.getElementById('rsTitle').value.trim(),
         category: document.getElementById('rsCategory').value,
+        author_name: document.getElementById('rsAuthor').value,
         description: document.getElementById('rsDesc').value.trim(),
         storage_type: mode,
         file_url: mode === 'local' ? document.getElementById('rsLocalUrl').value : document.getElementById('rsExternalUrl').value.trim(),
@@ -3804,7 +3820,8 @@
             <thead>
               <tr>
                 <th style="text-align:center;">唯一 ID</th>
-                <th>用户名</th>
+                <th style="text-align:center;">用户名</th>
+                <th style="text-align:center;">所有人</th>
                 <th style="text-align:center;">所属部门</th>
                 <th style="text-align:center;">权限</th>
                 <th style="text-align:center;">状态</th>
@@ -3822,7 +3839,8 @@
                       ? `<span class="badge badge-gray" style="font-family:monospace;">${escapeHtml(u.account_uid)}</span>`
                       : '<span style="color:var(--text-muted);font-size:12.5px;">待首次登录设置</span>'
                   }</td>
-                  <td><strong>${escapeHtml(u.username)}</strong>${u.id === state.user.id ? ' <span class="badge badge-gold">当前</span>' : ''}</td>
+                  <td style="text-align:center;"><strong>${escapeHtml(u.username)}</strong>${u.id === state.user.id ? ' <span class="badge badge-gold">当前</span>' : ''}</td>
+                  <td style="text-align:center;">${escapeHtml(u.owner_name || '—')}</td>
                   <td style="text-align:center;">${escapeHtml(u.department || '—')}</td>
                   <td style="text-align:center;">${
                     u.role === 'superadmin'
@@ -3902,6 +3920,10 @@
           <input type="text" class="form-input" id="uUsername" value="${escapeHtml(existing ? existing.username : '')}" placeholder="3~32位英文/数字/下划线">
         </div>
         <div class="form-group">
+          <label class="form-label" for="uOwnerName">所有人</label>
+          <input type="text" class="form-input" id="uOwnerName" maxlength="40" value="${escapeHtml(existing ? existing.owner_name || '' : '')}" placeholder="可输入中文姓名，用于实名管理">
+        </div>
+        <div class="form-group">
           <label class="form-label" for="uDept">所属部门</label>
           <input type="text" class="form-input" id="uDept" value="${escapeHtml(existing ? existing.department : '')}" placeholder="如：主席团、竞赛部、宣传部">
         </div>
@@ -3937,6 +3959,7 @@
     document.getElementById('uSaveBtn').addEventListener('click', async () => {
       const payload = {
         username: document.getElementById('uUsername').value.trim(),
+        owner_name: document.getElementById('uOwnerName').value.trim(),
         department: document.getElementById('uDept').value.trim(),
         role: document.getElementById('uRole').value,
       };
@@ -3951,6 +3974,7 @@
           const res = await apiFetch(`/api/admin/system/users/${existing.id}`, { method: 'PUT', body: payload });
           if (existing.id === state.user.id && res && res.user) {
             state.user.username = res.user.username;
+            state.user.owner_name = res.user.owner_name;
             state.user.department = res.user.department;
             updateSidebarUserDisplay();
           }

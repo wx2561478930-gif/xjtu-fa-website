@@ -577,6 +577,7 @@ router.post('/resources', (req, res) => {
   const fileSize = storageType === 'local' ? Math.max(0, Number(body.file_size || 0)) : 0;
   const externalCode = storageType === 'external' ? String(body.external_code || '').trim().slice(0, 32) : '';
   const isFeatured = body.is_featured ? 1 : 0;
+  const authorName = String(body.author_name || '').trim().slice(0, 60) || '西安交通大学学生足球协会';
   const now = db.nowIso();
 
   if (!title) return res.status(400).json({ error: '资料名称不能为空' });
@@ -603,10 +604,10 @@ router.post('/resources', (req, res) => {
       fileSize,
       externalCode,
       isFeatured,
-      null,
-      '',
+      req.user.id,
+      authorName,
       now,
-      '',
+      now,
     ]
   );
 
@@ -633,6 +634,10 @@ router.put('/resources/:id', (req, res) => {
   const fileSize = storageType === 'local' ? Math.max(0, Number(body.file_size || 0)) : 0;
   const externalCode = storageType === 'external' ? String(body.external_code || '').trim().slice(0, 32) : '';
   const isFeatured = body.is_featured ? 1 : 0;
+  const authorName =
+    String(body.author_name !== undefined ? body.author_name : existing.author_name || '').trim().slice(0, 60) ||
+    existing.author_name ||
+    '西安交通大学学生足球协会';
   const now = db.nowIso();
 
   if (!title) return res.status(400).json({ error: '资料名称不能为空' });
@@ -645,7 +650,7 @@ router.put('/resources/:id', (req, res) => {
 
   db.run(
     `UPDATE resources
-     SET title = ?, category = ?, description = ?, storage_type = ?, file_url = ?, file_name = ?, file_ext = ?, file_size = ?, external_code = ?, is_featured = ?, updated_at = ?
+     SET title = ?, category = ?, description = ?, storage_type = ?, file_url = ?, file_name = ?, file_ext = ?, file_size = ?, external_code = ?, is_featured = ?, author_name = ?, updated_at = ?
      WHERE id = ?`,
     [
       title.slice(0, 160),
@@ -658,6 +663,7 @@ router.put('/resources/:id', (req, res) => {
       fileSize,
       externalCode,
       isFeatured,
+      authorName,
       now,
       id,
     ]
