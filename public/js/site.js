@@ -13,6 +13,7 @@
     archiveFilter: { year: '全部', eventType: '全部', q: '', page: 1 },
     teamFilter: { category: '书院足球队', q: '' },
     playerFilter: { category: '全部', teamId: 0, q: '' },
+    calendarFilter: { month: new Date().toISOString().slice(0, 7), venue: '全部', status: 'all', day: '' },
     lastRouteSection: '',
     navStack: [],
     lightboxImages: [],
@@ -48,6 +49,7 @@
       pathname === '/news' ||
       pathname === '/notices' ||
       pathname === '/archives' ||
+      pathname === '/calendar' ||
       pathname === '/teams' ||
       pathname === '/players' ||
       pathname === '/resources' ||
@@ -101,6 +103,7 @@
     if (pathPart === '/notices') return '← 返回通知公告列表';
     if (/^\/notices\/\d+$/.test(pathPart)) return '← 返回公告详情';
     if (pathPart === '/archives') return '← 返回赛事列表';
+    if (pathPart === '/calendar') return '← 返回赛程日历';
     if (/^\/archives\/\d+\/matches$/.test(pathPart)) return '← 返回全部赛程';
     if (/^\/archives\/\d+\/leaderboards\//.test(pathPart)) return '← 返回完整榜单';
     if (/^\/archives\/\d+\/teams\/\d+$/.test(pathPart)) return '← 返回参赛球队名单';
@@ -1238,8 +1241,9 @@
     const shareBtn = document.getElementById('copyNewsShareBtn');
     if (shareBtn) {
       shareBtn.addEventListener('click', async () => {
-        const ok = await copyText(window.location.href);
-        showToast(ok ? '已复制分享链接，可直接发到微信/QQ群' : '复制失败，请手动复制浏览器地址栏', ok ? 'success' : 'warning');
+        const shareUrl = `${window.location.origin}/share/news/${id}`;
+        const ok = await copyText(shareUrl);
+        showToast(ok ? '已复制分享链接（发到微信/QQ自动显示新闻预览卡片）' : '复制失败，请手动复制浏览器地址栏', ok ? 'success' : 'warning');
       });
     }
   }
@@ -1379,8 +1383,9 @@
     const shareBtn = document.getElementById('copyShareLinkBtn');
     if (shareBtn) {
       shareBtn.addEventListener('click', async () => {
-        const ok = await copyText(window.location.href);
-        showToast(ok ? '已复制分享链接，可直接发到微信/QQ群' : '复制失败，请手动复制浏览器地址栏', ok ? 'success' : 'warning');
+        const shareUrl = `${window.location.origin}/share/notices/${id}`;
+        const ok = await copyText(shareUrl);
+        showToast(ok ? '已复制分享链接（发到微信/QQ自动显示公告预览卡片）' : '复制失败，请手动复制浏览器地址栏', ok ? 'success' : 'warning');
       });
     }
   }
@@ -1480,8 +1485,9 @@
     } else {
       mainEl.innerHTML = `
         <div class="page-banner">
-          <div class="container">
+          <div class="container" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
             <h1>赛事</h1>
+            <a href="#/calendar" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35);">赛程日历 →</a>
           </div>
         </div>
 
@@ -1748,10 +1754,17 @@
     const shareBtn = document.getElementById('copyArchiveShareBtn');
     if (shareBtn) {
       shareBtn.addEventListener('click', async () => {
-        const ok = await copyText(window.location.href);
-        showToast(ok ? '已复制该存档链接' : '复制失败，请手动复制地址栏', ok ? 'success' : 'warning');
+        const shareUrl = `${window.location.origin}/share/archives/${id}`;
+        const ok = await copyText(shareUrl);
+        showToast(ok ? '已复制分享链接（发到微信/QQ自动显示赛事预览卡片）' : '复制失败，请手动复制地址栏', ok ? 'success' : 'warning');
       });
     }
+  }
+
+  async function renderCalendar() {
+    updateActiveNav('archives');
+    await ensureSiteSettings();
+    await window.SiteFootball.renderCalendarPage(mainEl, state.calendarFilter, () => renderCalendar());
   }
 
   async function renderArchiveTeamRoster(archiveId, teamId) {
@@ -2117,6 +2130,8 @@
         await renderResources();
       } else if (pathname === '/archives') {
         await renderArchives();
+      } else if (pathname === '/calendar') {
+        await renderCalendar();
       } else if (/^\/archives\/(\d+)\/matches$/.test(pathname)) {
         const m = pathname.match(/^\/archives\/(\d+)\/matches$/);
         await renderArchiveMatches(m[1]);

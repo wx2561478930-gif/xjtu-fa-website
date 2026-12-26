@@ -632,7 +632,10 @@
             <input type="search" class="form-input" id="adminPlayerSearch" value="${escapeHtml(q)}" placeholder="搜索姓名、学号或班级..." style="width:195px;">
             <button type="button" class="btn btn-outline btn-sm" id="adminPlayerSearchBtn">筛选</button>
           </div>
-          <button type="button" class="btn btn-primary" id="addPlayerBtn">+ 新增球员</button>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="batchImportPlayersBtn">批量导入 CSV</button>
+            <button type="button" class="btn btn-primary" id="addPlayerBtn">+ 新增球员</button>
+          </div>
         </div>
 
         <div class="table-responsive">
@@ -725,6 +728,7 @@
         document.getElementById('adminPlayerStatusFilter').value
       );
 
+    document.getElementById('batchImportPlayersBtn').addEventListener('click', () => openBatchImportPlayersModal(teams, reload));
     document.getElementById('addPlayerBtn').addEventListener('click', () => openPlayerModal(null, teams, reload));
     document.getElementById('adminPlayerTeamFilter').addEventListener('change', reload);
     document.getElementById('adminPlayerStatusFilter').addEventListener('change', reload);
@@ -930,6 +934,433 @@
     });
   }
 
+  /* ---------- 3.2 Excel / CSV 批量导入球员弹窗（支持上传 .csv 或直接粘贴表格） ---------- */
+  function parseDelimitedTable(text) {
+    const cleanText = String(text || '').replace(/^\uFEFF/, '').trim();
+    if (!cleanText) return [];
+    const firstLine = cleanText.split(/\r?\n/)[0] || '';
+    const delimiter = firstLine.includes('\t') && !firstLine.includes(',') ? '\t' : ',';
+    const rows = [];
+    let row = [];
+    let field = '';
+    let inQuotes = false;
+    for (let i = 0; i < cleanText.length; i++) {
+      const ch = cleanText[i];
+      if (inQuotes) {
+        if (ch === '"' && cleanText[i + 1] === '"') {
+          field += '"';
+          i += 1;
+        } else if (ch === '"') {
+          inQuotes = false;
+        } else {
+          field += ch;
+        }
+      } else if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === delimiter) {
+        row.push(field.trim());
+        field = '';
+      } else if (ch === '\r' || ch === '\n') {
+        if (ch === '\r' && cleanText[i + 1] === '\n') i += 1;
+        row.push(field.trim());
+        if (row.some((cell) => cell !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+    row.push(field.trim());
+    if (row.some((cell) => cell !== '')) rows.push(row);
+    return rows;
+  }
+
+  function mapParsedPlayerRows(matrix) {
+    if (!Array.isArray(matrix) || !matrix.length) return [];
+    const headerRow = matrix[0].map((h) => String(h || '').trim().toLowerCase());
+    const looksLikeHeader = headerRow.some((h) => ['姓名', 'name', '学号', '球衣号码', '号码', '书院足球队'].includes(h));
+    const dataRows = looksLikeHeader ? matrix.slice(1) : matrix;
+
+    const findCol = (aliases, fallbackIdx) => {
+      if (!looksLikeHeader) return fallbackIdx;
+      for (let i = 0; i < headerRow.length; i++) {
+        if (aliases.some((a) => headerRow[i].includes(a))) return i;
+      }
+      return -1;
+    };
+
+    const idxName = findCol(['姓名', 'name'], 0);
+    const idxJersey = findCol(['号码', 'jersey', '号'], 1);
+    const idxSid = findCol(['学号', 'student'], 2);
+    const idxClass = findCol(['班级', 'class'], 3);
+    const idxStatus = findCol(['状态', 'career', '现役'], 4);
+    const idxSpecial = findCol(['特长生', 'special'], 5);
+    const idxCollege = findCol(['书院', 'college'], 6);
+    const idxHometown = findCol(['老乡', 'hometown'], 7);
+    const idxBio = findCol(['简介', 'bio', '备注'], 8);
+
+    const getCell = (r, i) => (i >= 0 && i < r.length ? String(r[i] || '').trim() : '');
+    return dataRows
+      .map((r) => ({
+        name: getCell(r, idxName),
+        jersey_number: getCell(r, idxJersey),
+        student_id: getCell(r, idxSid),
+        class_name: getCell(r, idxClass),
+        career_status: getCell(r, idxStatus) || '现役',
+        is_special_athlete: getCell(r, idxSpecial),
+        college_team: getCell(r, idxCollege),
+        hometown_teams: getCell(r, idxHometown),
+        bio: getCell(r, idxBio),
+      }))
+      .filter((item) => Boolean(item.name));
+  }
+
+  function openBatchImportPlayersModal(_teams, onSaved) {
+    let parsedRows = [];
+    ctx.openModal({
+      title: '批量导入球员（CSV / Excel 粘贴）',
+      bodyHtml: `
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;padding:10px 12px;margin-bottom:14px;border-radius:var(--radius-sm);background:#f8fbff;border:1px solid #cbdcf5;">
+          <span style="font-size:13px;color:var(--text-secondary);">支持上传 Excel 导出的 <code>.csv</code> 文件，或直接从 Excel 复制整块单元格粘贴到下方。</span>
+          <a href="/api/admin/players/import-template" class="btn btn-outline btn-sm">下载标准模板 (.csv)</a>
+        </div>
+
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="biCsvFile">上传 CSV 文件</label>
+            <input type="file" class="form-input" id="biCsvFile" accept=".csv,.txt,text/csv">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="biDupMode">重复球员处理策略（按学号或姓名+书院队判定）</label>
+            <select class="form-select" id="biDupMode">
+              <option value="skip" selected>跳过已存在球员</option>
+              <option value="update">覆盖更新已存在球员资料</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="form-group">
+          <label class="form-label" for="biPasteInput">或直接粘贴表格内容（含表头：姓名,球衣号码,学号,班级,生涯状态,足球特长生,书院足球队,老乡杯足球队,个人简介）</label>
+          <textarea class="form-textarea" id="biPasteInput" style="min-height:120px;font-family:monospace;font-size:12.5px;" placeholder="可直接从 Excel 选中多行 Ctrl+C 复制后粘贴至此..."></textarea>
+        </div>
+
+        <div id="biPreviewBox" style="max-height:220px;overflow:auto;border:1px solid var(--border-color);border-radius:var(--radius-sm);padding:10px;background:#fafcff;font-size:12.5px;color:var(--text-muted);">
+          尚未解析数据，请上传文件或粘贴内容。
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="biCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="biSubmitBtn" disabled>确认导入（0 人）</button>
+      `,
+    });
+
+    const fileInput = document.getElementById('biCsvFile');
+    const pasteInput = document.getElementById('biPasteInput');
+    const previewBox = document.getElementById('biPreviewBox');
+    const submitBtn = document.getElementById('biSubmitBtn');
+
+    function refreshPreview(rawText) {
+      parsedRows = mapParsedPlayerRows(parseDelimitedTable(rawText));
+      submitBtn.disabled = parsedRows.length === 0;
+      submitBtn.textContent = `确认导入（${parsedRows.length} 人）`;
+      if (!parsedRows.length) {
+        previewBox.innerHTML = '未识别到有效球员行（至少需包含姓名列）。';
+        return;
+      }
+      previewBox.innerHTML = `
+        <div style="margin-bottom:6px;font-weight:700;color:var(--xjtu-blue-dark);">已识别 ${parsedRows.length} 名球员（预览前 10 条）：</div>
+        <table class="admin-table" style="font-size:12px;">
+          <thead>
+            <tr>
+              <th>姓名</th>
+              <th>号码</th>
+              <th>学号 / 班级</th>
+              <th>状态 / 特长</th>
+              <th>书院队</th>
+              <th>老乡杯队</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${parsedRows
+              .slice(0, 10)
+              .map(
+                (r) => `
+              <tr>
+                <td><strong>${escapeHtml(r.name)}</strong></td>
+                <td>${escapeHtml(r.jersey_number || '—')}</td>
+                <td>${escapeHtml([r.student_id, r.class_name].filter(Boolean).join(' · ') || '—')}</td>
+                <td>${escapeHtml(r.career_status)}${r.is_special_athlete ? ` / ${escapeHtml(r.is_special_athlete)}` : ''}</td>
+                <td>${escapeHtml(r.college_team || '—')}</td>
+                <td>${escapeHtml(r.hometown_teams || '—')}</td>
+              </tr>
+            `
+              )
+              .join('')}
+          </tbody>
+        </table>
+      `;
+    }
+
+    fileInput.addEventListener('change', async () => {
+      const f = fileInput.files && fileInput.files[0];
+      if (!f) return;
+      try {
+        const buf = await f.arrayBuffer();
+        let text = '';
+        try {
+          text = new TextDecoder('utf-8', { fatal: true }).decode(buf);
+        } catch (_) {
+          text = new TextDecoder('gb18030').decode(buf);
+        }
+        pasteInput.value = text;
+        refreshPreview(text);
+      } catch (err) {
+        showToast('读取文件失败，请确认文件格式为 CSV', 'error');
+      }
+    });
+
+    pasteInput.addEventListener('input', () => refreshPreview(pasteInput.value));
+    document.getElementById('biCancelBtn').addEventListener('click', ctx.closeModal);
+    submitBtn.addEventListener('click', async () => {
+      if (!parsedRows.length) return;
+      submitBtn.disabled = true;
+      submitBtn.textContent = '正在导入...';
+      try {
+        const res = await apiFetch('/api/admin/players/batch-import', {
+          method: 'POST',
+          body: {
+            rows: parsedRows,
+            duplicate_mode: document.getElementById('biDupMode').value,
+          },
+        });
+        showToast(res.message || '批量导入成功', 'success', 4500);
+        ctx.closeModal();
+        if (typeof onSaved === 'function') onSaved();
+      } catch (err) {
+        showToast(err.message || '导入失败', 'error');
+        submitBtn.disabled = false;
+        submitBtn.textContent = `确认导入（${parsedRows.length} 人）`;
+      }
+    });
+  }
+
+  /* ==================== 3.5 裁判员管理与执裁统计 ==================== */
+  async function renderRefereesPanel(q = '', status = '全部') {
+    const params = new URLSearchParams();
+    if (q) params.set('q', q);
+    if (status && status !== '全部') params.set('status', status);
+    const query = params.toString() ? `?${params.toString()}` : '';
+    const data = await apiFetch(`/api/admin/referees${query}`);
+    const items = Array.isArray(data.items) ? data.items : [];
+
+    ctx.adminContent.innerHTML = `
+      <div class="panel-card">
+        <div class="panel-header">
+          <div class="toolbar-inline">
+            <h2 class="panel-title">裁判员名录（${items.length}）</h2>
+            <select class="form-select" id="adminRefStatusFilter" style="width:120px;">
+              <option value="全部" ${status === '全部' ? 'selected' : ''}>全部状态</option>
+              <option value="在任" ${status === '在任' ? 'selected' : ''}>在任</option>
+              <option value="离任" ${status === '离任' ? 'selected' : ''}>离任</option>
+            </select>
+            <input type="search" class="form-input" id="adminRefSearch" value="${escapeHtml(q)}" placeholder="搜索裁判姓名、等级或学号..." style="width:210px;">
+            <button type="button" class="btn btn-outline btn-sm" id="adminRefSearchBtn">筛选</button>
+          </div>
+          <button type="button" class="btn btn-primary" id="addRefereeBtn">+ 新增裁判员</button>
+        </div>
+
+        <div class="table-responsive">
+          <table class="admin-table">
+            <thead>
+              <tr>
+                <th style="text-align:center;">照片</th>
+                <th style="text-align:center;">姓名</th>
+                <th style="text-align:center;">裁判等级</th>
+                <th style="text-align:center;">状态</th>
+                <th style="text-align:center;">学号 / 联系方式</th>
+                <th style="text-align:center;">执裁场次（主裁/边裁/第四）</th>
+                <th style="text-align:center;">操作</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${
+                items.length
+                  ? items
+                      .map(
+                        (r) => `
+                    <tr>
+                      <td style="text-align:center;">
+                        <img src="${escapeHtml(r.photo_url || '/assets/player-default.svg')}" alt="" style="width:36px;height:44px;object-fit:cover;border-radius:6px;border:1px solid var(--border-color);display:inline-block;">
+                      </td>
+                      <td style="text-align:center;"><strong>${escapeHtml(r.name)}</strong></td>
+                      <td style="text-align:center;"><span class="badge badge-blue">${escapeHtml(r.level || '校级裁判')}</span></td>
+                      <td style="text-align:center;"><span class="badge ${r.status === '离任' ? 'badge-gray' : 'badge-green'}">${escapeHtml(r.status || '在任')}</span></td>
+                      <td style="text-align:center;">
+                        <div>${escapeHtml(r.student_id || '—')}</div>
+                        ${r.contact ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(r.contact)}</div>` : ''}
+                      </td>
+                      <td style="text-align:center;white-space:nowrap;">
+                        <strong>${r.total_count || 0} 场</strong>
+                        <span style="font-size:12px;color:var(--text-muted);">（${r.main_count || 0} / ${r.assistant_count || 0} / ${r.fourth_count || 0}）</span>
+                      </td>
+                      <td style="text-align:center;">
+                        <div class="table-actions">
+                          <button type="button" class="btn btn-outline btn-sm" data-edit-ref="${r.id}">编辑</button>
+                          <button type="button" class="btn btn-danger-outline btn-sm" data-del-ref="${r.id}">删除</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `
+                      )
+                      .join('')
+                  : '<tr><td colspan="7" style="text-align:center;color:var(--text-muted);padding:32px;">暂无裁判员记录，点击右上角「+ 新增裁判员」添加</td></tr>'
+              }
+            </tbody>
+          </table>
+        </div>
+      </div>
+    `;
+
+    const reload = () =>
+      renderRefereesPanel(
+        document.getElementById('adminRefSearch').value.trim(),
+        document.getElementById('adminRefStatusFilter').value
+      );
+
+    document.getElementById('addRefereeBtn').addEventListener('click', () => openRefereeModal(null, reload));
+    document.getElementById('adminRefStatusFilter').addEventListener('change', reload);
+    document.getElementById('adminRefSearchBtn').addEventListener('click', reload);
+    document.getElementById('adminRefSearch').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') reload();
+    });
+
+    ctx.adminContent.querySelectorAll('[data-edit-ref]').forEach((b) => {
+      b.addEventListener('click', () => {
+        const id = Number(b.getAttribute('data-edit-ref'));
+        const found = items.find((r) => r.id === id);
+        if (found) openRefereeModal(found, reload);
+      });
+    });
+
+    ctx.adminContent.querySelectorAll('[data-del-ref]').forEach((b) => {
+      b.addEventListener('click', async () => {
+        const id = b.getAttribute('data-del-ref');
+        if (!window.confirm('确定删除该裁判员记录吗？（已指派场次将自动清空裁判关联）')) return;
+        try {
+          await apiFetch(`/api/admin/referees/${id}`, { method: 'DELETE' });
+          showToast('裁判员已删除', 'success');
+          reload();
+        } catch (err) {
+          showToast(err.message || '删除失败', 'error');
+        }
+      });
+    });
+  }
+
+  function openRefereeModal(existing, onSaved) {
+    const isEdit = Boolean(existing);
+    const levels = ['国家级裁判', '国家一级裁判', '国家二级裁判', '国家三级裁判', '校级裁判', '实习裁判'];
+    const initLevel = (existing && existing.level) || '校级裁判';
+
+    ctx.openModal({
+      title: isEdit ? `编辑裁判员：${existing.name}` : '新增裁判员',
+      size: 'sm',
+      bodyHtml: `
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="rfName">姓名 *</label>
+            <input type="text" class="form-input" id="rfName" value="${escapeHtml(existing ? existing.name : '')}" required>
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rfLevel">裁判等级</label>
+            <select class="form-select" id="rfLevel">
+              ${levels.map((lv) => `<option value="${lv}" ${initLevel === lv ? 'selected' : ''}>${lv}</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="form-row-2">
+          <div class="form-group">
+            <label class="form-label" for="rfStudentId">学号</label>
+            <input type="text" class="form-input" id="rfStudentId" value="${escapeHtml(existing ? existing.student_id : '')}">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="rfStatus">状态</label>
+            <select class="form-select" id="rfStatus">
+              <option value="在任" ${!existing || existing.status !== '离任' ? 'selected' : ''}>在任</option>
+              <option value="离任" ${existing && existing.status === '离任' ? 'selected' : ''}>离任</option>
+            </select>
+          </div>
+        </div>
+        <div class="form-group">
+          <label class="form-label" for="rfContact">联系方式</label>
+          <input type="text" class="form-input" id="rfContact" value="${escapeHtml(existing ? existing.contact : '')}" placeholder="手机号 / 微信号">
+        </div>
+        <div class="form-group">
+          <label class="form-label">证件照</label>
+          <div class="upload-preview-box">
+            <img src="${escapeHtml((existing && existing.photo_url) || '/assets/player-default.svg')}" alt="" class="upload-thumb" id="rfPhotoPrev">
+            <input type="hidden" id="rfPhotoUrl" value="${escapeHtml(existing ? existing.photo_url : '')}">
+            <input type="file" id="rfPhotoFile" accept="image/jpeg,image/png,image/webp,image/gif" class="hidden">
+            <button type="button" class="btn btn-outline btn-sm" id="rfPhotoBtn">上传照片</button>
+          </div>
+        </div>
+        <div class="form-group" style="margin-bottom:0;">
+          <label class="form-label" for="rfNotes">备注</label>
+          <input type="text" class="form-input" id="rfNotes" value="${escapeHtml(existing ? existing.notes : '')}" placeholder="如：证书编号、执裁特长等">
+        </div>
+      `,
+      footerHtml: `
+        <button type="button" class="btn btn-outline" id="rfCancelBtn">取消</button>
+        <button type="button" class="btn btn-primary" id="rfSaveBtn">${isEdit ? '保存更改' : '添加裁判员'}</button>
+      `,
+    });
+
+    const fEl = document.getElementById('rfPhotoFile');
+    document.getElementById('rfPhotoBtn').addEventListener('click', () => {
+      fEl.value = '';
+      fEl.click();
+    });
+    fEl.addEventListener('change', async () => {
+      const f = fEl.files && fEl.files[0];
+      if (!f) return;
+      try {
+        const res = await uploadImageWithCompress(f, 600);
+        document.getElementById('rfPhotoUrl').value = res.url;
+        document.getElementById('rfPhotoPrev').src = res.url;
+        showToast('照片上传成功', 'success');
+      } catch (err) {
+        showToast(err.message || '上传失败', 'error');
+      }
+    });
+
+    document.getElementById('rfCancelBtn').addEventListener('click', ctx.closeModal);
+    document.getElementById('rfSaveBtn').addEventListener('click', async () => {
+      const payload = {
+        name: document.getElementById('rfName').value.trim(),
+        level: document.getElementById('rfLevel').value,
+        student_id: document.getElementById('rfStudentId').value.trim(),
+        status: document.getElementById('rfStatus').value,
+        contact: document.getElementById('rfContact').value.trim(),
+        photo_url: document.getElementById('rfPhotoUrl').value.trim(),
+        notes: document.getElementById('rfNotes').value.trim(),
+      };
+      if (!payload.name) return showToast('请填写裁判员姓名', 'warning');
+      try {
+        if (isEdit) {
+          await apiFetch(`/api/admin/referees/${existing.id}`, { method: 'PUT', body: payload });
+          showToast('裁判员资料已更新', 'success');
+        } else {
+          await apiFetch('/api/admin/referees', { method: 'POST', body: payload });
+          showToast('裁判员添加成功', 'success');
+        }
+        ctx.closeModal();
+        if (typeof onSaved === 'function') onSaved();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      }
+    });
+  }
+
   /* ==================== 4. 赛事竞赛数据中心（参赛名单 / 赛程赛果 / 赛中事件 / 淘汰赛对阵图） ==================== */
   function buildKnockoutBracketSchema(format, teamCount, hasThirdPlace) {
     const fmt = format === 'double' ? 'double' : 'single';
@@ -1106,6 +1537,8 @@
     const archive = compData.archive;
     const enrolledTeams = Array.isArray(compData.teams) ? compData.teams : [];
     const matches = Array.isArray(compData.matches) ? compData.matches : [];
+    const refereesList = Array.isArray(compData.referees) ? compData.referees : [];
+    const discipline = compData.discipline && typeof compData.discipline === 'object' ? compData.discipline : null;
     const knockout = compData.knockout || {
       enabled: false,
       format: 'single',
@@ -1157,6 +1590,7 @@
                         </div>
                         <div style="font-size:12.5px;color:var(--text-secondary);margin-top:3px;">${escapeHtml(m.match_time || '待定')}</div>
                         ${m.venue ? `<div style="font-size:12px;color:var(--text-muted);">${escapeHtml(m.venue)}</div>` : ''}
+                        ${m.referee_name ? `<div style="font-size:11.5px;color:var(--xjtu-blue);">主裁：${escapeHtml(m.referee_name)}</div>` : ''}
                       </td>
                       <td style="text-align:center;">
                         <strong class="team-name-text">${escapeHtml(m.home_team_name)}</strong>
@@ -1182,6 +1616,7 @@
                       </td>
                       <td style="text-align:center;">
                         <div class="table-actions">
+                          <button type="button" class="btn btn-outline btn-sm" data-match-poster="${m.id}">战报图</button>
                           <button type="button" class="btn btn-outline btn-sm" data-edit-match="${m.id}">编辑</button>
                           <button type="button" class="btn btn-danger-outline btn-sm" data-del-match="${m.id}">删除</button>
                         </div>
@@ -1235,7 +1670,53 @@
         }
       }
 
+      const discSusp = discipline && Array.isArray(discipline.suspended) ? discipline.suspended : [];
+      const discWarn = discipline && Array.isArray(discipline.warned) ? discipline.warned : [];
+      const discAlertHtml =
+        discSusp.length || discWarn.length
+          ? `
+            <div class="panel-card" style="margin-bottom:16px;">
+              <div class="panel-header">
+                <h2 class="panel-title">纪律停赛与黄牌预警（累计 ${discipline.yellow_suspend_threshold || 0} 黄停赛）</h2>
+              </div>
+              <div class="panel-body" style="display:flex;flex-direction:column;gap:10px;">
+                ${
+                  discSusp.length
+                    ? `<div>
+                        <strong style="font-size:13px;color:#b91c1c;display:block;margin-bottom:6px;">下轮停赛（${discSusp.length} 人）</strong>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                          ${discSusp
+                            .map(
+                              (s) =>
+                                `<span class="badge badge-red">${escapeHtml(s.team_name)} · ${s.jersey_number ? `${escapeHtml(s.jersey_number)} ` : ''}${escapeHtml(s.player_name)}（${escapeHtml(s.reason)}）</span>`
+                            )
+                            .join('')}
+                        </div>
+                      </div>`
+                    : ''
+                }
+                ${
+                  discWarn.length
+                    ? `<div>
+                        <strong style="font-size:13px;color:#b45309;display:block;margin-bottom:6px;">黄牌预警（${discWarn.length} 人）</strong>
+                        <div style="display:flex;gap:8px;flex-wrap:wrap;">
+                          ${discWarn
+                            .map(
+                              (w) =>
+                                `<span class="badge badge-gold">${escapeHtml(w.team_name)} · ${w.jersey_number ? `${escapeHtml(w.jersey_number)} ` : ''}${escapeHtml(w.player_name)}（${escapeHtml(w.reason)}）</span>`
+                            )
+                            .join('')}
+                        </div>
+                      </div>`
+                    : ''
+                }
+              </div>
+            </div>
+          `
+          : '';
+
       subBodyHtml = `
+        ${discAlertHtml}
         <div class="panel-card">
           <div class="panel-header">
             <h2 class="panel-title">赛程（${matches.length} 场）</h2>
@@ -1454,14 +1935,28 @@
 
     if (activeSub === 'matches') {
       document.getElementById('addMatchBtn').addEventListener('click', () =>
-        openMatchModal(archiveId, null, allTeams, enrolledTeams, () => reload('matches'))
+        openMatchModal(archiveId, null, allTeams, enrolledTeams, refereesList, () => reload('matches'))
       );
+
+      ctx.adminContent.querySelectorAll('[data-match-poster]').forEach((b) => {
+        b.addEventListener('click', () => {
+          const mid = Number(b.getAttribute('data-match-poster'));
+          const found = matches.find((m) => m.id === mid);
+          if (found && global.PosterGenerator) {
+            global.PosterGenerator.openMatchPoster({
+              ...found,
+              archive_title: archive.title,
+              academic_year: archive.academic_year,
+            });
+          }
+        });
+      });
 
       ctx.adminContent.querySelectorAll('[data-edit-match]').forEach((b) => {
         b.addEventListener('click', () => {
           const mid = Number(b.getAttribute('data-edit-match'));
           const found = matches.find((m) => m.id === mid);
-          if (found) openMatchModal(archiveId, found, allTeams, enrolledTeams, () => reload('matches'));
+          if (found) openMatchModal(archiveId, found, allTeams, enrolledTeams, refereesList, () => reload('matches'));
         });
       });
 
@@ -2560,8 +3055,21 @@
     });
   }
 
-  /* ---------- 新增 / 编辑比赛弹窗（严格仅列出本届参赛球队 + 年月日时分选择器 + 比赛阶段） ---------- */
-  function openMatchModal(archiveId, existing, allTeams, enrolledTeams, onSaved) {
+  /* ---------- 新增 / 编辑比赛弹窗（严格仅列出本届参赛球队 + 年月日时分选择器 + 比赛阶段 + 裁判组指派） ---------- */
+  function openMatchModal(archiveId, existing, allTeams, enrolledTeams, refereesList, onSaved) {
+    if (typeof refereesList === 'function') {
+      onSaved = refereesList;
+      refereesList = [];
+    }
+    const safeRefs = Array.isArray(refereesList) ? refereesList : [];
+    const buildRefOpts = (selectedId) =>
+      '<option value="">暂未指派</option>' +
+      safeRefs
+        .map(
+          (r) =>
+            `<option value="${r.id}" ${Number(selectedId) === Number(r.id) ? 'selected' : ''}>${escapeHtml(r.name)}${r.level ? ` (${escapeHtml(r.level)})` : ''}${r.status === '离任' ? ' [离任]' : ''}</option>`
+        )
+        .join('');
     const isEdit = Boolean(existing);
     const enrolledList = (Array.isArray(enrolledTeams) ? enrolledTeams : []).map((t) => ({
       id: Number(t.team_id),
@@ -2735,6 +3243,32 @@
           </div>
         </div>
 
+        <div class="form-group">
+          <div style="padding:10px 12px;border:1px solid var(--border-color);border-radius:var(--radius-sm);background:#fafcff;">
+            <div style="font-size:13px;font-weight:800;color:var(--xjtu-blue-dark);margin-bottom:8px;">裁判组指派</div>
+            <div class="form-row-2" style="margin-bottom:8px;">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mtRefMain">主裁判</label>
+                <select class="form-select" id="mtRefMain">${buildRefOpts(existing ? existing.referee_id : 0)}</select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mtRefFourth">第四官员</label>
+                <select class="form-select" id="mtRefFourth">${buildRefOpts(existing ? existing.fourth_official_id : 0)}</select>
+              </div>
+            </div>
+            <div class="form-row-2">
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mtRefAr1">第一助理裁判</label>
+                <select class="form-select" id="mtRefAr1">${buildRefOpts(existing ? existing.assistant_referee_1_id : 0)}</select>
+              </div>
+              <div class="form-group" style="margin-bottom:0;">
+                <label class="form-label" for="mtRefAr2">第二助理裁判</label>
+                <select class="form-select" id="mtRefAr2">${buildRefOpts(existing ? existing.assistant_referee_2_id : 0)}</select>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="form-group" style="margin-bottom:0;">
           <label class="form-label" for="mtNotes">备注</label>
           <input type="text" class="form-input" id="mtNotes" value="${escapeHtml(existing ? existing.notes : '')}" placeholder="可选">
@@ -2856,6 +3390,10 @@
         away_score: st === 'completed' ? document.getElementById('mtAwayScore').value : null,
         home_penalty_score: st === 'completed' ? document.getElementById('mtHomePen').value : null,
         away_penalty_score: st === 'completed' ? document.getElementById('mtAwayPen').value : null,
+        referee_id: document.getElementById('mtRefMain').value || null,
+        assistant_referee_1_id: document.getElementById('mtRefAr1').value || null,
+        assistant_referee_2_id: document.getElementById('mtRefAr2').value || null,
+        fourth_official_id: document.getElementById('mtRefFourth').value || null,
         notes: document.getElementById('mtNotes').value.trim(),
       };
       if (lineupTouched || homeLineupSet.size > 0 || awayLineupSet.size > 0) {
@@ -3296,6 +3834,7 @@
     openPublishersModal,
     renderTeamsPanel,
     renderPlayersPanel,
+    renderRefereesPanel,
     renderArchiveCompetitionPanel,
   };
 })(window);

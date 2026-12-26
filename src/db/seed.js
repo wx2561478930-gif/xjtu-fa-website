@@ -49,6 +49,7 @@ const DEFAULT_ADMIN_NAV_LABELS = {
   archives: '赛事管理',
   teams: '球队管理',
   players: '球员管理',
+  referees: '裁判员管理',
   resources: '资料下载管理',
   settings: '协会与站点设置',
   leadership: '协会领导管理',

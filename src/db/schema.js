@@ -69,6 +69,7 @@ CREATE TABLE IF NOT EXISTS archives (
   event_type TEXT NOT NULL DEFAULT '新生杯',
   event_status TEXT NOT NULL DEFAULT '已结束',
   group_advance_count INTEGER NOT NULL DEFAULT 2,
+  yellow_suspend_threshold INTEGER NOT NULL DEFAULT 2,
   half_time_minutes INTEGER NOT NULL DEFAULT 45,
   knockout_config_json TEXT NOT NULL DEFAULT '{}',
   title TEXT NOT NULL,
@@ -190,6 +191,19 @@ CREATE TABLE IF NOT EXISTS archive_officials (
   updated_at TEXT NOT NULL
 );
 
+CREATE TABLE IF NOT EXISTS referees (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL,
+  level TEXT NOT NULL DEFAULT '校级裁判',
+  student_id TEXT NOT NULL DEFAULT '',
+  contact TEXT NOT NULL DEFAULT '',
+  photo_url TEXT NOT NULL DEFAULT '',
+  status TEXT NOT NULL DEFAULT '在任',
+  notes TEXT NOT NULL DEFAULT '',
+  created_at TEXT NOT NULL,
+  updated_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS matches (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   archive_id INTEGER NOT NULL,
@@ -204,6 +218,10 @@ CREATE TABLE IF NOT EXISTS matches (
   away_score INTEGER,
   home_penalty_score INTEGER,
   away_penalty_score INTEGER,
+  referee_id INTEGER,
+  assistant_referee_1_id INTEGER,
+  assistant_referee_2_id INTEGER,
+  fourth_official_id INTEGER,
   status TEXT NOT NULL CHECK(status IN ('scheduled', 'completed')) DEFAULT 'scheduled',
   notes TEXT NOT NULL DEFAULT '',
   sort_order INTEGER NOT NULL DEFAULT 0,
@@ -256,6 +274,7 @@ CREATE INDEX IF NOT EXISTS idx_resources_cat ON resources(category, created_at D
 CREATE INDEX IF NOT EXISTS idx_archives_year ON archives(academic_year DESC, event_date DESC);
 CREATE INDEX IF NOT EXISTS idx_teams_cat ON teams(category, sort_order ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_players_name ON players(name ASC, id ASC);
+CREATE INDEX IF NOT EXISTS idx_referees_name ON referees(name ASC, id ASC);
 CREATE INDEX IF NOT EXISTS idx_archive_teams_arch ON archive_teams(archive_id, team_id);
 CREATE INDEX IF NOT EXISTS idx_archive_rosters_arch ON archive_rosters(archive_id, team_id, player_id);
 CREATE INDEX IF NOT EXISTS idx_archive_officials_arch ON archive_officials(archive_id, team_id, sort_order ASC, id ASC);
@@ -303,6 +322,9 @@ function runSchemaMigrations(instance) {
   }
   if (!archCols.has('group_advance_count')) {
     instance.run('ALTER TABLE archives ADD COLUMN group_advance_count INTEGER NOT NULL DEFAULT 2');
+  }
+  if (!archCols.has('yellow_suspend_threshold')) {
+    instance.run('ALTER TABLE archives ADD COLUMN yellow_suspend_threshold INTEGER NOT NULL DEFAULT 2');
   }
   if (!archCols.has('half_time_minutes')) {
     instance.run('ALTER TABLE archives ADD COLUMN half_time_minutes INTEGER NOT NULL DEFAULT 45');
@@ -360,6 +382,18 @@ function runSchemaMigrations(instance) {
   }
   if (!matchCols.has('match_no')) {
     instance.run("ALTER TABLE matches ADD COLUMN match_no TEXT NOT NULL DEFAULT ''");
+  }
+  if (!matchCols.has('referee_id')) {
+    instance.run('ALTER TABLE matches ADD COLUMN referee_id INTEGER');
+  }
+  if (!matchCols.has('assistant_referee_1_id')) {
+    instance.run('ALTER TABLE matches ADD COLUMN assistant_referee_1_id INTEGER');
+  }
+  if (!matchCols.has('assistant_referee_2_id')) {
+    instance.run('ALTER TABLE matches ADD COLUMN assistant_referee_2_id INTEGER');
+  }
+  if (!matchCols.has('fourth_official_id')) {
+    instance.run('ALTER TABLE matches ADD COLUMN fourth_official_id INTEGER');
   }
 
   // 迁移 match_events 表的 CHECK 约束以支持「双黄变一红」(second_yellow_red)

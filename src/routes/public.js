@@ -14,6 +14,7 @@ const {
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,
+  getPublicCalendarData,
 } = require('../utils/football-stats');
 
 const router = express.Router();
@@ -538,7 +539,101 @@ router.get('/archives/:id', (req, res) => {
   return res.json({ item });
 });
 
-// 单场比赛详情（含双方信息、比分、赛事阶段与赛中事件时间轴）
+// 跨赛事比赛日历（支持月份、场地、状态筛选）
+router.get('/calendar', (req, res) => {
+  const month = String(req.query.month || '').trim();
+  const venue = String(req.query.venue || '').trim();
+  const status = String(req.query.status || '').trim();
+  const key = `calendar:${month || 'all'}:${venue || 'all'}:${status || 'all'}`;
+  const data = getCached(key, () => getPublicCalendarData({ month, venue, status }));
+  return res.json(data);
+});
+
+// 单场比赛导出 RFC 5545 标准日历文件（.ics），支持一键导入手机日历
+function escapeIcsText(str) {
+  return String(str || '')
+    .replace(/\\/g, '\\\\')
+    .replace(/\r?\n/g, '\\n')
+    .replace(/,/g, '\\,')
+    .replace(/;/g, '\\;');
+}
+
+function formatIcsUtcStamp(dateObj) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return (
+    dateObj.getUTCFullYear() +
+    pad(dateObj.getUTCMonth() + 1) +
+    pad(dateObj.getUTCDate()) +
+    'T' +
+    pad(dateObj.getUTCHours()) +
+    pad(dateObj.getUTCMinutes()) +
+    pad(dateObj.getUTCSeconds()) +
+    'Z'
+  );
+}
+
+router.get('/matches/:id/calendar.ics', (req, res) => {
+  const id = parseInt(req.params.id, 10);
+  if (!Number.isInteger(id) || id <= 0) {
+    return res.status(400).json({ error: '无效的比赛 ID' });
+  }
+  const m = getMatchDetail(id);
+  if (!m) return res.status(404).json({ error: '比赛不存在' });
+
+  const rawTime = String(m.match_time || '').trim();
+  const dMatch = rawTime.match(/(\d{4})[-/.年](\d{1,2})[-/.月](\d{1,2})/);
+  const tMatch = rawTime.match(/(\d{1,2}):(\d{2})/);
+  let startUtc;
+  if (dMatch) {
+    const year = parseInt(dMatch[1], 10);
+    const month = parseInt(dMatch[2], 10) - 1;
+    const day = parseInt(dMatch[3], 10);
+    const hour = tMatch ? parseInt(tMatch[1], 10) : 12;
+    const minute = tMatch ? parseInt(tMatch[2], 10) : 30;
+    // 按中国标准时间 UTC+8 转为 UTC 时间戳，跨平台日历导入无时区漂移
+    startUtc = new Date(Date.UTC(year, month, day, hour - 8, minute, 0));
+  } else {
+    startUtc = new Date();
+  }
+  const endUtc = new Date(startUtc.getTime() + 2 * 60 * 60 * 1000);
+  const nowUtc = new Date();
+
+  const origin = `${req.protocol}://${req.get('host')}`;
+  const summary = `${m.archive_title ? `【${m.archive_title}】` : ''}${m.home_team_name} vs ${m.away_team_name}`;
+  const descLines = [
+    m.archive_title ? `赛事：${m.academic_year ? `${m.academic_year} ` : ''}${m.archive_title}` : '',
+    m.round_name ? `轮次：${m.stage ? `${m.stage} · ` : ''}${m.round_name}` : '',
+    m.match_no ? `场序号：${m.match_no}` : '',
+    m.venue ? `场地：${m.venue}` : '',
+    `比赛详情：${origin}/share/matches/${m.id}`,
+  ].filter(Boolean);
+
+  const icsLines = [
+    'BEGIN:VCALENDAR',
+    'VERSION:2.0',
+    'PRODID:-//XJTUFA//Match Calendar//ZH',
+    'CALSCALE:GREGORIAN',
+    'METHOD:PUBLISH',
+    'BEGIN:VEVENT',
+    `UID:xjtufa-match-${m.id}@xjtufa.org`,
+    `DTSTAMP:${formatIcsUtcStamp(nowUtc)}`,
+    `DTSTART:${formatIcsUtcStamp(startUtc)}`,
+    `DTEND:${formatIcsUtcStamp(endUtc)}`,
+    `SUMMARY:${escapeIcsText(summary)}`,
+    `LOCATION:${escapeIcsText(m.venue || '西安交通大学足球场')}`,
+    `DESCRIPTION:${escapeIcsText(descLines.join('\n'))}`,
+    `URL:${origin}/share/matches/${m.id}`,
+    'END:VEVENT',
+    'END:VCALENDAR',
+  ];
+
+  res.setHeader('Content-Type', 'text/calendar; charset=utf-8');
+  res.setHeader('Content-Disposition', `attachment; filename="xjtufa-match-${m.id}.ics"`);
+  res.setHeader('Cache-Control', 'no-cache');
+  return res.send(icsLines.join('\r\n') + '\r\n');
+});
+
+// 单场比赛详情（含双方信息、比分、赛事阶段、赛况时间轴、首发阵容与历史交锋）
 router.get('/matches/:id', (req, res) => {
   const id = parseInt(req.params.id, 10);
   if (!Number.isInteger(id) || id <= 0) {

@@ -179,7 +179,171 @@ function restoreFromBackupZip(zipFilePath, restoredBy = 'superadmin') {
   };
 }
 
+// ================= 定时自动本地快照备份 =================
+const AUTO_BACKUP_DIR = path.join(config.DATA_DIR, 'auto-backups');
+const AUTO_BACKUP_NAME_RE = /^xjtufa-auto-\d{8}-\d{6}\.zip$/;
+let autoBackupTimer = null;
+
+function ensureAutoBackupDir() {
+  config.ensureDirectories();
+  if (!fs.existsSync(AUTO_BACKUP_DIR)) {
+    fs.mkdirSync(AUTO_BACKUP_DIR, { recursive: true });
+  }
+}
+
+function getAutoBackupConfig() {
+  const rows = db.all(
+    "SELECT key, value FROM site_settings WHERE key IN ('auto_backup_enabled', 'auto_backup_interval_days', 'auto_backup_keep_count', 'auto_backup_last_run')"
+  );
+  const map = {};
+  for (const r of rows) map[r.key] = r.value;
+  return {
+    enabled: map.auto_backup_enabled === 'true',
+    interval_days: Math.min(90, Math.max(1, parseInt(map.auto_backup_interval_days || '7', 10) || 7)),
+    keep_count: Math.min(20, Math.max(1, parseInt(map.auto_backup_keep_count || '5', 10) || 5)),
+    last_run: map.auto_backup_last_run || '',
+  };
+}
+
+function saveAutoBackupConfig({ enabled, interval_days, keep_count }) {
+  const cfg = {
+    enabled: Boolean(enabled),
+    interval_days: Math.min(90, Math.max(1, parseInt(interval_days || '7', 10) || 7)),
+    keep_count: Math.min(20, Math.max(1, parseInt(keep_count || '5', 10) || 5)),
+  };
+  const now = db.nowIso();
+  db.transaction(() => {
+    const pairs = [
+      ['auto_backup_enabled', cfg.enabled ? 'true' : 'false'],
+      ['auto_backup_interval_days', String(cfg.interval_days)],
+      ['auto_backup_keep_count', String(cfg.keep_count)],
+    ];
+    for (const [k, v] of pairs) {
+      db.run(
+        `INSERT INTO site_settings (key, value, updated_at) VALUES (?, ?, ?)
+         ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+        [k, v, now],
+        { persist: false }
+      );
+    }
+  });
+  return getAutoBackupConfig();
+}
+
+function listAutoBackups() {
+  ensureAutoBackupDir();
+  const entries = fs.readdirSync(AUTO_BACKUP_DIR, { withFileTypes: true });
+  const list = [];
+  for (const entry of entries) {
+    if (!entry.isFile() || !AUTO_BACKUP_NAME_RE.test(entry.name)) continue;
+    const fullPath = path.join(AUTO_BACKUP_DIR, entry.name);
+    let stat;
+    try {
+      stat = fs.statSync(fullPath);
+    } catch (_) {
+      continue;
+    }
+    list.push({
+      filename: entry.name,
+      size: Number(stat.size || 0),
+      created_at: stat.mtime.toISOString(),
+    });
+  }
+  list.sort((a, b) => b.filename.localeCompare(a.filename));
+  return list;
+}
+
+function pruneAutoBackups(keepCount) {
+  const limit = Math.min(20, Math.max(1, Number(keepCount || 5)));
+  const list = listAutoBackups();
+  if (list.length <= limit) return 0;
+  let removed = 0;
+  for (const item of list.slice(limit)) {
+    try {
+      fs.unlinkSync(path.join(AUTO_BACKUP_DIR, item.filename));
+      removed += 1;
+    } catch (_) {
+      // 忽略清理失败
+    }
+  }
+  return removed;
+}
+
+function runAutoBackup(triggeredBy = 'scheduler') {
+  ensureAutoBackupDir();
+  const cfg = getAutoBackupConfig();
+  const filename = `xjtufa-auto-${formatStamp()}.zip`;
+  const targetPath = path.join(AUTO_BACKUP_DIR, filename);
+  const { buffer, manifest } = createBackupBuffer(triggeredBy);
+  fs.writeFileSync(targetPath, buffer);
+  const now = db.nowIso();
+  db.run(
+    `INSERT INTO site_settings (key, value, updated_at) VALUES ('auto_backup_last_run', ?, ?)
+     ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`,
+    [now, now]
+  );
+  pruneAutoBackups(cfg.keep_count);
+  return {
+    filename,
+    size: buffer.length,
+    created_at: now,
+    manifest,
+  };
+}
+
+function getAutoBackupFilePath(filename) {
+  const clean = String(filename || '').trim();
+  if (!AUTO_BACKUP_NAME_RE.test(clean)) return null;
+  ensureAutoBackupDir();
+  const resolvedRoot = path.resolve(AUTO_BACKUP_DIR);
+  const fullPath = path.resolve(resolvedRoot, clean);
+  if (!fullPath.startsWith(resolvedRoot + path.sep) || !fs.existsSync(fullPath)) return null;
+  return fullPath;
+}
+
+function deleteAutoBackup(filename) {
+  const fullPath = getAutoBackupFilePath(filename);
+  if (!fullPath) return false;
+  fs.unlinkSync(fullPath);
+  return true;
+}
+
+function checkAndRunScheduledBackup() {
+  try {
+    const cfg = getAutoBackupConfig();
+    if (!cfg.enabled) return;
+    const intervalMs = cfg.interval_days * 24 * 60 * 60 * 1000;
+    const lastMs = cfg.last_run ? Date.parse(cfg.last_run) : 0;
+    if (!lastMs || Number.isNaN(lastMs) || Date.now() - lastMs >= intervalMs) {
+      const info = runAutoBackup('auto-scheduler');
+      console.log(`[AutoBackup] 已生成定时备份快照: ${info.filename} (${info.size} bytes)`);
+    }
+  } catch (err) {
+    console.error('[AutoBackup] 定时备份执行失败:', err.message);
+  }
+}
+
+function startAutoBackupScheduler() {
+  if (autoBackupTimer) return;
+  const bootTimer = setTimeout(() => {
+    checkAndRunScheduledBackup();
+  }, 60 * 1000);
+  if (typeof bootTimer.unref === 'function') bootTimer.unref();
+
+  autoBackupTimer = setInterval(() => {
+    checkAndRunScheduledBackup();
+  }, 60 * 60 * 1000);
+  if (typeof autoBackupTimer.unref === 'function') autoBackupTimer.unref();
+}
+
 module.exports = {
   createBackupBuffer,
   restoreFromBackupZip,
+  getAutoBackupConfig,
+  saveAutoBackupConfig,
+  listAutoBackups,
+  runAutoBackup,
+  getAutoBackupFilePath,
+  deleteAutoBackup,
+  startAutoBackupScheduler,
 };

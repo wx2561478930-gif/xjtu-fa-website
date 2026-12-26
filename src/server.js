@@ -10,15 +10,18 @@ const db = require('./db/database');
 const { seedInitialDataIfNeeded } = require('./db/seed');
 
 const publicRoutes = require('./routes/public');
+const shareRoutes = require('./routes/share');
 const authRoutes = require('./routes/auth');
 const adminContentRoutes = require('./routes/admin-content');
 const adminFootballRoutes = require('./routes/admin-football');
 const adminSystemRoutes = require('./routes/admin-system');
+const { startAutoBackupScheduler } = require('./utils/backup');
 
 async function bootstrap() {
   config.ensureDirectories();
   await db.initDatabase();
   seedInitialDataIfNeeded();
+  startAutoBackupScheduler();
 
   const app = express();
 
@@ -63,6 +66,7 @@ async function bootstrap() {
 
   // API 路由（更具体的 /api/admin/system 优先挂载）
   app.use('/api/public', publicRoutes);
+  app.use('/share', shareRoutes);
   app.use('/api/auth', authRoutes);
   app.use('/api/admin/system', adminSystemRoutes);
   app.use('/api/admin', adminFootballRoutes);

@@ -433,6 +433,172 @@ router.get('/players', (req, res) => {
   });
 });
 
+// 下载球员批量导入 CSV 模板（UTF-8 BOM，Excel 直接打开无乱码）
+router.get('/players/import-template', (_req, res) => {
+  const header = '姓名,球衣号码,学号,班级,生涯状态,足球特长生,书院足球队,老乡杯足球队,个人简介';
+  const sample1 = '张三,10,2231234567,电类2301,现役,否,彭康书院足球队,陕西队,前场多面手';
+  const sample2 = '李四,1,2247654321,计试2401,现役,是,仲英书院足球队,江苏队/上海队,主力门将';
+  const csv = '\uFEFF' + [header, sample1, sample2].join('\r\n') + '\r\n';
+  res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+  res.setHeader('Content-Disposition', 'attachment; filename="xjtufa-players-template.csv"');
+  return res.send(csv);
+});
+
+// 批量导入球员（自动匹配书院队与多支老乡杯球队，按学号或姓名+书院队自动去重）
+router.post('/players/batch-import', (req, res) => {
+  const body = req.body || {};
+  const rows = Array.isArray(body.rows) ? body.rows.slice(0, 800) : [];
+  const duplicateMode = body.duplicate_mode === 'update' ? 'update' : 'skip';
+  if (!rows.length) {
+    return res.status(400).json({ error: '导入数据为空，请先上传 CSV 文件或粘贴表格内容' });
+  }
+
+  const allTeams = db.all('SELECT id, name, category FROM teams');
+  const collegeTeamByName = new Map();
+  const hometownTeamByName = new Map();
+  for (const t of allTeams) {
+    const clean = String(t.name || '').trim().toLowerCase();
+    if (!clean) continue;
+    if (t.category === '书院足球队') collegeTeamByName.set(clean, Number(t.id));
+    else hometownTeamByName.set(clean, Number(t.id));
+  }
+
+  const findTeamId = (rawName, map) => {
+    const q = String(rawName || '').trim().toLowerCase();
+    if (!q) return null;
+    if (map.has(q)) return map.get(q);
+    for (const [k, id] of map.entries()) {
+      if (k.includes(q) || q.includes(k)) return id;
+    }
+    return null;
+  };
+
+  const existingPlayers = db.all('SELECT id, name, student_id, college_team_id FROM players');
+  const byStudentId = new Map();
+  const byNameTeam = new Map();
+  for (const p of existingPlayers) {
+    const sid = String(p.student_id || '').trim().toLowerCase();
+    if (sid) byStudentId.set(sid, Number(p.id));
+    const ntKey = `${String(p.name || '').trim().toLowerCase()}::${Number(p.college_team_id || 0)}`;
+    byNameTeam.set(ntKey, Number(p.id));
+  }
+
+  let created = 0;
+  let updated = 0;
+  let skipped = 0;
+  const errors = [];
+  const now = db.nowIso();
+
+  db.transaction(() => {
+    rows.forEach((raw, idx) => {
+      const lineNo = idx + 2;
+      if (!raw || typeof raw !== 'object') return;
+      const name = String(raw.name || '').trim().slice(0, 40);
+      if (!name) {
+        errors.push(`第 ${lineNo} 行：缺少姓名，已跳过`);
+        return;
+      }
+      const jerseyNumber = String(raw.jersey_number || '').trim().slice(0, 12);
+      const studentId = String(raw.student_id || '').trim().slice(0, 40);
+      const className = String(raw.class_name || '').trim().slice(0, 60);
+      const careerStatus = String(raw.career_status || '').trim() === '退役' ? '退役' : '现役';
+      const specRaw = String(raw.is_special_athlete || '').trim().toLowerCase();
+      const isSpecial = ['是', '1', 'true', 'yes', 'y', 't', '特长生'].includes(specRaw) ? 1 : 0;
+      const bio = String(raw.bio || '').trim().slice(0, 500);
+
+      const collegeTeamId = findTeamId(raw.college_team, collegeTeamByName);
+      const htParts = String(raw.hometown_teams || '')
+        .split(/[、/;|，,]/)
+        .map((s) => s.trim())
+        .filter(Boolean);
+      const hometownIds = Array.from(
+        new Set(htParts.map((hn) => findTeamId(hn, hometownTeamByName)).filter((id) => id !== null))
+      );
+      const firstHtId = hometownIds.length ? hometownIds[0] : null;
+      const htJson = JSON.stringify(hometownIds);
+
+      const sidKey = studentId.toLowerCase();
+      const ntKey = `${name.toLowerCase()}::${Number(collegeTeamId || 0)}`;
+      const dupId = (sidKey && byStudentId.get(sidKey)) || byNameTeam.get(ntKey) || null;
+
+      if (dupId) {
+        if (duplicateMode === 'update') {
+          db.run(
+            `UPDATE players
+             SET name = ?, student_id = ?, class_name = ?, jersey_number = ?, career_status = ?,
+                 is_special_athlete = ?, college_team_id = ?, hometown_team_id = ?, hometown_team_ids_json = ?,
+                 bio = ?, updated_at = ?
+             WHERE id = ?`,
+            [
+              name,
+              studentId,
+              className,
+              jerseyNumber,
+              careerStatus,
+              isSpecial,
+              collegeTeamId,
+              firstHtId,
+              htJson,
+              bio,
+              now,
+              dupId,
+            ],
+            { persist: false }
+          );
+          if (jerseyNumber) {
+            db.run('UPDATE archive_rosters SET jersey_number = ? WHERE player_id = ?', [jerseyNumber, dupId], { persist: false });
+          }
+          updated += 1;
+        } else {
+          skipped += 1;
+        }
+        return;
+      }
+
+      const ins = db.run(
+        `INSERT INTO players (
+          name, student_id, class_name, photo_url, position, jersey_number,
+          career_status, is_special_athlete, college_team_id, hometown_team_id, hometown_team_ids_json,
+          base_goals, base_assists, base_honors, honors_json, bio, created_at, updated_at
+        ) VALUES (?, ?, ?, '', '', ?, ?, ?, ?, ?, ?, 0, 0, 0, '[]', ?, ?, ?)`,
+        [
+          name,
+          studentId,
+          className,
+          jerseyNumber,
+          careerStatus,
+          isSpecial,
+          collegeTeamId,
+          firstHtId,
+          htJson,
+          bio,
+          now,
+          now,
+        ],
+        { persist: false }
+      );
+      const newId = ins.lastInsertRowid;
+      if (sidKey) byStudentId.set(sidKey, newId);
+      byNameTeam.set(ntKey, newId);
+      created += 1;
+    });
+  });
+
+  db.recordAudit(
+    req.user,
+    'BATCH_IMPORT_PLAYERS',
+    `批量导入球员：新增 ${created} 人，更新 ${updated} 人，跳过 ${skipped} 人`
+  );
+  return res.json({
+    ok: true,
+    created,
+    updated,
+    skipped,
+    errors: errors.slice(0, 30),
+    message: `批量导入完成：新增 ${created} 人，更新 ${updated} 人，跳过 ${skipped} 人`,
+  });
+});
+
 router.get('/players/:id', (req, res) => {
   const id = parsePositiveId(req.params.id);
   if (!id) return res.status(400).json({ error: '无效的球员 ID' });
@@ -565,25 +731,159 @@ router.delete('/players/:id', (req, res) => {
   return res.json({ ok: true, message: '球员已删除' });
 });
 
+/* ==================== 3.5 裁判员管理与执裁统计 ==================== */
+const VALID_REFEREE_LEVELS = new Set(['国家级裁判', '国家一级裁判', '国家二级裁判', '国家三级裁判', '校级裁判', '实习裁判']);
+
+router.get('/referees', (req, res) => {
+  const q = String(req.query.q || '').trim();
+  const status = String(req.query.status || '').trim();
+  const where = [];
+  const params = [];
+  if (status && status !== '全部') {
+    where.push('status = ?');
+    params.push(status);
+  }
+  if (q) {
+    where.push('(name LIKE ? OR student_id LIKE ? OR level LIKE ?)');
+    const like = `%${q}%`;
+    params.push(like, like, like);
+  }
+  const whereSql = where.length ? `WHERE ${where.join(' AND ')}` : '';
+  const rows = db.all(
+    `SELECT * FROM referees ${whereSql} ORDER BY CASE status WHEN '在任' THEN 0 ELSE 1 END, id ASC`,
+    params
+  );
+
+  // 自动统计每位裁判的主裁、边裁与第四官员执裁场次
+  const allMatches = db.all(
+    'SELECT referee_id, assistant_referee_1_id, assistant_referee_2_id, fourth_official_id FROM matches'
+  );
+  const statsMap = new Map();
+  const ensureStat = (rid) => {
+    const id = Number(rid);
+    if (!id) return null;
+    if (!statsMap.has(id)) {
+      statsMap.set(id, { main_count: 0, assistant_count: 0, fourth_count: 0, total_count: 0 });
+    }
+    return statsMap.get(id);
+  };
+  for (const m of allMatches) {
+    const sMain = ensureStat(m.referee_id);
+    if (sMain) { sMain.main_count += 1; sMain.total_count += 1; }
+    const sAr1 = ensureStat(m.assistant_referee_1_id);
+    if (sAr1) { sAr1.assistant_count += 1; sAr1.total_count += 1; }
+    const sAr2 = ensureStat(m.assistant_referee_2_id);
+    if (sAr2) { sAr2.assistant_count += 1; sAr2.total_count += 1; }
+    const sFourth = ensureStat(m.fourth_official_id);
+    if (sFourth) { sFourth.fourth_count += 1; sFourth.total_count += 1; }
+  }
+
+  return res.json({
+    items: rows.map((r) => {
+      const id = Number(r.id);
+      const st = statsMap.get(id) || { main_count: 0, assistant_count: 0, fourth_count: 0, total_count: 0 };
+      return {
+        ...r,
+        id,
+        ...st,
+      };
+    }),
+  });
+});
+
+router.post('/referees', (req, res) => {
+  const body = req.body || {};
+  const name = String(body.name || '').trim().slice(0, 40);
+  if (!name) return res.status(400).json({ error: '请填写裁判员姓名' });
+  const levelRaw = String(body.level || '校级裁判').trim();
+  const level = VALID_REFEREE_LEVELS.has(levelRaw) ? levelRaw : levelRaw.slice(0, 30) || '校级裁判';
+  const studentId = String(body.student_id || '').trim().slice(0, 40);
+  const contact = String(body.contact || '').trim().slice(0, 60);
+  const photoUrl = sanitizeUrl(body.photo_url || '');
+  const status = String(body.status || '').trim() === '离任' ? '离任' : '在任';
+  const notes = String(body.notes || '').trim().slice(0, 300);
+  const now = db.nowIso();
+
+  const ins = db.run(
+    `INSERT INTO referees (name, level, student_id, contact, photo_url, status, notes, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    [name, level, studentId, contact, photoUrl, status, notes, now, now]
+  );
+
+  db.recordAudit(req.user, 'CREATE_REFEREE', `新增裁判员「${name}」（${level}）`);
+  return res.status(201).json({ id: ins.lastInsertRowid, message: '裁判员添加成功' });
+});
+
+router.put('/referees/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的裁判员 ID' });
+  const existing = db.get('SELECT * FROM referees WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '裁判员不存在' });
+
+  const body = req.body || {};
+  const name = String(body.name !== undefined ? body.name : existing.name).trim().slice(0, 40);
+  if (!name) return res.status(400).json({ error: '裁判员姓名不能为空' });
+  const level = String(body.level !== undefined ? body.level : existing.level).trim().slice(0, 30) || '校级裁判';
+  const studentId = String(body.student_id !== undefined ? body.student_id : existing.student_id).trim().slice(0, 40);
+  const contact = String(body.contact !== undefined ? body.contact : existing.contact).trim().slice(0, 60);
+  const photoUrl = body.photo_url !== undefined ? sanitizeUrl(body.photo_url || '') : existing.photo_url;
+  const status = String(body.status !== undefined ? body.status : existing.status).trim() === '离任' ? '离任' : '在任';
+  const notes = String(body.notes !== undefined ? body.notes : existing.notes).trim().slice(0, 300);
+  const now = db.nowIso();
+
+  db.run(
+    `UPDATE referees
+     SET name = ?, level = ?, student_id = ?, contact = ?, photo_url = ?, status = ?, notes = ?, updated_at = ?
+     WHERE id = ?`,
+    [name, level, studentId, contact, photoUrl, status, notes, now, id]
+  );
+
+  db.recordAudit(req.user, 'UPDATE_REFEREE', `更新裁判员「${name}」（${level} · ${status}）`);
+  return res.json({ ok: true, message: '裁判员资料已更新' });
+});
+
+router.delete('/referees/:id', (req, res) => {
+  const id = parsePositiveId(req.params.id);
+  if (!id) return res.status(400).json({ error: '无效的裁判员 ID' });
+  const existing = db.get('SELECT * FROM referees WHERE id = ?', [id]);
+  if (!existing) return res.status(404).json({ error: '裁判员不存在' });
+
+  db.transaction(() => {
+    db.run('UPDATE matches SET referee_id = NULL WHERE referee_id = ?', [id], { persist: false });
+    db.run('UPDATE matches SET assistant_referee_1_id = NULL WHERE assistant_referee_1_id = ?', [id], { persist: false });
+    db.run('UPDATE matches SET assistant_referee_2_id = NULL WHERE assistant_referee_2_id = ?', [id], { persist: false });
+    db.run('UPDATE matches SET fourth_official_id = NULL WHERE fourth_official_id = ?', [id], { persist: false });
+    db.run('DELETE FROM referees WHERE id = ?', [id], { persist: false });
+  });
+
+  db.recordAudit(req.user, 'DELETE_REFEREE', `删除裁判员「${existing.name}」`);
+  return res.json({ ok: true, message: '裁判员已删除' });
+});
+
 /* ==================== 4. 赛事竞赛中心（参赛球队、球队官员、球员名单、赛程赛果、淘汰赛对阵图、赛中事件） ==================== */
 router.get('/archives/:id/competition', (req, res) => {
   const archiveId = parsePositiveId(req.params.id);
   if (!archiveId) return res.status(400).json({ error: '无效的赛事 ID' });
   const archive = db.get(
-    'SELECT id, title, academic_year, event_date, end_date, event_status, group_advance_count, half_time_minutes, champion_team_id FROM archives WHERE id = ?',
+    'SELECT id, title, academic_year, event_date, end_date, event_status, group_advance_count, yellow_suspend_threshold, half_time_minutes, champion_team_id FROM archives WHERE id = ?',
     [archiveId]
   );
   if (!archive) return res.status(404).json({ error: '赛事不存在' });
 
   const comp = getArchiveCompetitionData(archiveId, { includePrivateContact: true });
+  const referees = db.all(
+    "SELECT id, name, level, status FROM referees ORDER BY CASE status WHEN '在任' THEN 0 ELSE 1 END, name ASC"
+  );
   return res.json({
     archive: {
       ...archive,
       id: Number(archive.id),
       group_advance_count: Number(archive.group_advance_count ?? 2),
+      yellow_suspend_threshold: Number(archive.yellow_suspend_threshold ?? 2),
       half_time_minutes: Number(archive.half_time_minutes ?? 45),
       champion_team_id: archive.champion_team_id ? Number(archive.champion_team_id) : null,
     },
+    referees: referees.map((r) => ({ id: Number(r.id), name: r.name, level: r.level, status: r.status })),
     ...comp,
   });
 });
@@ -1122,6 +1422,10 @@ router.post('/archives/:id/matches', (req, res) => {
   const roundName = String(body.round_name || '').trim().slice(0, 40);
   const matchTime = String(body.match_time || '').trim().slice(0, 40);
   const venue = String(body.venue || '').trim().slice(0, 80);
+  const refereeId = parsePositiveId(body.referee_id);
+  const assistantRef1Id = parsePositiveId(body.assistant_referee_1_id);
+  const assistantRef2Id = parsePositiveId(body.assistant_referee_2_id);
+  const fourthOfficialId = parsePositiveId(body.fourth_official_id);
   const notes = String(body.notes || '').trim().slice(0, 300);
   const sortOrder = parseInt(body.sort_order || '0', 10) || 0;
   const now = db.nowIso();
@@ -1143,8 +1447,9 @@ router.post('/archives/:id/matches', (req, res) => {
         archive_id, match_no, stage, round_name, match_time, venue,
         home_team_id, away_team_id,
         home_score, away_score, home_penalty_score, away_penalty_score,
+        referee_id, assistant_referee_1_id, assistant_referee_2_id, fourth_official_id,
         status, notes, sort_order, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       [
         archiveId,
         matchNo,
@@ -1158,6 +1463,10 @@ router.post('/archives/:id/matches', (req, res) => {
         awayScore,
         homePen,
         awayPen,
+        refereeId,
+        assistantRef1Id,
+        assistantRef2Id,
+        fourthOfficialId,
         status,
         notes,
         sortOrder,
@@ -1207,6 +1516,19 @@ router.put('/matches/:id', (req, res) => {
   const roundName = String(body.round_name !== undefined ? body.round_name : existing.round_name).trim().slice(0, 40);
   const matchTime = String(body.match_time !== undefined ? body.match_time : existing.match_time).trim().slice(0, 40);
   const venue = String(body.venue !== undefined ? body.venue : existing.venue).trim().slice(0, 80);
+  const refereeId = body.referee_id !== undefined ? parsePositiveId(body.referee_id) : (existing.referee_id ? Number(existing.referee_id) : null);
+  const assistantRef1Id =
+    body.assistant_referee_1_id !== undefined
+      ? parsePositiveId(body.assistant_referee_1_id)
+      : (existing.assistant_referee_1_id ? Number(existing.assistant_referee_1_id) : null);
+  const assistantRef2Id =
+    body.assistant_referee_2_id !== undefined
+      ? parsePositiveId(body.assistant_referee_2_id)
+      : (existing.assistant_referee_2_id ? Number(existing.assistant_referee_2_id) : null);
+  const fourthOfficialId =
+    body.fourth_official_id !== undefined
+      ? parsePositiveId(body.fourth_official_id)
+      : (existing.fourth_official_id ? Number(existing.fourth_official_id) : null);
   const notes = String(body.notes !== undefined ? body.notes : existing.notes).trim().slice(0, 300);
   const sortOrder = body.sort_order !== undefined ? (parseInt(body.sort_order, 10) || 0) : Number(existing.sort_order || 0);
   const now = db.nowIso();
@@ -1217,6 +1539,7 @@ router.put('/matches/:id', (req, res) => {
        SET match_no = ?, stage = ?, round_name = ?, match_time = ?, venue = ?,
            home_team_id = ?, away_team_id = ?,
            home_score = ?, away_score = ?, home_penalty_score = ?, away_penalty_score = ?,
+           referee_id = ?, assistant_referee_1_id = ?, assistant_referee_2_id = ?, fourth_official_id = ?,
            status = ?, notes = ?, sort_order = ?, updated_at = ?
        WHERE id = ?`,
       [
@@ -1231,6 +1554,10 @@ router.put('/matches/:id', (req, res) => {
         awayScore,
         homePen,
         awayPen,
+        refereeId,
+        assistantRef1Id,
+        assistantRef2Id,
+        fourthOfficialId,
         status,
         notes,
         sortOrder,

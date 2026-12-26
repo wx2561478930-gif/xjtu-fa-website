@@ -247,7 +247,10 @@
             ${completedCnt > 0 ? `<span class="badge badge-blue" style="font-size:11.5px;">近期赛果 ${completedCnt}</span>` : ''}
             ${scheduledCnt > 0 ? `<span class="badge badge-green" style="font-size:11.5px;">即将开赛 ${scheduledCnt}</span>` : ''}
           </h2>
-          <span id="matchTickerPos" style="font-size:12.5px;color:var(--text-muted);font-weight:600;">${defaultIdx + 1} / ${items.length}</span>
+          <div style="display:flex;align-items:center;gap:12px;">
+            <span id="matchTickerPos" style="font-size:12.5px;color:var(--text-muted);font-weight:600;">${defaultIdx + 1} / ${items.length}</span>
+            <a href="#/calendar" class="section-more" style="font-size:13px;">赛程日历 →</a>
+          </div>
         </div>
 
         <div class="match-ticker-shell">
@@ -580,6 +583,33 @@
 
     const backHref = (returnInfo && returnInfo.href) || `#/archives/${m.archive_id}`;
     const backLabel = (returnInfo && returnInfo.label) || '← 返回赛事详情';
+    const h2h = m.h2h && typeof m.h2h === 'object' ? m.h2h : { total: 0, home_wins: 0, draws: 0, away_wins: 0, home_goals: 0, away_goals: 0, matches: [] };
+    const recentForm = m.recent_form && typeof m.recent_form === 'object' ? m.recent_form : { home: [], away: [] };
+
+    const refParts = [];
+    if (m.referee_name) refParts.push(`主裁判：${m.referee_name}`);
+    const assistants = [m.assistant_referee_1_name, m.assistant_referee_2_name].filter(Boolean);
+    if (assistants.length) refParts.push(`助理裁判：${assistants.join(' / ')}`);
+    if (m.fourth_official_name) refParts.push(`第四官员：${m.fourth_official_name}`);
+
+    const renderFormPills = (list) => {
+      if (!Array.isArray(list) || !list.length) {
+        return '<span style="font-size:12.5px;color:var(--text-muted);">暂无近期完赛记录</span>';
+      }
+      return list
+        .map((f) => {
+          const cls = f.result === 'W' ? 'is-win' : f.result === 'L' ? 'is-loss' : 'is-draw';
+          const lbl = f.result === 'W' ? '胜' : f.result === 'L' ? '负' : '平';
+          const tip = `${f.match_time || ''} vs ${f.opponent_name} (${f.score_text})`;
+          return `<a href="#/matches/${f.match_id}" class="form-result-pill ${cls}" title="${escapeHtml(tip)}">${lbl}</a>`;
+        })
+        .join('');
+    };
+
+    const h2hTotal = Number(h2h.total || 0);
+    const hwPct = h2hTotal > 0 ? Math.round((Number(h2h.home_wins || 0) / h2hTotal) * 100) : 33;
+    const drPct = h2hTotal > 0 ? Math.round((Number(h2h.draws || 0) / h2hTotal) * 100) : 34;
+    const awPct = Math.max(0, 100 - hwPct - drPct);
 
     const eventLegendItems = [
       { type: 'goal', label: '进球' },
@@ -630,7 +660,12 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
-          ${m.archive_id && backHref !== `#/archives/${m.archive_id}` ? `<a href="#/archives/${m.archive_id}" class="btn btn-primary btn-sm">查看所属赛事 →</a>` : ''}
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            ${!isCompleted ? `<a href="/api/public/matches/${m.id}/calendar.ics" class="btn btn-outline btn-sm">加入日历</a>` : ''}
+            <button type="button" class="btn btn-outline btn-sm" id="genMatchPosterBtn">生成战报图</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyMatchShareBtn">复制本页分享链接</button>
+            ${m.archive_id && backHref !== `#/archives/${m.archive_id}` ? `<a href="#/archives/${m.archive_id}" class="btn btn-primary btn-sm">查看所属赛事 →</a>` : ''}
+          </div>
         </div>
 
         <article class="detail-card match-detail-hero">
@@ -667,6 +702,7 @@
           <div class="match-detail-meta">
             ${m.match_time ? `<span>比赛时间：${escapeHtml(m.match_time)}</span>` : ''}
             ${m.venue ? `<span>比赛场地：${escapeHtml(m.venue)}</span>` : ''}
+            ${refParts.length ? `<span>裁判组：${escapeHtml(refParts.join(' · '))}</span>` : ''}
             ${m.notes ? `<span>备注：${escapeHtml(m.notes)}</span>` : ''}
           </div>
         </article>
@@ -674,6 +710,7 @@
         <div class="match-detail-tabs" id="matchDetailTabs" role="tablist">
           <button type="button" class="match-detail-tab active" data-match-tab="events" role="tab" aria-selected="true">赛况</button>
           <button type="button" class="match-detail-tab" data-match-tab="lineups" role="tab" aria-selected="false">首发阵容</button>
+          <button type="button" class="match-detail-tab" data-match-tab="h2h" role="tab" aria-selected="false">历史交锋</button>
         </div>
 
         <div data-match-panel="events">
@@ -711,8 +748,104 @@
             }
           </section>
         </div>
+
+        <div data-match-panel="h2h" class="hidden">
+          <section class="detail-card" style="margin-bottom:18px;">
+            <h2 style="margin:0 0 14px;font-size:19px;color:var(--xjtu-blue-dark);">近期状态</h2>
+            <div class="h2h-form-grid">
+              <div class="h2h-form-box">
+                <a href="#/teams/${m.home_team_id}" class="h2h-form-team">
+                  <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="" class="h2h-mini-logo">
+                  <span class="team-name-text">${escapeHtml(m.home_team_name)}</span>
+                </a>
+                <div class="h2h-form-pills">${renderFormPills(recentForm.home)}</div>
+              </div>
+              <div class="h2h-form-box">
+                <a href="#/teams/${m.away_team_id}" class="h2h-form-team">
+                  <img src="${escapeHtml(m.away_team_logo || '/assets/logo-default.svg')}" alt="" class="h2h-mini-logo">
+                  <span class="team-name-text">${escapeHtml(m.away_team_name)}</span>
+                </a>
+                <div class="h2h-form-pills">${renderFormPills(recentForm.away)}</div>
+              </div>
+            </div>
+          </section>
+
+          <section class="detail-card">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+              <h2 style="margin:0;font-size:19px;color:var(--xjtu-blue-dark);">历史交锋记录${h2hTotal ? `（共 ${h2hTotal} 场）` : ''}</h2>
+              ${h2hTotal ? `<span style="font-size:13px;color:var(--text-muted);">总进球 ${h2h.home_goals || 0} : ${h2h.away_goals || 0}</span>` : ''}
+            </div>
+            ${
+              h2hTotal
+                ? `
+                  <div class="h2h-summary-wrap">
+                    <div class="h2h-summary-counts">
+                      <div class="h2h-count-col is-home">
+                        <strong class="h2h-count-num">${h2h.home_wins || 0}</strong>
+                        <span class="team-name-text">${escapeHtml(m.home_team_name)} 胜</span>
+                      </div>
+                      <div class="h2h-count-col is-draw">
+                        <strong class="h2h-count-num">${h2h.draws || 0}</strong>
+                        <span>平局</span>
+                      </div>
+                      <div class="h2h-count-col is-away">
+                        <strong class="h2h-count-num">${h2h.away_wins || 0}</strong>
+                        <span class="team-name-text">${escapeHtml(m.away_team_name)} 胜</span>
+                      </div>
+                    </div>
+                    <div class="h2h-ratio-bar">
+                      <span class="h2h-bar-home" style="width:${hwPct}%;"></span>
+                      <span class="h2h-bar-draw" style="width:${drPct}%;"></span>
+                      <span class="h2h-bar-away" style="width:${awPct}%;"></span>
+                    </div>
+                  </div>
+                  <div class="h2h-match-list">
+                    ${(h2h.matches || [])
+                      .map((hm) => {
+                        const hmPen =
+                          hm.home_penalty_score !== null &&
+                          hm.home_penalty_score !== undefined &&
+                          hm.away_penalty_score !== null &&
+                          hm.away_penalty_score !== undefined;
+                        return `
+                          <a href="#/matches/${hm.id}" class="h2h-match-row ${hm.is_current ? 'is-current' : ''}">
+                            <div class="h2h-match-meta">
+                              ${hm.academic_year ? `<span class="badge badge-gray">${escapeHtml(hm.academic_year)}</span>` : ''}
+                              <span style="font-weight:700;color:var(--xjtu-blue);">${escapeHtml(hm.archive_title)}</span>
+                              ${hm.round_name ? `<span class="badge badge-blue">${escapeHtml(hm.round_name)}</span>` : ''}
+                              ${hm.is_current ? '<span class="badge badge-gold">本场</span>' : ''}
+                              ${hm.match_time ? `<span style="color:var(--text-muted);">${escapeHtml(hm.match_time)}</span>` : ''}
+                            </div>
+                            <div class="h2h-match-teams">
+                              <span class="team-name-text" style="text-align:right;font-weight:800;">${escapeHtml(hm.home_team_name)}</span>
+                              <span class="h2h-match-score">${hm.home_score}:${hm.away_score}${hmPen ? `<small>(${hm.home_penalty_score}:${hm.away_penalty_score})</small>` : ''}</span>
+                              <span class="team-name-text" style="text-align:left;font-weight:800;">${escapeHtml(hm.away_team_name)}</span>
+                            </div>
+                          </a>
+                        `;
+                      })
+                      .join('')}
+                  </div>
+                `
+                : '<div style="text-align:center;font-size:14px;color:var(--text-muted);padding:24px;">两队暂无历史已完赛交锋记录</div>'
+            }
+          </section>
+        </div>
       </div>
     `;
+
+    const posterBtn = document.getElementById('genMatchPosterBtn');
+    if (posterBtn && global.PosterGenerator) {
+      posterBtn.addEventListener('click', () => global.PosterGenerator.openMatchPoster(m));
+    }
+    const shareMatchBtn = document.getElementById('copyMatchShareBtn');
+    if (shareMatchBtn) {
+      shareMatchBtn.addEventListener('click', async () => {
+        const url = `${global.location.origin}/share/matches/${m.id}`;
+        const ok = await global.AppApi.copyText(url);
+        global.AppApi.showToast(ok ? '已复制分享链接（微信/QQ自动显示战报卡片）' : '复制失败，请手动复制地址栏', ok ? 'success' : 'warning');
+      });
+    }
 
     const tabsWrap = document.getElementById('matchDetailTabs');
     if (tabsWrap) {
@@ -1088,6 +1221,11 @@
     const teamCards = Array.isArray(comp.team_cards) ? comp.team_cards : [];
     const groupStandings = Array.isArray(comp.group_standings) ? comp.group_standings : [];
     const knockout = comp.knockout && comp.knockout.enabled ? comp.knockout : null;
+    const discipline = comp.discipline && typeof comp.discipline === 'object' ? comp.discipline : null;
+    const hasDiscipline =
+      discipline &&
+      ((Array.isArray(discipline.suspended) && discipline.suspended.length > 0) ||
+        (Array.isArray(discipline.warned) && discipline.warned.length > 0));
 
     if (
       !teams.length &&
@@ -1097,12 +1235,80 @@
       !playerCards.length &&
       !teamCards.length &&
       !groupStandings.length &&
-      !knockout
+      !knockout &&
+      !hasDiscipline
     ) {
       return '';
     }
 
     let html = '';
+
+    // 0. 纪律停赛与黄牌预警
+    if (hasDiscipline) {
+      const susp = Array.isArray(discipline.suspended) ? discipline.suspended : [];
+      const warn = Array.isArray(discipline.warned) ? discipline.warned : [];
+      const th = Number(discipline.yellow_suspend_threshold || 0);
+      html += `
+        <section class="comp-section discipline-section">
+          <div class="comp-section-head" style="margin-bottom:12px;">
+            <h3 class="comp-section-title" style="margin:0;">纪律停赛与黄牌预警</h3>
+            ${th > 0 ? `<span class="badge badge-gray">规则：红牌停赛 1 场 · 累计 ${th} 黄停赛 1 场</span>` : '<span class="badge badge-gray">规则：红牌停赛 1 场</span>'}
+          </div>
+          <div class="discipline-grid">
+            ${
+              susp.length
+                ? `<div class="discipline-box is-suspended">
+                    <div class="discipline-box-title">下轮停赛（${susp.length} 人）</div>
+                    <div class="discipline-list">
+                      ${susp
+                        .map(
+                          (item) => `
+                        <a href="#/players/${item.player_id}" class="discipline-row">
+                          <div class="discipline-player">
+                            <img src="${escapeHtml(item.photo_url || '/assets/player-default.svg')}" alt="" class="discipline-avatar" loading="lazy">
+                            ${renderJerseyBadge(item.jersey_number, true)}
+                            <strong class="player-name-text">${escapeHtml(item.player_name)}</strong>
+                            ${renderPlayerRoleBadges({ isSpecial: item.is_special_athlete })}
+                            <span class="badge badge-gray">${escapeHtml(item.team_name)}</span>
+                          </div>
+                          <span class="badge badge-red">${escapeHtml(item.reason)}${item.matches_remaining > 1 ? ` · 剩 ${item.matches_remaining} 场` : ''}</span>
+                        </a>
+                      `
+                        )
+                        .join('')}
+                    </div>
+                  </div>`
+                : ''
+            }
+            ${
+              warn.length
+                ? `<div class="discipline-box is-warned">
+                    <div class="discipline-box-title">黄牌预警（${warn.length} 人）</div>
+                    <div class="discipline-list">
+                      ${warn
+                        .map(
+                          (item) => `
+                        <a href="#/players/${item.player_id}" class="discipline-row">
+                          <div class="discipline-player">
+                            <img src="${escapeHtml(item.photo_url || '/assets/player-default.svg')}" alt="" class="discipline-avatar" loading="lazy">
+                            ${renderJerseyBadge(item.jersey_number, true)}
+                            <strong class="player-name-text">${escapeHtml(item.player_name)}</strong>
+                            ${renderPlayerRoleBadges({ isSpecial: item.is_special_athlete })}
+                            <span class="badge badge-gray">${escapeHtml(item.team_name)}</span>
+                          </div>
+                          <span class="badge badge-gold">${escapeHtml(item.reason)}</span>
+                        </a>
+                      `
+                        )
+                        .join('')}
+                    </div>
+                  </div>`
+                : ''
+            }
+          </div>
+        </section>
+      `;
+    }
 
     // 1. 小组赛积分榜（确认晋级绿底 / 确认淘汰红底，尚未确认保持普通底色）
     if (groupStandings.length) {
@@ -1465,6 +1671,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <article class="detail-card" style="margin-bottom:20px;">
@@ -1657,6 +1867,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <article class="detail-card">
@@ -1975,6 +2189,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <div class="team-hero-card">
@@ -2161,6 +2379,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <div class="team-hero-card">
@@ -2286,6 +2508,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <div class="team-hero-card">
@@ -2557,6 +2783,10 @@
       <div class="container detail-container">
         <div class="detail-breadcrumb">
           <a href="${escapeHtml(backHref)}" class="btn btn-outline btn-sm">${escapeHtml(backLabel)}</a>
+          <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+            <button type="button" class="btn btn-outline btn-sm" id="genPlayerCardBtn">生成生涯卡</button>
+            <button type="button" class="btn btn-ghost btn-sm" id="copyPlayerShareBtn">复制本页分享链接</button>
+          </div>
         </div>
 
         <div class="player-hero-card">
@@ -2705,6 +2935,270 @@
         }
       </div>
     `;
+
+    const cardBtn = document.getElementById('genPlayerCardBtn');
+    if (cardBtn && global.PosterGenerator) {
+      cardBtn.addEventListener('click', () => global.PosterGenerator.openPlayerCardPoster(p));
+    }
+    const sharePlayerBtn = document.getElementById('copyPlayerShareBtn');
+    if (sharePlayerBtn) {
+      sharePlayerBtn.addEventListener('click', async () => {
+        const url = `${global.location.origin}/share/players/${p.id}`;
+        const ok = await global.AppApi.copyText(url);
+        global.AppApi.showToast(ok ? '已复制分享链接' : '复制失败，请手动复制地址栏', ok ? 'success' : 'warning');
+      });
+    }
+  }
+
+  /* ---------- 8. 跨赛事「比赛日历」页（按月份/场地/状态筛选 + 导出 .ics 导入手机日历） ---------- */
+  function shiftMonthStr(ym, delta) {
+    const m = String(ym || '').match(/^(\d{4})-(\d{2})$/);
+    const now = new Date();
+    let y = m ? parseInt(m[1], 10) : now.getFullYear();
+    let mo = m ? parseInt(m[2], 10) - 1 : now.getMonth();
+    const d = new Date(y, mo + delta, 1);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  function formatCalDayHeader(dateStr) {
+    if (!dateStr) return '待定日期';
+    const todayStr = new Date().toISOString().slice(0, 10);
+    const tomorrow = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    const weekNames = ['周日', '周一', '周二', '周三', '周四', '周五', '周六'];
+    const parts = dateStr.split('-').map((n) => parseInt(n, 10));
+    const dt = new Date(parts[0], parts[1] - 1, parts[2]);
+    const wk = Number.isNaN(dt.getTime()) ? '' : weekNames[dt.getDay()];
+    const tag = dateStr === todayStr ? ' · 今天' : dateStr === tomorrow ? ' · 明天' : '';
+    return `${dateStr} ${wk}${tag}`;
+  }
+
+  async function renderCalendarPage(mainEl, calFilter, onReload) {
+    const activeMonth = calFilter.month || new Date().toISOString().slice(0, 7);
+    const activeVenue = calFilter.venue || '全部';
+    const activeStatus = calFilter.status || 'all';
+    const activeDay = calFilter.day || '';
+
+    const params = new URLSearchParams();
+    if (activeMonth && activeMonth !== 'all') params.set('month', activeMonth);
+    if (activeVenue && activeVenue !== '全部') params.set('venue', activeVenue);
+    if (activeStatus && activeStatus !== 'all') params.set('status', activeStatus);
+
+    mainEl.innerHTML = '<div class="loading-box">正在加载比赛日历...</div>';
+    const data = await apiFetch(`/api/public/calendar?${params.toString()}`);
+    const items = Array.isArray(data.items) ? data.items : [];
+    const presets = ['全部', '兴庆校区-东南足球场', '兴庆校区-西南足球场', '创新港校区-1号巨构东侧足球场', '其他'];
+
+    // 构建当月可视化日历格
+    let calGridHtml = '';
+    if (activeMonth !== 'all' && /^\d{4}-\d{2}$/.test(activeMonth)) {
+      const [yy, mm] = activeMonth.split('-').map((n) => parseInt(n, 10));
+      const firstDay = new Date(yy, mm - 1, 1);
+      const startDow = (firstDay.getDay() + 6) % 7; // 周一=0 ... 周日=6
+      const daysInMonth = new Date(yy, mm, 0).getDate();
+      const countByDate = new Map();
+      items.forEach((m) => {
+        if (m.date_str) countByDate.set(m.date_str, (countByDate.get(m.date_str) || 0) + 1);
+      });
+      const todayStr = new Date().toISOString().slice(0, 10);
+      const cells = [];
+      for (let i = 0; i < startDow; i++) cells.push('<div class="cal-cell is-pad"></div>');
+      for (let d = 1; d <= daysInMonth; d++) {
+        const ds = `${yy}-${String(mm).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+        const cnt = countByDate.get(ds) || 0;
+        const isToday = ds === todayStr;
+        const isSel = activeDay === ds;
+        cells.push(`
+          <button type="button" class="cal-cell ${cnt > 0 ? 'has-match' : ''} ${isToday ? 'is-today' : ''} ${isSel ? 'is-selected' : ''}" data-cal-day="${ds}" ${cnt > 0 ? '' : 'disabled'}>
+            <span class="cal-day-num">${d}</span>
+            ${cnt > 0 ? `<span class="cal-day-dot">${cnt} 场</span>` : ''}
+          </button>
+        `);
+      }
+      calGridHtml = `
+        <div class="detail-card cal-grid-card">
+          <div class="cal-weekdays">
+            <span>周一</span><span>周二</span><span>周三</span><span>周四</span><span>周五</span><span>周六</span><span>周日</span>
+          </div>
+          <div class="cal-days-grid">${cells.join('')}</div>
+        </div>
+      `;
+    }
+
+    const visibleItems = activeDay ? items.filter((m) => m.date_str === activeDay) : items;
+    const byDate = new Map();
+    visibleItems.forEach((m) => {
+      const key = m.date_str || '待定';
+      if (!byDate.has(key)) byDate.set(key, []);
+      byDate.get(key).push(m);
+    });
+    const dateGroupsHtml = Array.from(byDate.entries())
+      .map(([dStr, list]) => `
+        <div class="cal-day-group">
+          <div class="cal-day-group-head">${escapeHtml(formatCalDayHeader(dStr === '待定' ? '' : dStr))} <span class="badge badge-gray">${list.length} 场</span></div>
+          <div class="cal-match-list">
+            ${list
+              .map((m) => {
+                const isComp = m.status === 'completed';
+                const hasPen =
+                  isComp &&
+                  m.home_penalty_score !== null &&
+                  m.home_penalty_score !== undefined &&
+                  m.away_penalty_score !== null &&
+                  m.away_penalty_score !== undefined;
+                const clockMatch = String(m.match_time || '').match(/(\d{1,2}:\d{2})/);
+                const clockStr = clockMatch ? clockMatch[1] : '';
+                return `
+                  <div class="cal-match-card">
+                    <a href="#/matches/${m.id}" class="cal-match-main">
+                      <div class="cal-match-top">
+                        <div style="display:flex;align-items:center;gap:7px;flex-wrap:wrap;">
+                          <span style="font-weight:800;color:var(--xjtu-blue);">${escapeHtml(m.archive_title || '协会赛事')}</span>
+                          ${m.round_name ? `<span class="badge badge-blue">${escapeHtml(m.round_name)}</span>` : ''}
+                          ${!isComp ? '<span class="badge badge-green">未开始</span>' : ''}
+                        </div>
+                        <div style="font-size:12.5px;color:var(--text-muted);display:flex;gap:10px;flex-wrap:wrap;">
+                          ${clockStr ? `<strong>${escapeHtml(clockStr)}</strong>` : ''}
+                          ${m.venue ? `<span>${escapeHtml(m.venue)}</span>` : ''}
+                        </div>
+                      </div>
+                      <div class="match-card-main" style="padding:10px 0 4px;">
+                        <div class="match-team-side home">
+                          <span class="team-name-text">${escapeHtml(m.home_team_name)}</span>
+                          <img src="${escapeHtml(m.home_team_logo || '/assets/logo-default.svg')}" alt="" class="match-team-logo" loading="lazy">
+                        </div>
+                        <div class="match-score-box">
+                          ${
+                            isComp
+                              ? `<div class="match-score-num">${m.home_score ?? 0} : ${m.away_score ?? 0}</div>
+                                 ${hasPen ? `<div class="match-score-pen">点球 ${m.home_penalty_score}:${m.away_penalty_score}</div>` : ''}`
+                              : '<div class="match-score-vs">VS</div>'
+                          }
+                        </div>
+                        <div class="match-team-side">
+                          <img src="${escapeHtml(m.away_team_logo || '/assets/logo-default.svg')}" alt="" class="match-team-logo" loading="lazy">
+                          <span class="team-name-text">${escapeHtml(m.away_team_name)}</span>
+                        </div>
+                      </div>
+                    </a>
+                    ${
+                      !isComp
+                        ? `<div class="cal-match-actions">
+                            <a href="/api/public/matches/${m.id}/calendar.ics" class="btn btn-outline btn-sm">加入日历 (.ics)</a>
+                          </div>`
+                        : ''
+                    }
+                  </div>
+                `;
+              })
+              .join('')}
+          </div>
+        </div>
+      `)
+      .join('');
+
+    mainEl.innerHTML = `
+      <div class="page-banner">
+        <div class="container" style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;">
+          <h1>赛程日历</h1>
+          <a href="#/archives" class="btn btn-outline btn-sm" style="background:rgba(255,255,255,.14);color:#fff;border-color:rgba(255,255,255,.35);">← 返回赛事中心</a>
+        </div>
+      </div>
+
+      <div class="container">
+        <div class="filter-toolbar" style="flex-direction:column;align-items:stretch;gap:12px;">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;">
+            <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+              <button type="button" class="btn btn-outline btn-sm" id="calPrevMonthBtn">‹ 上月</button>
+              <strong style="font-size:16px;min-width:108px;text-align:center;color:var(--xjtu-blue-dark);">${activeMonth === 'all' ? '全部月份' : escapeHtml(activeMonth)}</strong>
+              <button type="button" class="btn btn-outline btn-sm" id="calNextMonthBtn">下月 ›</button>
+              <button type="button" class="btn btn-ghost btn-sm" id="calThisMonthBtn">本月</button>
+              <button type="button" class="btn ${activeMonth === 'all' ? 'btn-primary' : 'btn-outline'} btn-sm" id="calAllMonthsBtn">全部月份</button>
+            </div>
+            <div class="filter-pills">
+              ${[
+                { k: 'all', l: '全部' },
+                { k: 'scheduled', l: '未开始' },
+                { k: 'completed', l: '已完赛' },
+              ]
+                .map(
+                  (st) =>
+                    `<button type="button" class="filter-pill ${activeStatus === st.k ? 'active' : ''}" data-cal-status="${st.k}">${st.l}</button>`
+                )
+                .join('')}
+            </div>
+          </div>
+
+          <div class="filter-pills">
+            <span style="font-size:13px;font-weight:700;color:var(--text-muted);">场地：</span>
+            ${presets
+              .map(
+                (v) =>
+                  `<button type="button" class="filter-pill ${activeVenue === v ? 'active' : ''}" data-cal-venue="${escapeHtml(v)}">${v === '全部' ? '全部场地' : escapeHtml(v)}</button>`
+              )
+              .join('')}
+            ${activeDay ? `<button type="button" class="btn btn-ghost btn-sm" id="calClearDayBtn">清除日期筛选（${escapeHtml(activeDay)}）</button>` : ''}
+          </div>
+        </div>
+
+        ${calGridHtml}
+
+        <div style="margin-top:16px;">
+          ${
+            dateGroupsHtml ||
+            '<div class="card empty-state"><div class="empty-state-title">该条件下暂无比赛安排</div><p style="margin:0;font-size:13px;">可切换月份、场地或查看「全部月份」</p></div>'
+          }
+        </div>
+      </div>
+    `;
+
+    document.getElementById('calPrevMonthBtn').addEventListener('click', () => {
+      calFilter.month = shiftMonthStr(activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : activeMonth, -1);
+      calFilter.day = '';
+      onReload();
+    });
+    document.getElementById('calNextMonthBtn').addEventListener('click', () => {
+      calFilter.month = shiftMonthStr(activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : activeMonth, 1);
+      calFilter.day = '';
+      onReload();
+    });
+    document.getElementById('calThisMonthBtn').addEventListener('click', () => {
+      calFilter.month = new Date().toISOString().slice(0, 7);
+      calFilter.day = '';
+      onReload();
+    });
+    document.getElementById('calAllMonthsBtn').addEventListener('click', () => {
+      calFilter.month = activeMonth === 'all' ? new Date().toISOString().slice(0, 7) : 'all';
+      calFilter.day = '';
+      onReload();
+    });
+    const clearDayBtn = document.getElementById('calClearDayBtn');
+    if (clearDayBtn) {
+      clearDayBtn.addEventListener('click', () => {
+        calFilter.day = '';
+        onReload();
+      });
+    }
+    mainEl.querySelectorAll('[data-cal-status]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        calFilter.status = btn.getAttribute('data-cal-status');
+        calFilter.day = '';
+        onReload();
+      });
+    });
+    mainEl.querySelectorAll('[data-cal-venue]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        calFilter.venue = btn.getAttribute('data-cal-venue');
+        calFilter.day = '';
+        onReload();
+      });
+    });
+    mainEl.querySelectorAll('[data-cal-day]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const d = btn.getAttribute('data-cal-day');
+        calFilter.day = calFilter.day === d ? '' : d;
+        onReload();
+      });
+    });
   }
 
   global.SiteFootball = {
@@ -2735,5 +3229,6 @@
     renderPlayerCard,
     renderPlayersPage,
     renderPlayerDetailPage,
+    renderCalendarPage,
   };
 })(window);

@@ -20,6 +20,7 @@
     archives: '赛事管理',
     teams: '球队管理',
     players: '球员管理',
+    referees: '裁判员管理',
     resources: '资料下载管理',
     settings: '协会与站点设置',
     leadership: '协会领导管理',
@@ -460,7 +461,7 @@
       return;
     }
     const role = state.user ? state.user.role : '';
-    const matchAllowedTabs = new Set(['dashboard', 'archives', 'teams', 'players']);
+    const matchAllowedTabs = new Set(['dashboard', 'archives', 'teams', 'players', 'referees']);
     const superOnlyTabs = new Set(['settings', 'leadership', 'identity', 'menu_labels', 'users', 'backup', 'logs']);
     if (role === 'match_admin' && !matchAllowedTabs.has(tab)) {
       tab = 'archives';
@@ -484,12 +485,13 @@
       else if (tab === 'archives') await renderArchivesPanel('', '全部', '全部');
       else if (tab === 'teams') await window.AdminFootball.renderTeamsPanel('书院足球队', '');
       else if (tab === 'players') await window.AdminFootball.renderPlayersPanel(0, '');
+      else if (tab === 'referees') await window.AdminFootball.renderRefereesPanel('', '全部');
       else if (tab === 'settings') await renderSettingsPanel();
       else if (tab === 'leadership') await renderLeadershipPanel();
       else if (tab === 'identity') await renderIdentityPanel();
       else if (tab === 'menu_labels') await renderMenuLabelsPanel();
       else if (tab === 'users') await renderUsersPanel();
-      else if (tab === 'backup') renderBackupPanel();
+      else if (tab === 'backup') await renderBackupPanel();
       else if (tab === 'logs') await renderLogsPanel('全部', '全部', 1);
     } catch (err) {
       if (err.status === 401) {
@@ -1974,10 +1976,14 @@
           </div>
         </div>
 
-        <div class="form-row-2">
+        <div class="form-row-3">
           <div class="form-group">
             <label class="form-label" for="arGroupAdvance">小组前 N 名晋级</label>
             <input type="number" min="0" max="16" class="form-input" id="arGroupAdvance" value="${existing && existing.group_advance_count !== undefined ? Number(existing.group_advance_count) : 2}" placeholder="0 表示关闭">
+          </div>
+          <div class="form-group">
+            <label class="form-label" for="arYellowSuspend">累计黄牌停赛阈值</label>
+            <input type="number" min="0" max="10" class="form-input" id="arYellowSuspend" value="${existing && existing.yellow_suspend_threshold !== undefined ? Number(existing.yellow_suspend_threshold) : 2}" placeholder="默认 2，0 关闭">
           </div>
           <div class="form-group">
             <label class="form-label" for="arCampus">校区 / 场地</label>
@@ -2222,6 +2228,7 @@
         event_status: document.getElementById('arStatus').value,
         half_time_minutes: Math.max(5, Math.min(90, parseInt(document.getElementById('arHalfTime').value || '45', 10) || 45)),
         group_advance_count: Math.max(0, Math.min(16, parseInt(document.getElementById('arGroupAdvance').value || '0', 10) || 0)),
+        yellow_suspend_threshold: Math.max(0, Math.min(10, parseInt(document.getElementById('arYellowSuspend').value || '0', 10) || 0)),
         title: document.getElementById('arTitle').value.trim(),
         event_date: document.getElementById('arDate').value.trim(),
         end_date: document.getElementById('arEndDate').value.trim(),
@@ -3733,6 +3740,7 @@
       { key: 'archives', group: '内容维护' },
       { key: 'teams', group: '内容维护' },
       { key: 'players', group: '内容维护' },
+      { key: 'referees', group: '内容维护' },
       { key: 'resources', group: '内容维护' },
       { key: 'settings', group: '协会与系统' },
       { key: 'leadership', group: '协会与系统' },
@@ -3991,8 +3999,16 @@
     });
   }
 
-  /* ==================== 7. 整站备份与恢复（高级管理员） ==================== */
-  function renderBackupPanel() {
+  /* ==================== 7. 整站备份与恢复 + 定时自动备份 + 媒体空间清理（高级管理员） ==================== */
+  async function renderBackupPanel() {
+    const [autoRes, mediaRes] = await Promise.all([
+      apiFetch('/api/admin/system/auto-backup').catch(() => ({ config: { enabled: false, interval_days: 7, keep_count: 5, last_run: '' }, snapshots: [] })),
+      apiFetch('/api/admin/system/media/scan').catch(() => null),
+    ]);
+    const autoCfg = (autoRes && autoRes.config) || { enabled: false, interval_days: 7, keep_count: 5, last_run: '' };
+    const snapshots = (autoRes && Array.isArray(autoRes.snapshots)) ? autoRes.snapshots : [];
+    const mediaReport = mediaRes || { totalFiles: 0, totalBytes: 0, usedFiles: 0, usedBytes: 0, orphanCount: 0, orphanBytes: 0, orphanFiles: [] };
+
     adminContent.innerHTML = `
       <div class="backup-grid">
         <div class="backup-box">
@@ -4015,7 +4031,216 @@
           <div id="restoreResultMsg" style="margin-top:12px;font-size:13px;"></div>
         </div>
       </div>
+
+      <div class="panel-card" style="margin-top:20px;">
+        <div class="panel-header">
+          <h2 class="panel-title">定时自动备份（服务器本地快照）</h2>
+          <div class="toolbar-inline">
+            <button type="button" class="btn btn-green btn-sm" id="runAutoBackupNowBtn">立即生成快照</button>
+            <button type="button" class="btn btn-primary btn-sm" id="saveAutoBackupCfgBtn">保存配置</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="form-row-3" style="align-items:end;margin-bottom:14px;">
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="checkbox-inline" style="font-weight:700;">
+                <input type="checkbox" id="autoBkEnabled" ${autoCfg.enabled ? 'checked' : ''}> 启用定时自动备份
+              </label>
+              <div style="font-size:12px;color:var(--text-muted);margin-top:4px;">
+                上次快照：${autoCfg.last_run ? formatDateTime(autoCfg.last_run) : '尚未执行'}
+              </div>
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="autoBkDays">备份周期（天）</label>
+              <input type="number" min="1" max="90" class="form-input" id="autoBkDays" value="${autoCfg.interval_days || 7}">
+            </div>
+            <div class="form-group" style="margin-bottom:0;">
+              <label class="form-label" for="autoBkKeep">最多保留份数</label>
+              <input type="number" min="1" max="20" class="form-input" id="autoBkKeep" value="${autoCfg.keep_count || 5}">
+            </div>
+          </div>
+
+          <div class="table-responsive">
+            <table class="admin-table">
+              <thead>
+                <tr>
+                  <th>快照文件名</th>
+                  <th style="text-align:center;">体积</th>
+                  <th style="text-align:center;">生成时间</th>
+                  <th style="text-align:center;">操作</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${
+                  snapshots.length
+                    ? snapshots
+                        .map(
+                          (sn) => `
+                      <tr>
+                        <td style="font-family:monospace;font-size:13px;">${escapeHtml(sn.filename)}</td>
+                        <td style="text-align:center;white-space:nowrap;">${formatBytes(sn.size)}</td>
+                        <td style="text-align:center;white-space:nowrap;">${formatDateTime(sn.created_at)}</td>
+                        <td style="text-align:center;">
+                          <div class="table-actions">
+                            <a href="/api/admin/system/auto-backup/download/${encodeURIComponent(sn.filename)}" class="btn btn-outline btn-sm">下载</a>
+                            <button type="button" class="btn btn-danger-outline btn-sm" data-del-snapshot="${escapeHtml(sn.filename)}">删除</button>
+                          </div>
+                        </td>
+                      </tr>
+                    `
+                        )
+                        .join('')
+                    : '<tr><td colspan="4" style="text-align:center;color:var(--text-muted);padding:20px;">暂无自动备份快照</td></tr>'
+                }
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <div class="panel-card" style="margin-top:20px;">
+        <div class="panel-header">
+          <h2 class="panel-title">媒体空间统计与孤立文件清理</h2>
+          <div class="toolbar-inline">
+            <button type="button" class="btn btn-outline btn-sm" id="rescanMediaBtn">重新扫描</button>
+            <button type="button" class="btn btn-danger-outline btn-sm" id="cleanAllOrphanMediaBtn" ${mediaReport.orphanCount > 0 ? '' : 'disabled'}>一键清理全部未引用文件（${mediaReport.orphanCount}）</button>
+          </div>
+        </div>
+        <div class="panel-body">
+          <div class="stat-cards-grid" style="margin-bottom:16px;">
+            <div class="stat-card">
+              <div class="stat-card-label">上传文件总数</div>
+              <div class="stat-card-value" style="font-size:24px;">${mediaReport.totalFiles}</div>
+              <div class="stat-card-sub">总占用 ${formatBytes(mediaReport.totalBytes)}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-label">正常引用文件</div>
+              <div class="stat-card-value" style="font-size:24px;color:var(--success);">${mediaReport.usedFiles}</div>
+              <div class="stat-card-sub">占用 ${formatBytes(mediaReport.usedBytes)}</div>
+            </div>
+            <div class="stat-card">
+              <div class="stat-card-label">未引用孤立文件</div>
+              <div class="stat-card-value" style="font-size:24px;color:${mediaReport.orphanCount > 0 ? 'var(--danger)' : 'var(--text-muted)'};">${mediaReport.orphanCount}</div>
+              <div class="stat-card-sub">可释放 ${formatBytes(mediaReport.orphanBytes)}</div>
+            </div>
+          </div>
+
+          ${
+            mediaReport.orphanFiles && mediaReport.orphanFiles.length
+              ? `
+                <details>
+                  <summary style="cursor:pointer;font-weight:700;color:var(--xjtu-blue);font-size:13.5px;margin-bottom:10px;">展开查看 ${mediaReport.orphanFiles.length} 个未引用文件清单</summary>
+                  <div class="table-responsive" style="margin-top:8px;">
+                    <table class="admin-table">
+                      <thead>
+                        <tr>
+                          <th>文件路径</th>
+                          <th style="text-align:center;">目录</th>
+                          <th style="text-align:center;">大小</th>
+                          <th style="text-align:center;">更新时间</th>
+                          <th style="text-align:center;">操作</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        ${mediaReport.orphanFiles
+                          .slice(0, 100)
+                          .map(
+                            (f) => `
+                          <tr>
+                            <td style="font-family:monospace;font-size:12.5px;word-break:break-all;">${escapeHtml(f.url)}</td>
+                            <td style="text-align:center;"><span class="badge badge-gray">${escapeHtml(f.folder)}</span></td>
+                            <td style="text-align:center;white-space:nowrap;">${formatBytes(f.size)}</td>
+                            <td style="text-align:center;white-space:nowrap;">${formatDateTime(f.mtime)}</td>
+                            <td style="text-align:center;">
+                              <div class="table-actions">
+                                <button type="button" class="btn btn-danger-outline btn-sm" data-del-orphan="${escapeHtml(f.url)}">清理</button>
+                              </div>
+                            </td>
+                          </tr>
+                        `
+                          )
+                          .join('')}
+                      </tbody>
+                    </table>
+                  </div>
+                </details>
+              `
+              : '<div style="font-size:13px;color:var(--success);font-weight:600;">当前所有上传图片与附件均被正常引用，无需清理。</div>'
+          }
+        </div>
+      </div>
     `;
+
+    document.getElementById('saveAutoBackupCfgBtn').addEventListener('click', async () => {
+      try {
+        const res = await apiFetch('/api/admin/system/auto-backup', {
+          method: 'PUT',
+          body: {
+            enabled: document.getElementById('autoBkEnabled').checked,
+            interval_days: Number(document.getElementById('autoBkDays').value || 7),
+            keep_count: Number(document.getElementById('autoBkKeep').value || 5),
+          },
+        });
+        showToast(res.message || '配置已保存', 'success');
+        renderBackupPanel();
+      } catch (err) {
+        showToast(err.message || '保存失败', 'error');
+      }
+    });
+
+    document.getElementById('runAutoBackupNowBtn').addEventListener('click', async () => {
+      const btn = document.getElementById('runAutoBackupNowBtn');
+      btn.disabled = true;
+      btn.textContent = '正在生成...';
+      try {
+        const res = await apiFetch('/api/admin/system/auto-backup/run', { method: 'POST' });
+        showToast(res.message || '快照已生成', 'success');
+        renderBackupPanel();
+      } catch (err) {
+        showToast(err.message || '生成失败', 'error');
+        btn.disabled = false;
+        btn.textContent = '立即生成快照';
+      }
+    });
+
+    adminContent.querySelectorAll('[data-del-snapshot]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const fn = btn.getAttribute('data-del-snapshot');
+        if (!window.confirm(`确定删除快照 ${fn} 吗？`)) return;
+        try {
+          await apiFetch(`/api/admin/system/auto-backup/${encodeURIComponent(fn)}`, { method: 'DELETE' });
+          showToast('快照已删除', 'success');
+          renderBackupPanel();
+        } catch (err) {
+          showToast(err.message || '删除失败', 'error');
+        }
+      });
+    });
+
+    document.getElementById('rescanMediaBtn').addEventListener('click', () => renderBackupPanel());
+    document.getElementById('cleanAllOrphanMediaBtn').addEventListener('click', async () => {
+      if (!window.confirm(`确定永久清理全部 ${mediaReport.orphanCount} 个未引用文件（预计释放 ${formatBytes(mediaReport.orphanBytes)}）吗？`)) return;
+      try {
+        const res = await apiFetch('/api/admin/system/media/cleanup', { method: 'POST', body: { clean_all: true } });
+        showToast(`${res.message}（释放 ${formatBytes(res.freedBytes)}）`, 'success');
+        renderBackupPanel();
+      } catch (err) {
+        showToast(err.message || '清理失败', 'error');
+      }
+    });
+    adminContent.querySelectorAll('[data-del-orphan]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        const u = btn.getAttribute('data-del-orphan');
+        if (!window.confirm(`确定清理未引用文件 ${u} 吗？`)) return;
+        try {
+          const res = await apiFetch('/api/admin/system/media/cleanup', { method: 'POST', body: { urls: [u] } });
+          showToast(`${res.message}（释放 ${formatBytes(res.freedBytes)}）`, 'success');
+          renderBackupPanel();
+        } catch (err) {
+          showToast(err.message || '清理失败', 'error');
+        }
+      });
+    });
 
     document.getElementById('restoreBackupBtn').addEventListener('click', async () => {
       const fileInput = document.getElementById('restoreZipInput');

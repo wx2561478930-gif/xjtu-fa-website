@@ -1231,6 +1231,8 @@ function enrichMatchesList(rows) {
   const teamMap = new Map(teamRows.map((t) => [Number(t.id), t]));
   const archRows = db.all('SELECT id, title, academic_year, half_time_minutes FROM archives');
   const archMap = new Map(archRows.map((a) => [Number(a.id), a]));
+  const refRows = db.all('SELECT id, name, level FROM referees');
+  const refMap = new Map(refRows.map((r) => [Number(r.id), r]));
 
   const matchIds = rows.map((r) => Number(r.id));
   const eventsByMatch = enrichMatchEvents(matchIds);
@@ -1241,6 +1243,10 @@ function enrichMatchesList(rows) {
     const home = teamMap.get(Number(m.home_team_id)) || null;
     const away = teamMap.get(Number(m.away_team_id)) || null;
     const arch = archMap.get(Number(m.archive_id)) || null;
+    const refMain = m.referee_id ? refMap.get(Number(m.referee_id)) : null;
+    const refAr1 = m.assistant_referee_1_id ? refMap.get(Number(m.assistant_referee_1_id)) : null;
+    const refAr2 = m.assistant_referee_2_id ? refMap.get(Number(m.assistant_referee_2_id)) : null;
+    const refFourth = m.fourth_official_id ? refMap.get(Number(m.fourth_official_id)) : null;
     const lu = lineupsByMatch.get(mid) || { home: [], away: [] };
     return {
       id: mid,
@@ -1265,6 +1271,14 @@ function enrichMatchesList(rows) {
         m.home_penalty_score !== null && m.home_penalty_score !== undefined ? Number(m.home_penalty_score) : null,
       away_penalty_score:
         m.away_penalty_score !== null && m.away_penalty_score !== undefined ? Number(m.away_penalty_score) : null,
+      referee_id: m.referee_id ? Number(m.referee_id) : null,
+      referee_name: refMain ? refMain.name : '',
+      assistant_referee_1_id: m.assistant_referee_1_id ? Number(m.assistant_referee_1_id) : null,
+      assistant_referee_1_name: refAr1 ? refAr1.name : '',
+      assistant_referee_2_id: m.assistant_referee_2_id ? Number(m.assistant_referee_2_id) : null,
+      assistant_referee_2_name: refAr2 ? refAr2.name : '',
+      fourth_official_id: m.fourth_official_id ? Number(m.fourth_official_id) : null,
+      fourth_official_name: refFourth ? refFourth.name : '',
       status: m.status,
       notes: m.notes || '',
       sort_order: Number(m.sort_order || 0),
@@ -1272,6 +1286,140 @@ function enrichMatchesList(rows) {
       lineups: lu,
     };
   });
+}
+
+// 计算两支球队历史交锋（H2H）与各自近 5 场状态
+function computeMatchH2HAndForm(match) {
+  const homeId = Number(match.home_team_id || 0);
+  const awayId = Number(match.away_team_id || 0);
+  if (!homeId || !awayId) {
+    return {
+      h2h: { total: 0, home_wins: 0, draws: 0, away_wins: 0, home_goals: 0, away_goals: 0, matches: [] },
+      recent_form: { home: [], away: [] },
+    };
+  }
+
+  const allCompleted = db.all(
+    `SELECT m.id, m.archive_id, m.match_no, m.stage, m.round_name, m.match_time, m.venue,
+            m.home_team_id, m.away_team_id, m.home_score, m.away_score,
+            m.home_penalty_score, m.away_penalty_score,
+            ht.name AS home_team_name, ht.logo_url AS home_team_logo,
+            at.name AS away_team_name, at.logo_url AS away_team_logo,
+            a.title AS archive_title, a.academic_year
+     FROM matches m
+     LEFT JOIN teams ht ON ht.id = m.home_team_id
+     LEFT JOIN teams at ON at.id = m.away_team_id
+     LEFT JOIN archives a ON a.id = m.archive_id
+     WHERE m.status = 'completed'
+       AND (m.home_team_id IN (?, ?) OR m.away_team_id IN (?, ?))`,
+    [homeId, awayId, homeId, awayId]
+  );
+
+  const sorted = allCompleted
+    .map((r) => ({
+      ...r,
+      id: Number(r.id),
+      archive_id: Number(r.archive_id),
+      home_team_id: Number(r.home_team_id),
+      away_team_id: Number(r.away_team_id),
+      home_score: r.home_score !== null && r.home_score !== undefined ? Number(r.home_score) : 0,
+      away_score: r.away_score !== null && r.away_score !== undefined ? Number(r.away_score) : 0,
+      home_penalty_score:
+        r.home_penalty_score !== null && r.home_penalty_score !== undefined ? Number(r.home_penalty_score) : null,
+      away_penalty_score:
+        r.away_penalty_score !== null && r.away_penalty_score !== undefined ? Number(r.away_penalty_score) : null,
+      _sortKey: normalizeMatchTimeSortKey(r.match_time),
+    }))
+    .sort((a, b) => {
+      if (a._sortKey && b._sortKey && a._sortKey !== b._sortKey) return b._sortKey.localeCompare(a._sortKey);
+      if (a._sortKey && !b._sortKey) return -1;
+      if (!a._sortKey && b._sortKey) return 1;
+      return b.id - a.id;
+    });
+
+  let homeWins = 0;
+  let draws = 0;
+  let awayWins = 0;
+  let homeGoals = 0;
+  let awayGoals = 0;
+  const h2hMatches = [];
+
+  for (const r of sorted) {
+    const isDirect =
+      (r.home_team_id === homeId && r.away_team_id === awayId) ||
+      (r.home_team_id === awayId && r.away_team_id === homeId);
+    if (!isDirect) continue;
+    const homeIsMatchHome = r.home_team_id === homeId;
+    const hFor = homeIsMatchHome ? r.home_score : r.away_score;
+    const aFor = homeIsMatchHome ? r.away_score : r.home_score;
+    const hPen = homeIsMatchHome ? r.home_penalty_score : r.away_penalty_score;
+    const aPen = homeIsMatchHome ? r.away_penalty_score : r.home_penalty_score;
+    homeGoals += hFor;
+    awayGoals += aFor;
+    const res = getTeamOutcome(hFor, aFor, hPen, aPen);
+    if (res === 'win') homeWins += 1;
+    else if (res === 'loss') awayWins += 1;
+    else draws += 1;
+
+    h2hMatches.push({
+      id: r.id,
+      archive_id: r.archive_id,
+      archive_title: r.archive_title || '',
+      academic_year: r.academic_year || '',
+      stage: r.stage || '',
+      round_name: r.round_name || '',
+      match_time: r.match_time || '',
+      home_team_id: r.home_team_id,
+      home_team_name: r.home_team_name || '主队',
+      home_team_logo: r.home_team_logo || '',
+      away_team_id: r.away_team_id,
+      away_team_name: r.away_team_name || '客队',
+      away_team_logo: r.away_team_logo || '',
+      home_score: r.home_score,
+      away_score: r.away_score,
+      home_penalty_score: r.home_penalty_score,
+      away_penalty_score: r.away_penalty_score,
+      is_current: r.id === Number(match.id),
+    });
+  }
+
+  const buildRecentForm = (tid) =>
+    sorted
+      .filter((r) => r.home_team_id === tid || r.away_team_id === tid)
+      .slice(0, 5)
+      .map((r) => {
+        const isHome = r.home_team_id === tid;
+        const gf = isHome ? r.home_score : r.away_score;
+        const ga = isHome ? r.away_score : r.home_score;
+        const pf = isHome ? r.home_penalty_score : r.away_penalty_score;
+        const pa = isHome ? r.away_penalty_score : r.home_penalty_score;
+        const res = getTeamOutcome(gf, ga, pf, pa);
+        return {
+          match_id: r.id,
+          archive_title: r.archive_title || '',
+          match_time: r.match_time || '',
+          opponent_id: isHome ? r.away_team_id : r.home_team_id,
+          opponent_name: isHome ? (r.away_team_name || '客队') : (r.home_team_name || '主队'),
+          score_text: `${gf}:${ga}${pf !== null && pa !== null ? ` (${pf}:${pa})` : ''}`,
+          result: res === 'win' ? 'W' : res === 'loss' ? 'L' : 'D',
+        };
+      });
+
+  return {
+    h2h: {
+      total: h2hMatches.length,
+      home_wins: homeWins,
+      draws,
+      away_wins: awayWins,
+      home_goals: homeGoals,
+      away_goals: awayGoals,
+      matches: h2hMatches.slice(0, 15),
+    },
+    recent_form: {
+      home: buildRecentForm(homeId),
+      away: buildRecentForm(awayId),
+    },
+  };
 }
 
 function getMatchDetail(matchId) {
@@ -1282,12 +1430,15 @@ function getMatchDetail(matchId) {
   const arch = db.get('SELECT id, title, academic_year, event_type, event_status FROM archives WHERE id = ?', [
     enriched.archive_id,
   ]);
+  const extra = computeMatchH2HAndForm(enriched);
   return {
     ...enriched,
     archive_title: (arch && arch.title) || enriched.archive_title || '',
     academic_year: (arch && arch.academic_year) || enriched.academic_year || '',
     event_type: (arch && arch.event_type) || '',
     event_status: (arch && arch.event_status) || '已结束',
+    h2h: extra.h2h,
+    recent_form: extra.recent_form,
   };
 }
 
@@ -2033,9 +2184,9 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     .sort((a, b) => b.red_cards - a.red_cards || b.yellow_cards - a.yellow_cards)
     .map(({ _matchMap, ...rest }) => ({ ...rest, matches: finalizeMatchMap(_matchMap) }));
 
-  // 读取赛事配置（小组前 N 名晋级、赛事状态、淘汰赛赛程图配置、冠亚季军）
+  // 读取赛事配置（小组前 N 名晋级、黄牌停赛阈值、赛事状态、淘汰赛赛程图配置、冠亚季军）
   const archMetaRow = db.get(
-    `SELECT event_status, group_advance_count, knockout_config_json,
+    `SELECT event_status, group_advance_count, yellow_suspend_threshold, knockout_config_json,
             champion_team_id, runner_up_team_id, third_place_team_id,
             golden_boot_team_id, golden_boot_player_id, fmvp_team_id, fmvp_player_id
      FROM archives WHERE id = ?`,
@@ -2382,6 +2533,123 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     allArchiveCardEventsByTeam
   );
 
+  // 计算本届赛事纪律停赛与黄牌预警（红牌/双黄变一红停赛 1 场；累计 N 张黄牌停赛 1 场，N=0 关闭）
+  const yellowThreshold =
+    archMetaRow && archMetaRow.yellow_suspend_threshold !== null && archMetaRow.yellow_suspend_threshold !== undefined
+      ? Math.max(0, Math.min(10, Number(archMetaRow.yellow_suspend_threshold)))
+      : 2;
+
+  const disciplineState = new Map();
+  const completedChronological = matches
+    .filter((m) => m.status === 'completed')
+    .sort((a, b) => {
+      const ka = normalizeMatchTimeSortKey(a.match_time);
+      const kb = normalizeMatchTimeSortKey(b.match_time);
+      if (ka && kb && ka !== kb) return ka.localeCompare(kb);
+      const na = parseInt(a.match_no, 10);
+      const nb = parseInt(b.match_no, 10);
+      if (!Number.isNaN(na) && !Number.isNaN(nb) && na !== nb) return na - nb;
+      return a.id - b.id;
+    });
+
+  for (const m of completedChronological) {
+    // 1) 本场参赛球队中此前处于停赛状态的球员自动执行 1 场停赛
+    for (const st of disciplineState.values()) {
+      if ((st.team_id === m.home_team_id || st.team_id === m.away_team_id) && st.pending_suspensions > 0) {
+        st.pending_suspensions = Math.max(0, st.pending_suspensions - 1);
+      }
+    }
+    // 2) 应用本场红黄牌（双黄变一红按 1 张红牌计，不重复叠黄牌）
+    const cardEvents = (m.events || []).filter(
+      (ev) => ev.event_type === 'yellow_card' || ev.event_type === 'second_yellow_red' || ev.event_type === 'red_card'
+    );
+    for (const c of aggregateNormalizedCards(cardEvents)) {
+      if (!c.player_id) continue;
+      const key = `${Number(c.team_id)}:${Number(c.player_id)}`;
+      let st = disciplineState.get(key);
+      if (!st) {
+        const teamMeta = allTeamBasicMap.get(Number(c.team_id)) || null;
+        const ev = c.sample || {};
+        st = {
+          player_id: Number(c.player_id),
+          player_name: ev.player_name || '球员',
+          photo_url: getPlayerPhoto(c.player_id),
+          jersey_number: getPlayerJersey(c.player_id, ev.player_jersey),
+          is_special_athlete: getPlayerSpecial(c.player_id),
+          team_id: Number(c.team_id),
+          team_name: (teamMeta && teamMeta.name) || ev.team_name || '',
+          team_logo: (teamMeta && teamMeta.logo_url) || '',
+          yellow_cycle: 0,
+          total_yellows: 0,
+          total_reds: 0,
+          pending_suspensions: 0,
+          reason: '',
+          trigger_match: null,
+        };
+        disciplineState.set(key, st);
+      }
+      if (c.red > 0) {
+        st.total_reds += c.red;
+        st.pending_suspensions += c.red;
+        st.reason = c.second_yellow_red > 0 ? '双黄变一红停赛' : '红牌停赛';
+        st.trigger_match = makeMatchBrief(m);
+      }
+      if (c.yellow > 0) {
+        st.total_yellows += c.yellow;
+        st.yellow_cycle += c.yellow;
+        if (yellowThreshold > 0 && st.yellow_cycle >= yellowThreshold) {
+          const times = Math.floor(st.yellow_cycle / yellowThreshold);
+          st.pending_suspensions += times;
+          st.yellow_cycle = st.yellow_cycle % yellowThreshold;
+          st.reason = `累计 ${yellowThreshold} 张黄牌停赛`;
+          st.trigger_match = makeMatchBrief(m);
+        }
+      }
+    }
+  }
+
+  const suspendedList = [];
+  const warnedList = [];
+  for (const st of disciplineState.values()) {
+    if (st.pending_suspensions > 0) {
+      suspendedList.push({
+        player_id: st.player_id,
+        player_name: st.player_name,
+        photo_url: st.photo_url,
+        jersey_number: st.jersey_number,
+        is_special_athlete: st.is_special_athlete,
+        team_id: st.team_id,
+        team_name: st.team_name,
+        team_logo: st.team_logo,
+        matches_remaining: st.pending_suspensions,
+        reason: st.reason,
+        trigger_match: st.trigger_match,
+      });
+    } else if (yellowThreshold > 1 && st.yellow_cycle === yellowThreshold - 1) {
+      warnedList.push({
+        player_id: st.player_id,
+        player_name: st.player_name,
+        photo_url: st.photo_url,
+        jersey_number: st.jersey_number,
+        is_special_athlete: st.is_special_athlete,
+        team_id: st.team_id,
+        team_name: st.team_name,
+        team_logo: st.team_logo,
+        active_yellows: st.yellow_cycle,
+        threshold: yellowThreshold,
+        reason: `已累计 ${st.yellow_cycle} 黄，再得 1 黄停赛`,
+      });
+    }
+  }
+  suspendedList.sort((a, b) => a.team_name.localeCompare(b.team_name, 'zh-CN') || a.player_name.localeCompare(b.player_name, 'zh-CN'));
+  warnedList.sort((a, b) => a.team_name.localeCompare(b.team_name, 'zh-CN') || a.player_name.localeCompare(b.player_name, 'zh-CN'));
+
+  const discipline = {
+    yellow_suspend_threshold: yellowThreshold,
+    suspended: suspendedList,
+    warned: warnedList,
+  };
+
   const personalAwards = archMetaRow
     ? {
         golden_boot: resolveAward(archMetaRow.golden_boot_team_id, archMetaRow.golden_boot_player_id),
@@ -2397,10 +2665,121 @@ function getArchiveCompetitionData(archiveId, options = {}) {
     player_cards: playerCards,
     team_cards: teamCards,
     group_advance_count: groupAdvanceCount,
+    yellow_suspend_threshold: yellowThreshold,
     group_standings: groupStandings,
     team_rankings: teamRankings,
     knockout: knockoutConfig,
     personal_awards: personalAwards,
+    discipline,
+  };
+}
+
+// 跨赛事比赛日历数据（支持按月份、场地与状态筛选）
+function getPublicCalendarData(filters = {}) {
+  const monthFilter = String(filters.month || '').trim();
+  const venueFilter = String(filters.venue || '').trim();
+  const statusFilter = String(filters.status || '').trim();
+
+  const rows = db.all(
+    `SELECT m.id, m.archive_id, m.match_no, m.stage, m.round_name, m.match_time, m.venue,
+            m.home_team_id, m.away_team_id, m.home_score, m.away_score,
+            m.home_penalty_score, m.away_penalty_score, m.status, m.notes,
+            ht.name AS home_team_name, ht.logo_url AS home_team_logo,
+            at.name AS away_team_name, at.logo_url AS away_team_logo,
+            a.title AS archive_title, a.academic_year, a.event_type
+     FROM matches m
+     LEFT JOIN teams ht ON ht.id = m.home_team_id
+     LEFT JOIN teams at ON at.id = m.away_team_id
+     LEFT JOIN archives a ON a.id = m.archive_id`
+  );
+
+  const monthSet = new Set();
+  const venueSet = new Set([
+    '兴庆校区-东南足球场',
+    '兴庆校区-西南足球场',
+    '创新港校区-1号巨构东侧足球场',
+  ]);
+
+  const parsed = rows.map((r) => {
+    const sortKey = normalizeMatchTimeSortKey(r.match_time);
+    const dateStr = sortKey ? sortKey.slice(0, 10) : '';
+    const monthStr = dateStr ? dateStr.slice(0, 7) : '';
+    if (monthStr) monthSet.add(monthStr);
+    const venueStr = String(r.venue || '').trim();
+    if (venueStr) venueSet.add(venueStr);
+    return {
+      id: Number(r.id),
+      archive_id: Number(r.archive_id),
+      archive_title: r.archive_title || '',
+      academic_year: r.academic_year || '',
+      event_type: r.event_type || '',
+      match_no: r.match_no || '',
+      stage: r.stage || '',
+      round_name: r.round_name || '',
+      match_time: r.match_time || '',
+      date_str: dateStr,
+      month_str: monthStr,
+      venue: venueStr,
+      home_team_id: Number(r.home_team_id),
+      home_team_name: r.home_team_name || '主队',
+      home_team_logo: r.home_team_logo || '',
+      away_team_id: Number(r.away_team_id),
+      away_team_name: r.away_team_name || '客队',
+      away_team_logo: r.away_team_logo || '',
+      home_score: r.home_score !== null && r.home_score !== undefined ? Number(r.home_score) : null,
+      away_score: r.away_score !== null && r.away_score !== undefined ? Number(r.away_score) : null,
+      home_penalty_score:
+        r.home_penalty_score !== null && r.home_penalty_score !== undefined ? Number(r.home_penalty_score) : null,
+      away_penalty_score:
+        r.away_penalty_score !== null && r.away_penalty_score !== undefined ? Number(r.away_penalty_score) : null,
+      status: r.status,
+      notes: r.notes || '',
+      _sortKey: sortKey,
+    };
+  });
+
+  const filtered = parsed
+    .filter((m) => {
+      if (monthFilter && monthFilter !== 'all' && m.month_str !== monthFilter) return false;
+      if (venueFilter && venueFilter !== '全部') {
+        if (venueFilter === '其他') {
+          if (
+            m.venue === '兴庆校区-东南足球场' ||
+            m.venue === '兴庆校区-西南足球场' ||
+            m.venue === '创新港校区-1号巨构东侧足球场'
+          ) {
+            return false;
+          }
+        } else if (m.venue !== venueFilter) {
+          return false;
+        }
+      }
+      if (statusFilter === 'scheduled' && m.status !== 'scheduled') return false;
+      if (statusFilter === 'completed' && m.status !== 'completed') return false;
+      return true;
+    })
+    .sort((a, b) => {
+      if (a._sortKey && b._sortKey && a._sortKey !== b._sortKey) return a._sortKey.localeCompare(b._sortKey);
+      if (a._sortKey && !b._sortKey) return -1;
+      if (!a._sortKey && b._sortKey) return 1;
+      return a.id - b.id;
+    })
+    .map(({ _sortKey, ...rest }) => rest);
+
+  const months = Array.from(monthSet).sort((a, b) => b.localeCompare(a));
+  const venues = Array.from(venueSet);
+  const scheduledCount = filtered.filter((m) => m.status !== 'completed').length;
+  const completedCount = filtered.length - scheduledCount;
+
+  return {
+    items: filtered,
+    months,
+    venues,
+    summary: {
+      total: filtered.length,
+      scheduled: scheduledCount,
+      completed: completedCount,
+    },
   };
 }
 
@@ -2418,4 +2797,5 @@ module.exports = {
   getTeamDetail,
   getPlayerDetail,
   getArchiveCompetitionData,
+  getPublicCalendarData,
 };

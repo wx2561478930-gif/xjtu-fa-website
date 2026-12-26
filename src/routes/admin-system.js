@@ -10,7 +10,17 @@ const { requireAuth, requireSuperAdmin } = require('../middleware/auth');
 const { uploadBackup } = require('../middleware/upload');
 const { hashPassword } = require('../utils/password');
 const { sanitizeRichHtml, sanitizeUrl } = require('../utils/sanitize');
-const { createBackupBuffer, restoreFromBackupZip } = require('../utils/backup');
+const {
+  createBackupBuffer,
+  restoreFromBackupZip,
+  getAutoBackupConfig,
+  saveAutoBackupConfig,
+  listAutoBackups,
+  runAutoBackup,
+  getAutoBackupFilePath,
+  deleteAutoBackup,
+} = require('../utils/backup');
+const { scanUploadStorage, cleanupOrphanMedia } = require('../utils/media-cleanup');
 
 const router = express.Router();
 router.use(requireAuth, requireSuperAdmin);
@@ -736,6 +746,102 @@ router.post('/restore', uploadBackup.single('backup'), (req, res) => {
     } catch (_) {
       // 忽略临时文件删除错误
     }
+  }
+});
+
+// ================= 定时自动备份快照管理 =================
+router.get('/auto-backup', (_req, res) => {
+  return res.json({
+    config: getAutoBackupConfig(),
+    snapshots: listAutoBackups(),
+  });
+});
+
+router.put('/auto-backup', (req, res) => {
+  const body = req.body || {};
+  const cfg = saveAutoBackupConfig({
+    enabled: Boolean(body.enabled),
+    interval_days: body.interval_days,
+    keep_count: body.keep_count,
+  });
+  db.recordAudit(
+    req.user,
+    'UPDATE_AUTO_BACKUP',
+    `${cfg.enabled ? `开启定时备份（每 ${cfg.interval_days} 天，保留 ${cfg.keep_count} 份）` : '关闭定时备份'}`
+  );
+  return res.json({
+    ok: true,
+    config: cfg,
+    snapshots: listAutoBackups(),
+    message: '定时自动备份配置已保存',
+  });
+});
+
+router.post('/auto-backup/run', (req, res) => {
+  try {
+    const info = runAutoBackup(`manual-${req.user.username}`);
+    db.recordAudit(req.user, 'RUN_AUTO_BACKUP', `手动触发服务器快照备份 ${info.filename}`);
+    return res.json({
+      ok: true,
+      snapshot: info,
+      config: getAutoBackupConfig(),
+      snapshots: listAutoBackups(),
+      message: `快照 ${info.filename} 已生成并保存至服务器`,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: `生成快照失败：${err.message}` });
+  }
+});
+
+router.get('/auto-backup/download/:filename', (req, res) => {
+  const fullPath = getAutoBackupFilePath(req.params.filename);
+  if (!fullPath) return res.status(404).json({ error: '备份快照不存在' });
+  return res.download(fullPath, req.params.filename);
+});
+
+router.delete('/auto-backup/:filename', (req, res) => {
+  const ok = deleteAutoBackup(req.params.filename);
+  if (!ok) return res.status(404).json({ error: '备份快照不存在' });
+  db.recordAudit(req.user, 'DELETE_AUTO_BACKUP', `删除服务器备份快照 ${req.params.filename}`);
+  return res.json({
+    ok: true,
+    snapshots: listAutoBackups(),
+    message: '备份快照已删除',
+  });
+});
+
+// ================= 媒体空间统计与孤立文件清理 =================
+router.get('/media/scan', (_req, res) => {
+  try {
+    const report = scanUploadStorage();
+    return res.json(report);
+  } catch (err) {
+    return res.status(500).json({ error: `扫描媒体空间失败：${err.message}` });
+  }
+});
+
+router.post('/media/cleanup', (req, res) => {
+  const body = req.body || {};
+  const cleanAll = Boolean(body.clean_all);
+  const urls = Array.isArray(body.urls) ? body.urls : null;
+  if (!cleanAll && (!urls || !urls.length)) {
+    return res.status(400).json({ error: '请选择要清理的未引用媒体文件' });
+  }
+  try {
+    const result = cleanupOrphanMedia(urls, cleanAll);
+    db.recordAudit(
+      req.user,
+      'CLEANUP_ORPHAN_MEDIA',
+      `清理未引用媒体文件 ${result.deleted} 个（释放 ${(result.freedBytes / 1024).toFixed(1)} KB）`
+    );
+    return res.json({
+      ok: true,
+      ...result,
+      report: scanUploadStorage(),
+      message: `已安全清理 ${result.deleted} 个未引用文件`,
+    });
+  } catch (err) {
+    return res.status(500).json({ error: `清理失败：${err.message}` });
   }
 });
 

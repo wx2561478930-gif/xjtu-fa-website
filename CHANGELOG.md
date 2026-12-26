@@ -9,6 +9,35 @@
 
 ---
 
+## [v5.0.0] - 2026-12-26 · 重要新功能
+
+### 历史交锋（H2H）、高清战报与生涯卡生成、跨赛事比赛日历（.ics）、红黄牌停赛预警与裁判系统、CSV 批量导入球员、Open Graph 分享预览、定时自动备份与媒体空间清理
+- **比赛「历史交锋（H2H）」与近期状态**：
+  - `GET /api/public/matches/:id` 自动计算两支球队跨历届赛事的全部直接交手胜/平/负战绩、总进球统计及双方各自近 5 场状态走势；
+  - 前台比赛详情页升级为 **「赛况」「首发阵容」「历史交锋」** 三栏位切换，支持走势徽章直达历史场次与交手比例可视化。
+- **一键生成「赛果战报图」与「球员生涯荣誉卡」**：
+  - 新增纯客户端 Canvas 海报引擎 `public/js/poster.js`（零外部依赖、严格遵循 CSP），前台比赛详情页与后台赛程表支持一键合成 `1080×1440` 高清 **赛果战报图 / 赛事预告海报**；
+  - 球员详情页支持一键合成 `1080×1350` 交大蓝荣誉金 **球员生涯荣誉卡**，预览弹窗支持一键下载 PNG。
+- **跨赛事「赛程日历」与 `.ics` 一键导入手机日历**：
+  - 新增 `GET /api/public/calendar` 与 `GET /api/public/matches/:id/calendar.ics`（RFC 5545 标准 UTC 时间戳）；
+  - 前台新增 `#/calendar` 赛程日历页（从首页赛程速览与赛事页直达），提供月历网格点选、校区场地筛选、完赛状态切换及未赛场次一键导出 `.ics` 导入手机日历。
+- **红黄牌停赛自动预警与裁判员执裁系统**：
+  - `archives` 表无损新增 `yellow_suspend_threshold`（默认累计 2 黄停赛 1 场，0 为关闭），自动按时间顺序演算红牌/双黄变一红及累计黄牌停赛，并在前台赛事页与后台赛程管理顶部实时展示 **「下轮停赛名单」** 与 **「黄牌预警名单」**；
+  - 新增 `referees` 裁判员数据表及后台 **「裁判员管理」** 模块（高级/中级/赛务管理员可用），自动统计主裁/边裁/第四官员及总执裁场次；比赛弹窗支持指派裁判组，前台比赛详情页同步展示执裁名单。
+- **Excel / CSV 批量导入球员名单**：
+  - 新增 `GET /api/admin/players/import-template`（UTF-8 BOM Excel 标准模板）与 `POST /api/admin/players/batch-import`；
+  - 后台球员管理新增 **「批量导入 CSV」** 弹窗，支持上传 `.csv`（自动兼容 UTF-8 与 GBK/GB18030 中文编码）或直接从 Excel 复制单元格粘贴，支持实时预览、自动匹配书院队与多支老乡杯队及按学号/姓名去重策略。
+- **微信 / QQ 分享卡片预览优化（Open Graph）**：
+  - 新增 `src/routes/share.js`（`/share/news|notices|archives|matches|teams|players/:id`）与 CSP 安全跳转脚本 `public/js/share-redirect.js`，为微信/QQ 等抓取器输出独立标题、摘要与封面图 `og:*` Meta，浏览器访问瞬间无感跳转对应前台页面；前后台分享按钮同步升级为复制 `/share/*` 链接。
+- **定时自动备份与媒体空间孤立文件清理**：
+  - `src/utils/backup.js` 新增服务器定时自动本地快照调度器（`data/auto-backups/`，支持自定义周期天数、保留份数、立即快照、下载与删除）；
+  - 新增 `src/utils/media-cleanup.js` 与 `GET /api/admin/system/media/scan`、`POST /api/admin/system/media/cleanup`，全表扫描识别未引用上传图片与附件并支持一键安全释放磁盘空间。
+- **全站双语翻译、夜间模式与 `README.md` 全面更新**：
+  - 补全 [site-i18n.js](file:///C:/Users/Rinka/.gemini/antigravity/scratch/xjtu-fa-website/public/js/site-i18n.js) 英文词典及动态模板（覆盖首发阵容、H2H、赛程日历、停赛预警、裁判组、战报/生涯卡等）；
+  - 完善夜间模式对所有新增卡片与球队/球员姓名的深色高对比度适配；全面重写 [README.md](file:///C:/Users/Rinka/.gemini/antigravity/scratch/xjtu-fa-website/README.md) 同步至 `v5.0.0`。
+
+---
+
 ## [v4.0.1] - 2026-12-26 · 修改与优化
 
 ### 后台登录用户名忽略大小写、管理员账号新增中文「所有人」字段与居中排版及资料下载「发布部门」统一
